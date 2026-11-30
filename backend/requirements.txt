@@ -1,0 +1,6 @@
+# Dependencias base acordadas para el backend (Python 3.11)
+fastapi
+uvicorn[standard]
+pandas
+openai
+python-dotenv

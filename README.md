@@ -1,0 +1,113 @@
+# TuRumbo
+
+**Descubre lo que te mueve. Explora lo que podrías llegar a ser.**
+
+Elegir qué estudiar a los 16 años no es sencillo. Los intereses personales, las expectativas familiares, el presupuesto y las oportunidades laborales pueden convertir esa decisión en una fuente de incertidumbre.
+
+TuRumbo nace para acompañar ese momento. Es una plataforma de orientación vocacional que combina inteligencia artificial, análisis de datos y exploración interactiva para ayudar a los estudiantes a descubrir caminos profesionales que tengan sentido para ellos.
+
+No busca decidir por el estudiante. Busca darle mejores herramientas para decidir.
+
+---
+
+## El problema
+
+Al terminar la secundaria, muchos estudiantes toman una de las decisiones más importantes de su vida con información incompleta o difícil de comparar:
+
+- Información vocacional dispersa entre distintas instituciones y fuentes.
+- Incertidumbre sobre cómo se conectan sus intereses y habilidades cotidianas con carreras reales.
+- Restricciones económicas que condicionan qué opciones son viables para su familia.
+- Poca visibilidad sobre alternativas técnicas frente a carreras universitarias tradicionales.
+- Expectativas familiares que muchas veces generan presión en lugar de diálogo informado.
+- Pruebas vocacionales genéricas que entregan una lista de carreras sin explicar por qué fueron sugeridas.
+
+---
+
+## Nuestra propuesta
+
+TuRumbo busca convertir una evaluación vocacional convencional en una experiencia guiada de descubrimiento. En lugar de un formulario rígido, el estudiante participa en una entrevista interactiva acompañada por una mascota que evoluciona según sus intereses.
+
+A partir de sus respuestas, su contexto académico y sus preferencias, la plataforma presenta tres caminos profesionales personalizados —incluyendo tanto opciones técnicas como universitarias— junto con explicaciones claras de por qué cada alternativa encaja con su perfil y un resumen pensado para conversar en familia.
+
+---
+
+## Cómo funciona
+
+1. **Explora situaciones cotidianas:** el estudiante responde a escenarios cercanos a su vida diaria en lugar de preguntas abstractas.
+2. **Identifica intereses y fortalezas:** la experiencia interactiva recoge señales sobre lo que disfruta hacer y cómo resuelve problemas.
+3. **Comparte contexto y preferencias:** incorpora información académica básica y prioridades prácticas, como presupuesto o duración esperada.
+4. **Descubre tres caminos profesionales:** recibe tres rutas personalizadas adaptadas a su perfil.
+5. **Comprende cada recomendación:** visualiza de forma transparente qué aspectos de su perfil respaldan cada opción sugerida.
+6. **Compara alternativas concretas:** revisa requisitos de ingreso, duración, costos referenciales y salidas laborales.
+7. **Conversa con su familia:** obtiene una síntesis clara para compartir y analizar la decisión en casa.
+
+---
+
+## Qué hace diferente a TuRumbo
+
+- **Exploración situada:** parte de situaciones cotidianas comprensibles para un estudiante de secundaria.
+- **Gamificación con propósito:** una mascota interactiva acompaña el recorrido y refleja la evolución de sus intereses.
+- **Recomendaciones explicables:** cada sugerencia muestra su relación directa con las respuestas y preferencias del usuario.
+- **Contexto real:** considera factores académicos y económicos al presentar opciones.
+- **Rutas técnicas y universitarias:** valora ambos caminos formativos en igualdad de condiciones.
+- **Participación familiar:** facilita el diálogo informado entre estudiantes y familias sin imponer una decisión.
+
+---
+
+## Arquitectura y tecnología
+
+La arquitectura prevista para TuRumbo adopta un enfoque híbrido para equilibrar precisión, explicabilidad y control:
+
+- **Motor determinista en código:** procesa los datos estructurados y calcula las afinidades mediante reglas y ponderaciones trazables.
+- **Capa de inteligencia artificial:** un modelo de lenguaje (vía API compatible con OpenAI) interpreta respuestas abiertas y redacta explicaciones comprensibles para el estudiante.
+- **Verificación de consistencia:** mecanismos de validación en el backend buscan reducir errores e inconsistencias entre los cálculos del motor y las explicaciones generadas.
+
+```mermaid
+flowchart LR
+    U[Estudiante / Familia] --> FE[Frontend: React + Vite]
+    FE --> API[Backend: Python 3.11 + FastAPI]
+    API --> DATA[Datos CSV + Pandas]
+    API --> REC[Motor de afinidad por reglas]
+    REC --> LLM[LLM API compatible con OpenAI]
+    LLM --> VER[Verificación de consistencia]
+    VER --> API
+```
+
+*Nota: Esta arquitectura corresponde al diseño técnico previsto para el proyecto; la implementación funcional se encuentra en desarrollo.*
+
+### Stack tecnológico previsto
+
+- **Frontend:** React + Vite
+- **Backend:** Python 3.11 + FastAPI
+- **Procesamiento de datos:** Pandas
+- **Inteligencia artificial:** LLM mediante API compatible con OpenAI (integrado en el backend)
+- **Almacenamiento inicial:** Archivos CSV
+
+---
+
+## Datos y responsabilidad
+
+Para el desarrollo y validación del prototipo en el marco del reto se contemplan:
+
+- **40 carreras y programas técnicos** estructurados como catálogo de exploración.
+- **10 perfiles ficticios de estudiantes** para pruebas y demostración.
+
+Los costos educativos mostrados en la plataforma son estrictamente referenciales. **No se utilizan datos reales de menores de edad.**
+
+TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una evaluación vocacional profesional ni determina el futuro del estudiante. Cualquier incorporación de datos externos deberá provenir de fuentes verificables y contar con la autorización correspondiente.
+
+---
+
+## Ejecución local
+
+Actualmente el repositorio contiene la estructura inicial del monorepo (`backend/`, `frontend/`, `data/`, `docs/`) y la configuración base de entorno (`backend/requirements.txt` y `backend/.env.example`), sin un MVP ejecutable implementado todavía.
+
+A medida que avancen los módulos del proyecto, esta sección se actualizará con los pasos reproducibles de instalación y ejecución local.
+
+---
+
+## Equipo y hackathon
+
+Proyecto desarrollado en el marco de **HACK[CIS] UNI 2026**, en el track **IA & Educación** patrocinado por **Manantial**.
+
+**Equipo:** Debí tirar más tokens
