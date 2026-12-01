@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Mascota from "../components/Mascota";
 
 const LETRAS = ["A", "B", "C", "D", "E", "F"];
@@ -27,38 +27,32 @@ export default function Pregunta({
         texto_libre: "",
         etiquetas_extra: [],
         frase_reaccion: "",
+        texto_reaccionado: "",
       }
     : null;
 
-  const [opcionesSel, setOpcionesSel] = useState(respEsc?.opciones || []);
-  const [textoLibre, setTextoLibre] = useState(respEsc?.texto_libre || "");
   const [enviandoReaccion, setEnviandoReaccion] = useState(false);
+  const [avanzando, setAvanzando] = useState(false);
 
-  const [fortalezasSel, setFortalezasSel] = useState(respuestas.fortalezas || []);
-  const [notasSel, setNotasSel] = useState(respuestas.notas || {});
-  const [realidadSel, setRealidadSel] = useState({
-    ...respuestas,
-  });
-  const [preocupacionSel, setPreocupacionSel] = useState(
-    respuestas.preocupacion || (catalogo.preocupaciones || [])[0] || ""
-  );
+  const opcionesSel = respEsc?.opciones || [];
+  const textoLibre = respEsc?.texto_libre || "";
+  const fortalezasSel = respuestas.fortalezas || [];
+  const notasSel = respuestas.notas || {};
 
-  useEffect(() => {
-    if (tipoPaso === "escenario" && escenario) {
-      const actual = respuestas.escenarios.find((item) => item.id === escenario.id);
-      setOpcionesSel(actual?.opciones || []);
-      setTextoLibre(actual?.texto_libre || "");
-      setEnviandoReaccion(false);
-    } else if (tipoPaso === "fortalezas") {
-      setFortalezasSel(respuestas.fortalezas || []);
-    } else if (tipoPaso === "cursos") {
-      setNotasSel(respuestas.notas || {});
-    } else if (tipoPaso === "realidad") {
-      setRealidadSel({ ...respuestas });
-    } else if (tipoPaso === "preocupaciones") {
-      setPreocupacionSel(respuestas.preocupacion || (catalogo.preocupaciones || [])[0] || "");
-    }
-  }, [tipoPaso, escenario?.id, respuestas, catalogo.preocupaciones]);
+  const presupuestosCatalogo = catalogo.presupuesto || catalogo.presupuestos || [];
+  const primerPres = presupuestosCatalogo[0];
+  const presupuestoDefault =
+    typeof primerPres === "string" ? primerPres : primerPres?.id || "";
+
+  const realidadSel = {
+    ciudad: respuestas.ciudad ?? "",
+    presupuesto_rango: respuestas.presupuesto_rango || presupuestoDefault,
+    preferencia: respuestas.preferencia || (catalogo.preferencias || [])[0] || "",
+    se_mudaria: Boolean(respuestas.se_mudaria),
+  };
+
+  const preocupacionSel =
+    respuestas.preocupacion || (catalogo.preocupaciones || [])[0] || "";
 
   const porcentaje = Math.round((numeroPaso / Math.max(totalPasos, 1)) * 100);
   const maxSel = escenario?.max ?? escenario?.max_seleccion ?? 2;
@@ -73,7 +67,6 @@ export default function Pregunta({
     } else {
       siguientes = [...opcionesSel.slice(1), opcionId];
     }
-    setOpcionesSel(siguientes);
     onGuardarEscenario(
       {
         ...(respEsc || {
@@ -81,6 +74,7 @@ export default function Pregunta({
           texto_libre: textoLibre,
           etiquetas_extra: [],
           frase_reaccion: "",
+          texto_reaccionado: "",
         }),
         opciones: siguientes,
         texto_libre: textoLibre,
@@ -90,8 +84,11 @@ export default function Pregunta({
   };
 
   const handleTextoLibreChange = (valor) => {
-    setTextoLibre(valor);
     if (!escenario) return;
+    const textoTrim = valor.trim();
+    const mismoTextoReaccionado =
+      Boolean(textoTrim) && textoTrim === (respEsc?.texto_reaccionado || "");
+
     onGuardarEscenario(
       {
         ...(respEsc || {
@@ -99,17 +96,20 @@ export default function Pregunta({
           opciones: opcionesSel,
           etiquetas_extra: [],
           frase_reaccion: "",
+          texto_reaccionado: "",
         }),
         opciones: opcionesSel,
         texto_libre: valor,
-        etiquetas_extra: valor.trim() ? respEsc?.etiquetas_extra || [] : [],
+        etiquetas_extra: mismoTextoReaccionado ? respEsc?.etiquetas_extra || [] : [],
+        frase_reaccion: mismoTextoReaccionado ? respEsc?.frase_reaccion || "" : "",
+        texto_reaccionado: mismoTextoReaccionado ? respEsc?.texto_reaccionado || "" : "",
       },
       false
     );
   };
 
   const handlePedirReaccion = async () => {
-    if (!escenario || !textoLibre.trim() || enviandoReaccion) return;
+    if (!escenario || !textoLibre.trim() || enviandoReaccion || avanzando) return;
     setEnviandoReaccion(true);
     try {
       await onReaccionLibre(escenario.id, textoLibre.trim(), {
@@ -126,36 +126,40 @@ export default function Pregunta({
     const siguientes = fortalezasSel.includes(tag)
       ? fortalezasSel.filter((item) => item !== tag)
       : [...fortalezasSel, tag];
-    setFortalezasSel(siguientes);
     onGuardarFortalezas(siguientes, false);
   };
 
   const cambiarNota = (curso, nota) => {
     const siguientes = { ...notasSel, [curso]: nota };
-    setNotasSel(siguientes);
     onGuardarNotas(siguientes, false);
   };
 
   const actualizarRealidad = (campo, valor) => {
-    const siguiente = { ...realidadSel, [campo]: valor };
-    setRealidadSel(siguiente);
-    onGuardarRealidad(siguiente, false);
+    onGuardarRealidad({ ...realidadSel, [campo]: valor }, false);
   };
 
-  const handleSiguiente = () => {
+  const handleSiguiente = async () => {
+    if (avanzando || enviandoReaccion) return;
+
     if (tipoPaso === "escenario" && escenario) {
-      onGuardarEscenario(
-        {
-          ...(respEsc || {
-            id: escenario.id,
-            etiquetas_extra: [],
-            frase_reaccion: "",
-          }),
-          opciones: opcionesSel,
-          texto_libre: textoLibre,
-        },
-        true
-      );
+      setAvanzando(true);
+      try {
+        await onGuardarEscenario(
+          {
+            ...(respEsc || {
+              id: escenario.id,
+              etiquetas_extra: [],
+              frase_reaccion: "",
+              texto_reaccionado: "",
+            }),
+            opciones: opcionesSel,
+            texto_libre: textoLibre,
+          },
+          true
+        );
+      } finally {
+        setAvanzando(false);
+      }
       return;
     }
 
@@ -175,7 +179,12 @@ export default function Pregunta({
     }
 
     if (tipoPaso === "preocupaciones") {
-      onGuardarPreocupacion(preocupacionSel, true);
+      setAvanzando(true);
+      try {
+        await onGuardarPreocupacion(preocupacionSel, true);
+      } finally {
+        setAvanzando(false);
+      }
     }
   };
 
@@ -240,6 +249,7 @@ export default function Pregunta({
                   <input
                     id={`otra-${escenario.id}`}
                     type="text"
+                    maxLength={1000}
                     value={textoLibre}
                     onChange={(e) => handleTextoLibreChange(e.target.value)}
                     placeholder="Si ninguna opción encaja exacto, cuéntalo aquí..."
@@ -247,7 +257,7 @@ export default function Pregunta({
                   <button
                     type="button"
                     className="btn btn-secundario"
-                    disabled={!textoLibre.trim() || enviandoReaccion}
+                    disabled={!textoLibre.trim() || enviandoReaccion || avanzando}
                     onClick={handlePedirReaccion}
                   >
                     {enviandoReaccion ? "Leyendo..." : "Reaccionar"}
@@ -330,7 +340,7 @@ export default function Pregunta({
                 <input
                   id="campo-ciudad"
                   type="text"
-                  value={realidadSel.ciudad || ""}
+                  value={realidadSel.ciudad}
                   onChange={(e) => actualizarRealidad("ciudad", e.target.value)}
                   placeholder="Ej. Lima, Arequipa, Trujillo, Cusco..."
                 />
@@ -340,10 +350,10 @@ export default function Pregunta({
                 <label htmlFor="campo-presupuesto">Rango de pensión mensual referencial</label>
                 <select
                   id="campo-presupuesto"
-                  value={realidadSel.presupuesto_rango || ""}
+                  value={realidadSel.presupuesto_rango}
                   onChange={(e) => actualizarRealidad("presupuesto_rango", e.target.value)}
                 >
-                  {(catalogo.presupuestos || catalogo.presupuesto || []).map((pres) => {
+                  {presupuestosCatalogo.map((pres) => {
                     const valor = typeof pres === "string" ? pres : pres.id;
                     const etiqueta = typeof pres === "string" ? pres : pres.texto;
                     return (
@@ -359,7 +369,7 @@ export default function Pregunta({
                 <label htmlFor="campo-preferencia">Tipo de formación preferida</label>
                 <select
                   id="campo-preferencia"
-                  value={realidadSel.preferencia || ""}
+                  value={realidadSel.preferencia}
                   onChange={(e) => actualizarRealidad("preferencia", e.target.value)}
                 >
                   {(catalogo.preferencias || []).map((pref) => (
@@ -373,7 +383,7 @@ export default function Pregunta({
               <label className="checkbox-fila">
                 <input
                   type="checkbox"
-                  checked={Boolean(realidadSel.se_mudaria)}
+                  checked={realidadSel.se_mudaria}
                   onChange={(e) => actualizarRealidad("se_mudaria", e.target.checked)}
                 />
                 <span>Estoy abierto(a) a evaluar estudiar en otra ciudad si hace falta</span>
@@ -396,10 +406,7 @@ export default function Pregunta({
                       type="button"
                       aria-pressed={activa}
                       className={`opcion-card ${activa ? "seleccionada" : ""}`}
-                      onClick={() => {
-                        setPreocupacionSel(preoc);
-                        onGuardarPreocupacion(preoc, false);
-                      }}
+                      onClick={() => onGuardarPreocupacion(preoc, false)}
                     >
                       <span className="opcion-letra">{LETRAS[idx] || idx + 1}</span>
                       <span>{preoc}</span>
@@ -411,11 +418,25 @@ export default function Pregunta({
           )}
 
           <div className="navegacion-pasos">
-            <button type="button" className="btn btn-secundario" onClick={onAtras}>
+            <button
+              type="button"
+              className="btn btn-secundario"
+              disabled={avanzando}
+              onClick={onAtras}
+            >
               Atrás
             </button>
-            <button type="button" className="btn btn-primario" onClick={handleSiguiente}>
-              {tipoPaso === "preocupaciones" ? "Ver mis 3 caminos" : "Siguiente"}
+            <button
+              type="button"
+              className="btn btn-primario"
+              disabled={avanzando || enviandoReaccion}
+              onClick={handleSiguiente}
+            >
+              {avanzando
+                ? "Procesando..."
+                : tipoPaso === "preocupaciones"
+                  ? "Ver mis 3 caminos"
+                  : "Siguiente"}
             </button>
           </div>
         </div>

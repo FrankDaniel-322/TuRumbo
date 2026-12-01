@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Mascota from "../components/Mascota";
 import TarjetaCamino from "./TarjetaCamino";
 import VistaFamilia from "./VistaFamilia";
@@ -7,11 +7,6 @@ export default function Resultados({ datos, onReiniciar }) {
   const caminos = Array.isArray(datos?.caminos) ? datos.caminos : [];
   const [indiceActivo, setIndiceActivo] = useState(0);
   const [pestana, setPestana] = useState("tarjeta");
-
-  useEffect(() => {
-    setIndiceActivo(0);
-    setPestana("tarjeta");
-  }, [datos]);
 
   if (!datos) {
     return (

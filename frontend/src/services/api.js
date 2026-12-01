@@ -1,7 +1,7 @@
 import { MOCK_ORIENTACION } from "../data/mockOrientacion";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const ALERTA_REGEX = /(matarme|suicid|hacerme daño|no quiero vivir|me pegan|abus)/i;
+const ALERTA_REGEX = /(matarme|suicid|quitarme la vida|hacerme da[ñn]o|autolesi|no quiero vivir|me pegan|me golpean|abus)/i;
 
 export function detectarAlertaLocal(texto) {
   return ALERTA_REGEX.test(texto || "");

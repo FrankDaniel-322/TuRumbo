@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import accesorios from "../data/accesorios.json";
 
-export function topAccesorios(conteo = {}, n = 3) {
+function topAccesorios(conteo = {}, n = 3) {
   return Object.entries(accesorios)
     .map(([id, tags]) => [
       id,
@@ -15,10 +15,6 @@ export function topAccesorios(conteo = {}, n = 3) {
 
 function CapaMascota({ src, alt, className = "" }) {
   const [disponible, setDisponible] = useState(true);
-
-  useEffect(() => {
-    setDisponible(true);
-  }, [src]);
 
   if (!src || !disponible) return null;
 
@@ -53,6 +49,7 @@ export default function Mascota({ conteo = {}, atuendo = null, size = 220 }) {
         </div>
 
         <CapaMascota
+          key="/mascota/base.png"
           src="/mascota/base.png"
           alt="Mascota base"
           className="capa-base"
@@ -70,6 +67,7 @@ export default function Mascota({ conteo = {}, atuendo = null, size = 220 }) {
 
         {srcAtuendo && (
           <CapaMascota
+            key={srcAtuendo}
             src={srcAtuendo}
             alt={`Atuendo ${atuendo}`}
             className="capa-atuendo"

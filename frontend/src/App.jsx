@@ -18,6 +18,12 @@ const CURSOS_INICIALES = (preguntasData.cursos || []).reduce((acc, curso) => {
   return acc;
 }, {});
 
+function obtenerPresupuestoInicial() {
+  const primero = (preguntasData.presupuesto || preguntasData.presupuestos || [])[0];
+  if (typeof primero === "string") return primero;
+  return primero?.id || "0-300";
+}
+
 function crearRespuestasIniciales() {
   return {
     escenarios: [],
@@ -26,12 +32,22 @@ function crearRespuestasIniciales() {
     grado: "5",
     ciudad: "Lima",
     se_mudaria: false,
-    presupuesto_rango: (preguntasData.presupuestos || [])[0] || "No definido",
-    preferencia: (preguntasData.preferencias || [])[0] || "Aún explorando opciones",
-    preocupacion: (preguntasData.preocupaciones || [])[0] || "No tenerlo claro todavía",
+    presupuesto_rango: obtenerPresupuestoInicial(),
+    preferencia: (preguntasData.preferencias || [])[0] || "todavía no sabe",
+    preocupacion: (preguntasData.preocupaciones || [])[0] || "que sea muy caro",
     carrera_esperada_familia: null,
     carrera_en_mente: null,
   };
+}
+
+function actualizarListaEscenarios(listaActual, nuevaRespEscenario) {
+  const existe = listaActual.some((e) => e.id === nuevaRespEscenario.id);
+  if (existe) {
+    return listaActual.map((e) =>
+      e.id === nuevaRespEscenario.id ? nuevaRespEscenario : e
+    );
+  }
+  return [...listaActual, nuevaRespEscenario];
 }
 
 function recalcularConteo(escenariosRespuestas) {
@@ -106,6 +122,7 @@ export default function App() {
   const [pasoAnteriorAntesApoyo, setPasoAnteriorAntesApoyo] = useState("bienvenida");
   const [respuestas, setRespuestas] = useState(() => crearRespuestasIniciales());
   const [resultado, setResultado] = useState(null);
+  const [resultadoSeq, setResultadoSeq] = useState(0);
   const [cargando, setCargando] = useState(false);
 
   const conteo = useMemo(
@@ -117,7 +134,9 @@ export default function App() {
 
   const navegarA = (nuevoPaso) => {
     setPaso(nuevoPaso);
-    setHistorialPasos((prev) => [...prev, nuevoPaso]);
+    setHistorialPasos((prev) =>
+      prev[prev.length - 1] === nuevoPaso ? prev : [...prev, nuevoPaso]
+    );
   };
 
   const handleAtras = () => {
@@ -145,7 +164,13 @@ export default function App() {
     setPaso(primero ? `esc_${primero.id}` : "fortalezas");
   };
 
-  const avanzarTrasEscenario = (conteoActualizado) => {
+  const avanzarTrasEscenario = (escenarioActualId, conteoActualizado) => {
+    const idxActual = ordenEscenarios.indexOf(escenarioActualId);
+    if (idxActual >= 0 && idxActual + 1 < ordenEscenarios.length) {
+      navegarA(`esc_${ordenEscenarios[idxActual + 1]}`);
+      return;
+    }
+
     if (ordenEscenarios.length < TOTAL_ESCENARIOS_A_MOSTRAR) {
       const siguienteEsc = elegirSiguienteEscenario(
         preguntasData.escenarios || [],
@@ -153,7 +178,9 @@ export default function App() {
         conteoActualizado
       );
       if (siguienteEsc) {
-        setOrdenEscenarios((prev) => [...prev, siguienteEsc.id]);
+        setOrdenEscenarios((prev) =>
+          prev.includes(siguienteEsc.id) ? prev : [...prev, siguienteEsc.id]
+        );
         navegarA(`esc_${siguienteEsc.id}`);
         return;
       }
@@ -165,8 +192,20 @@ export default function App() {
     setPaso("cargando");
     setCargando(true);
     try {
-      const data = await solicitarOrientacion(payloadRespuestas);
+      const payloadLimpio = {
+        ...payloadRespuestas,
+        escenarios: (payloadRespuestas.escenarios || []).map(
+          ({ id, opciones, texto_libre, etiquetas_extra }) => ({
+            id,
+            opciones: opciones || [],
+            texto_libre: texto_libre?.trim() ? texto_libre.trim() : null,
+            etiquetas_extra: etiquetas_extra || [],
+          })
+        ),
+      };
+      const data = await solicitarOrientacion(payloadLimpio);
       setResultado(data);
+      setResultadoSeq((n) => n + 1);
       setPaso("resultados");
     } finally {
       setCargando(false);
@@ -179,24 +218,50 @@ export default function App() {
     try {
       const data = await cargarDemoPerfil(perfilId);
       setResultado(data);
+      setResultadoSeq((n) => n + 1);
       setPaso("resultados");
     } finally {
       setCargando(false);
     }
   };
 
-  const handleGuardarEscenario = (nuevaRespEscenario, avanzar = false) => {
-    const otros = respuestas.escenarios.filter((e) => e.id !== nuevaRespEscenario.id);
-    const actualizadaLista = [...otros, nuevaRespEscenario];
-    const nuevoConteo = recalcularConteo(actualizadaLista);
+  const handleGuardarEscenario = async (nuevaRespEscenario, avanzar = false) => {
+    let respFinal = nuevaRespEscenario;
+
+    if (avanzar) {
+      const textoLimpio = (nuevaRespEscenario.texto_libre || "").trim();
+      if (textoLimpio) {
+        if (detectarAlertaLocal(textoLimpio)) {
+          irAPantallaApoyo();
+          return;
+        }
+        if (textoLimpio !== (nuevaRespEscenario.texto_reaccionado || "")) {
+          const res = await enviarReaccion(nuevaRespEscenario.id, textoLimpio);
+          if (res?.alerta_bienestar) {
+            irAPantallaApoyo();
+            return;
+          }
+          respFinal = {
+            ...nuevaRespEscenario,
+            texto_libre: textoLimpio,
+            texto_reaccionado: textoLimpio,
+            etiquetas_extra: Array.from(new Set(res?.etiquetas || [])),
+            frase_reaccion: res?.frase || "¡Buen aporte! Lo sumo a tu perfil.",
+          };
+        }
+      }
+    }
+
+    const actualizadaLista = actualizarListaEscenarios(respuestas.escenarios, respFinal);
 
     setRespuestas((prev) => ({
       ...prev,
-      escenarios: actualizadaLista,
+      escenarios: actualizarListaEscenarios(prev.escenarios, respFinal),
     }));
 
     if (avanzar) {
-      avanzarTrasEscenario(nuevoConteo);
+      const nuevoConteo = recalcularConteo(actualizadaLista);
+      avanzarTrasEscenario(respFinal.id, nuevoConteo);
     }
   };
 
@@ -212,25 +277,18 @@ export default function App() {
       return;
     }
 
-    const etiquetasCombinadas = Array.from(
-      new Set([...(respActual.etiquetas_extra || []), ...(res.etiquetas || [])])
-    );
+    const etiquetasNuevas = Array.from(new Set(res?.etiquetas || []));
 
-    setRespuestas((prev) => {
-      const otros = prev.escenarios.filter((e) => e.id !== preguntaId);
-      return {
-        ...prev,
-        escenarios: [
-          ...otros,
-          {
-            ...respActual,
-            texto_libre: textoLibre,
-            etiquetas_extra: etiquetasCombinadas,
-            frase_reaccion: res.frase || "¡Buen aporte! Lo sumo a tu perfil.",
-          },
-        ],
-      };
-    });
+    setRespuestas((prev) => ({
+      ...prev,
+      escenarios: actualizarListaEscenarios(prev.escenarios, {
+        ...respActual,
+        texto_libre: textoLibre,
+        texto_reaccionado: textoLibre,
+        etiquetas_extra: etiquetasNuevas,
+        frase_reaccion: res?.frase || "¡Buen aporte! Lo sumo a tu perfil.",
+      }),
+    }));
   };
 
   const handleGuardarFortalezas = (fortalezas, avanzar = false) => {
@@ -243,8 +301,8 @@ export default function App() {
     if (avanzar) navegarA("realidad");
   };
 
-  const handleGuardarRealidad = (actualizadas, avanzar = false) => {
-    setRespuestas(actualizadas);
+  const handleGuardarRealidad = (camposRealidad, avanzar = false) => {
+    setRespuestas((prev) => ({ ...prev, ...camposRealidad }));
     if (avanzar) navegarA("preocupaciones");
   };
 
@@ -304,6 +362,7 @@ export default function App() {
 
       {tipoPaso && (
         <Pregunta
+          key={paso}
           tipoPaso={tipoPaso}
           escenario={escenarioActual}
           numeroPaso={Math.min(numeroPasoVisible, totalPasosEntrevista)}
@@ -324,7 +383,11 @@ export default function App() {
       {paso === "cargando" && <Cargando />}
 
       {paso === "resultados" && (
-        <Resultados datos={resultado} onReiniciar={handleReiniciar} />
+        <Resultados
+          key={resultadoSeq}
+          datos={resultado}
+          onReiniciar={handleReiniciar}
+        />
       )}
 
       {paso === "apoyo" && (
