@@ -100,7 +100,22 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
-Actualmente el repositorio contiene la estructura inicial del monorepo (`backend/`, `frontend/`, `data/`, `docs/`) y la configuración base de entorno (`backend/requirements.txt` y `backend/.env.example`), sin un MVP ejecutable implementado todavía.
+La capa inicial de IA incluye un cliente de chat compatible con OpenAI y un
+Entrevistador para interpretar texto libre de las preguntas fijas. El endpoint
+HTTP y el flujo completo de orientación aún están pendientes de integración.
+
+Para ejecutar las pruebas simuladas, sin clave ni consumo de API:
+
+```powershell
+cd backend
+python -m unittest discover -s tests -v
+```
+
+La configuración para un proveedor real se describe en `backend/.env.example`.
+El modelo y proveedor todavía no están confirmados. Los CSV del reto se
+mantienen locales hasta contar con autorización de redistribución; consulta
+`data/README.md` para obtenerlos y `docs/propuesta-contratos-ia.md` para las
+interfaces de integración pendientes de aprobación.
 
 A medida que avancen los módulos del proyecto, esta sección se actualizará con los pasos reproducibles de instalación y ejecución local.
 
