@@ -5,3 +5,4 @@ pandas
 openai
 python-dotenv
 pydantic>=2,<3
+langgraph>=1.2,<2

@@ -127,3 +127,6 @@ $RECYCLE.BIN/
 *.lnk
 .DS_Store
 ._*
+
+# Estado del servidor de desarrollo LangGraph (solo demo local)
+.langgraph_api/
