@@ -100,10 +100,7 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
-El componente de IA implementa Entrevistador, Analista, Explicador, Verificador
-y orquestación modular con límites de llamadas, validación y respuestas de
-respaldo. La demostración local usa datos independientes y un Buscador simulado.
-La API, el Buscador real y la experiencia frontend siguen pendientes de integración.
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración local y las pruebas utilizan datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`). La API HTTP, el `Buscador` real y el frontend siguen pendientes de integración.
 
 Desde la raíz, con Python 3.11:
 
@@ -115,14 +112,20 @@ $env:PYTHONPATH='backend'
 .\.venv\Scripts\python.exe -m app.demo
 ```
 
-Consulta [ejecución y arquitectura de IA](docs/ejecucion-ia.md),
+Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
+
+```powershell
+.\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
+```
+
+Consulta [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
+[contrato de integración del Buscador](docs/integracion-buscador.md),
 [contratos propuestos](docs/propuesta-contratos-ia.md) y
-[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas usan
-simulaciones, incluido el transporte HTTP del SDK. Una prueba real de Ollama
-local agotó su timeout y activó el respaldo; aún no se ha validado generación
-satisfactoria con un proveedor real ni se ha aprobado un proveedor externo.
-Los CSV del reto permanecen locales hasta confirmar autorización de
-redistribución, como explica [data/README.md](data/README.md).
+[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas actuales usan
+simulaciones, incluido el transporte HTTP del SDK. Aún no se ha validado generación
+satisfactoria con un proveedor externo real ni se ha habilitado ninguno para
+estudiantes reales. Los CSV del reto permanecen locales hasta confirmar autorización
+de redistribución, como explica [data/README.md](data/README.md).
 
 ---
 

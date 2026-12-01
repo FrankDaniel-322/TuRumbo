@@ -1,9 +1,6 @@
 # Componente de orientación de IA
 
-Implementación modular del Rol B para Python 3.11. El flujo se puede ejecutar
-localmente con un catálogo y un Buscador ficticios independientes. La API de
-producción, el Buscador real y el frontend corresponden a otras áreas y aún
-no están integrados. Los contratos siguientes continúan como **propuesta**.
+Implementación modular del módulo de inteligencia artificial para Python 3.11. El flujo utiliza **LangGraph** (`StateGraph` sin checkpoints ni persistencia de conversaciones) detrás de la fachada compatible `Orquestador`. Se puede ejecutar localmente con un catálogo y un `Buscador` ficticios independientes (`BuscadorSimulado`). La API de producción, el `Buscador` real y el frontend corresponden a otras áreas y aún no están integrados.
 
 ## Ejecución reproducible desde la raíz
 
@@ -18,126 +15,121 @@ $env:PYTHONPATH='backend'
 .\.venv\Scripts\python.exe -m app.demo --repeticiones 10
 ```
 
-El lock registra el entorno completo validado en Windows/Python 3.11.9,
-incluidas las herramientas de pruebas. Para actualizar dependencias, usa
-`backend/requirements-dev.txt`, valida la suite y regenera el lock dentro de
-un entorno limpio. No instales paquetes globalmente. Si el lanzador no detecta
-Python 3.11, usa su ruta de instalación explícita para crear `.venv`.
-El instalador oficial de Windows está en
-[Python 3.11.9](https://www.python.org/downloads/release/python-3119/).
+El archivo `backend/requirements-lock.txt` registra el entorno completo validado en Windows con Python 3.11.9, incluyendo `langgraph`, `langgraph-cli`, `locust` y `pytest`. Para actualizar dependencias, modifica `backend/requirements.txt` o `backend/requirements-dev.txt`, valida la suite y regenera el lock.
 
-Las pruebas y la demo no necesitan los CSV originales. La demo imprime una
-entrada ficticia, perfil, carrera `DEMO-A`, textos, verificación, llamadas y
-tiempos. El puntaje del Buscador simulado es ficticio; nunca representa una
-probabilidad de éxito. La salida no debe usarse como recomendación real.
+Las pruebas y la demo no necesitan los CSV originales. El puntaje de `BuscadorSimulado` es ficticio; nunca representa una probabilidad de éxito.
 
-## Arquitectura implementada
+## Arquitectura implementada en LangGraph
+
+Todo el flujo (`orientar`, `aorientar`, `reaccionar` y `areaccionar`) se ejecuta sobre un único `StateGraph` compilado con `checkpointer=False` y `tracing_context(enabled=False)` (`backend/app/workflows/grafo.py` y `nodos.py`):
+
+- Los nodos con E/S de modelos o dependencias externas soportan ejecución síncrona y asíncrona real mediante `RunnableCallable` (`invoke` y `ainvoke` sin bloquear el event loop con `AsyncOpenAI` y `asyncio.to_thread` para buscadores síncronos inyectados).
+- El estado (`Estado` en `backend/app/workflows/estado.py`) es efímero por petición; no almacena historial ni perfiles entre ejecuciones.
+
+Diagrama generado directamente desde `crear_demo().grafo.get_graph().draw_mermaid()`:
 
 ```mermaid
-flowchart TD
-    E[Solicitud Pydantic] --> G[Validación y guardrails locales]
-    G -->|riesgo| A[Flujo de apoyo]
-    G --> AN[Analista determinista]
-    AN -->|texto libre| EN[Entrevistador y cliente LLM compartido]
-    EN -->|alerta| A
-    EN --> AN
-    AN --> B[Buscador inyectado del Rol A]
-    B --> D[Comparación por ID, campo y valor con catálogo]
-    D --> EX[Explicador: LLM autorizado o plantillas]
-    EX --> V[Reglas locales y Verificador de tono opcional]
-    V -->|rechazo, hasta dos correcciones| EX
-    V -->|aprobado| R[Composición con datos objetivos separados]
-    V -->|límite agotado| P[Respaldo determinista y validación local]
-    P --> R
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	validacion(validacion)
+	guardrails(guardrails)
+	enrutamiento(enrutamiento)
+	entrevistador(entrevistador)
+	analista(analista)
+	buscador(buscador)
+	explicador(explicador)
+	verificador(verificador)
+	correccion(correccion)
+	respaldo(respaldo)
+	resultado(resultado)
+	apoyo(apoyo)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> validacion;
+	analista -.-> apoyo;
+	analista -.-> buscador;
+	buscador --> explicador;
+	correccion --> explicador;
+	enrutamiento -.-> analista;
+	enrutamiento -.-> entrevistador;
+	entrevistador -.-> apoyo;
+	entrevistador -.-> resultado;
+	explicador --> verificador;
+	guardrails -.-> apoyo;
+	guardrails -.-> enrutamiento;
+	respaldo --> resultado;
+	validacion --> guardrails;
+	verificador -.-> correccion;
+	verificador -.-> respaldo;
+	verificador -.-> resultado;
+	apoyo --> __end__;
+	resultado --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
 ```
 
-El catálogo se recibe como un mapa `carrera_id -> datos_catalogo` y se copia al
-crear el orquestador. Los datos del Buscador deben coincidir exactamente con la
-fuente para esa carrera; intercambiar una cifra entre carreras provoca rechazo.
-Backend debe proporcionar un catálogo confiable y validar cualquier campo
-derivado. Esta comprobación no calcula puntajes ni reemplaza su algoritmo.
+## LangSmith Studio (visualización local con datos sintéticos)
 
-## Integración propuesta
+El archivo `langgraph.json` en la raíz expone tres grafos ficticios definidos en `backend/app/studio.py` (`orientacion_demo`, `correccion_demo`, `respaldo_demo`) con `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false` y `disable_persistence: true`. Esta configuración pertenece únicamente al servidor local de demostración y no debe confundirse con la configuración de producción.
 
-Los modelos ejecutables están en `backend/app/modelos.py`. `Solicitud` acepta
-escenarios, intereses, fortalezas, notas AD/A/B/C, presupuesto, ciudad y
-preocupación. El Analista acepta opciones aprobadas como mapa
-`(pregunta_id, opcion_id) -> etiquetas` y regiones como mapa ciudad-región.
-Las `etiquetas_extra` del navegador se ignoran; no son evidencia confiable.
+1. **Iniciar el servidor local:**
+   ```powershell
+   .\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
+   ```
+   Endpoints locales verificables sin credenciales externas: `GET http://127.0.0.1:2024/ok`, `GET http://127.0.0.1:2024/info` y `POST http://127.0.0.1:2024/assistants/search`.
+2. **Abrir Studio:** ingresar en el navegador a `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` *(requiere iniciar sesión con una cuenta de LangSmith en el navegador; las trazas permanecen deshabilitadas por `LANGSMITH_TRACING=false`)*.
+3. **Cargar el grafo:** seleccionar `orientacion_demo`, `correccion_demo` o `respaldo_demo` en el selector de asistentes de Studio.
+4. **Ejecutar una orientación normal (`orientacion_demo`):**
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://127.0.0.1:2024/runs/wait -ContentType "application/json" -Body '{"assistant_id":"orientacion_demo","input":{"entrada":{"intereses":["crear prototipos"]},"tipo":"orientacion"}}'
+   ```
+5. **Observar una corrección (`correccion_demo`):** cambiar `"assistant_id"` a `"correccion_demo"` para observar un rechazo inicial de `verificador` → nodo `correccion` → aprobación en segunda pasada.
+6. **Observar el respaldo (`respaldo_demo`):** cambiar `"assistant_id"` a `"respaldo_demo"` para observar 2 correcciones seguidas del nodo `respaldo` determinista.
+7. **Exportar diagrama Mermaid desde el grafo real:**
+   ```powershell
+   $env:PYTHONPATH='backend'
+   .\.venv\Scripts\python.exe -c "from app.studio import crear_demo; print(crear_demo().grafo.get_graph().draw_mermaid())"
+   ```
 
-El vocabulario se inyecta mediante `Vocabulario(intereses, fortalezas,
-alias_aprobados)`. Normaliza espacios, tildes y mayúsculas, elimina duplicados y
-conserva originales/desconocidos. No incorpora el vocabulario restringido ni
-puentes extraídos de los CSV. Ninguna asociación de consumo de videojuegos,
-música o videos con una profesión se aplica automáticamente. Las equivalencias
-semánticas requieren aprobación del Rol A; `varias cosas` queda sin inferencia.
+## LLM, límites y concurrencia
 
-Presupuesto ausente, `no-se` y `1500+` producen `None` (el último no tiene máximo
-conocido). Los rangos cerrados conservan su límite superior. `adaptar_perfil_csv`
-convierte columnas locales de perfiles al esquema sin llamar a un LLM.
+- `LLMConfig.from_env()` carga `backend/.env` sin sobrescribir variables ya definidas en el entorno. Soporta `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` (con prioridad sobre `OPENAI_*`), `LLM_TIMEOUT_SECONDS` (20 s), `LLM_MAX_ATTEMPTS` (1 a 3), `LLM_MAX_OUTPUT_TOKENS` (600 por defecto) y `LLM_SUPPORTS_JSON_MODE` (`true` por defecto).
+- `LLMClient` expone `chat_json` (síncrono) y `achat_json` (`AsyncOpenAI` reutilizable, con semáforo de concurrencia por bucle `asyncio` y respeto de `Retry-After` en HTTP 429).
+- El SDK tiene `max_retries=0`. Se reintentan fallos de red, timeout, HTTP 408, 429 y 5xx; errores 4xx permanentes (400, 401, 403, 404, 422) se propagan de inmediato sin cambiar a otro proveedor.
+- El grafo fija un presupuesto compartido de 30 s (`LLM_GLOBAL_TIMEOUT_SECONDS`) y 6 llamadas (`LLM_GLOBAL_MAX_CALLS`), con semáforo de admisión (`concurrencia=16`) en `Orquestador.aorientar` y `areaccionar`, más cancelación cooperativa mediante `Contexto`.
 
-`Orquestador.orientar` devuelve `estado=apoyo` y ninguna recomendación ante
-riesgo, o `estado=completado` con perfil, caminos, textos y métricas. Entradas
-inválidas y catálogo inconsistente producen `ValueError`; el adaptador HTTP del
-Rol A debe traducirlos a errores controlados sin exponer entradas, causas del
-SDK ni datos sensibles. `ErrorOrientacion` indica que el respaldo tampoco fue
-verificable. El frontend debe ofrecer apoyo y detener la orientación ante una
-alerta; ese flujo visual aún no está implementado aquí.
+## Protección y límites de validación
 
-## LLM y límites
+- **Pre-filtros locales (`app/seguridad.py`):** detectan señales de riesgo emocional, correos, números telefónicos (incluidos formatos `+51`), identificadores de 8–12 dígitos, handles (`@usuario`) y patrones de inyección de instrucciones en español e inglés antes de contactar a un modelo.
+- **Verificación de salida (`app/agentes/verificador.py`):** bloquea cambios de `carrera_id`, dígitos (`\d`), cifras escritas en palabras asociadas a montos o duración (`cinco mil soles`, `cinco años`), afirmaciones de afinidad sin evidencia, diagnósticos, promesas garantizadas y sesgos de género o socioeconómicos.
+- **Limitación expresa:** estas reglas deterministas y una revisión LLM opcional reducen errores, pero **no garantizan** detectar toda paráfrasis, dato personal o riesgo emocional. El sistema orienta y no sustituye evaluación vocacional ni atención profesional.
 
-`LLMConfig.from_env()` lee `backend/.env` sin sobrescribir el entorno.
-`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` tienen prioridad sobre `OPENAI_*`.
-`LLM_TIMEOUT_SECONDS` limita cada intento, `LLM_MAX_ATTEMPTS` permite de uno a
-tres y `LLM_MAX_OUTPUT_TOKENS` limita la salida (600 por defecto).
-El SDK tiene sus reintentos internos desactivados. Se reintentan fallos de red,
-timeout, HTTP 408, 429 y 5xx; errores permanentes se propagan inmediatamente.
-JSON malformado o esquema inválido no se rescatan como contenido válido.
+## Pruebas de carga locales (datos y proveedor simulados)
 
-El orquestador fija un presupuesto compartido de 30 segundos y seis llamadas
-reales al transporte, incluyendo reintentos y texto libre del Analista.
-El Explicador tiene un intento inicial y hasta dos correcciones. Al agotar un
-límite entrega plantillas verificadas. El timeout se reduce al tiempo restante.
-Las dependencias síncronas inyectadas deben respetar sus tiempos: Python no
-interrumpe una función arbitraria bloqueada y la librería HTTP puede añadir un
-pequeño margen al timeout. Para un límite duro de servidor, el Rol A debe usar
-cancelación/aislamiento adecuado en su capa de ejecución.
+El módulo `backend/loadtest/` permite medir rendimiento local sin consumir créditos reales:
 
-Los agentes reutilizan el cliente suministrado. Las métricas son acumuladas por
-cliente (`calls`, `retries`, `errors`, `tokens`, `latency_seconds`) y por flujo
-(llamadas y tiempos por componente con reloj de alta resolución). No se
-registran claves ni conversaciones. Los tokens solo se suman cuando el
-proveedor reporta `usage`; un cero no demuestra consumo nulo si falta ese campo.
-No hay streaming: el tiempo hasta primer token no se mide y queda `null`.
+```powershell
+# Procesamiento local sin demora de red LLM (0 ms)
+.\.venv\Scripts\python.exe backend/loadtest/ejecutar.py --demora-ms 0 --usuarios 10 50 100 400 --duracion 10s
 
-El Explicador y Verificador no envían contenido a un modelo sin
-`autorizar_envio=True`. El Entrevistador requiere que la integración le inyecte
-un cliente aprobado; con fallos de disponibilidad devuelve una reacción neutral.
-Sus alertas detectadas por modelo también detienen el flujo. No hay llamadas
-automáticas al importar módulos ni se configura un proveedor de producción.
+# Inferencia simulada con demora controlada de 150 ms por llamada LLM
+.\.venv\Scripts\python.exe backend/loadtest/ejecutar.py --demora-ms 150 --usuarios 10 50 100 400 --duracion 10s
+```
 
-## Protección y límites de la validación
+Estas pruebas evalúan el servidor ASGI, LangGraph y las colas de admisión locales; **no** demuestran capacidad ante cuotas RPM/TPM o latencia variable de proveedores externos reales.
 
-Las cifras permanecen fuera del texto generado y los IDs deben coincidir en
-orden y cantidad. Las reglas bloquean cifras, ciertos patrones de presión,
-sesgos, diagnósticos, datos privados e instrucciones maliciosas. No se almacenan
-conversaciones. Estas reglas y una revisión LLM opcional reducen errores;
-no garantizan detectar toda paráfrasis, sesgo, dato personal o riesgo emocional.
-Hace falta revisión de UX/QA, pruebas lingüísticas adicionales y aprobación del
-flujo de apoyo antes de exponerlo a estudiantes. El prototipo no sustituye
-orientación profesional ni atención de salud mental.
+## Prueba opcional contra proveedor autorizado
 
-## Prueba opcional de proveedor autorizado
-
-La demo siempre utiliza un Buscador ficticio, incluso con un LLM real. Para
-probar **solo esos datos independientes**, configura `backend/.env` localmente
-y ejecuta:
+La demo siempre utiliza `BuscadorSimulado`, incluso al conectarse a un LLM externo. Para probar **solo con datos sintéticos independientes**, configura `backend/.env` localmente (sin subirlo a Git) con `LLM_EXTERNAL_APPROVED=true`, `LLM_OPERATION_MODE=pruebas_sinteticas`, proveedor y modelo permitidos, y ejecuta:
 
 ```powershell
 $env:PYTHONPATH='backend'
-.\.venv\Scripts\python.exe -m app.demo --proveedor-real-autorizado
+.\.venv\Scripts\python.exe -m app.demo --repeticiones 10 --proveedor-real-autorizado
 ```
 
-Este parámetro implica autorización para las llamadas configuradas, que pueden
-tener costo en proveedores externos. No lo uses con un proveedor sin aprobar.
-Consulta `proveedores-ia.md`. Los CSV originales nunca son parte de esta demo.
+No uses este parámetro sin aprobación previa ni envíes los CSV originales o datos reales de estudiantes. Consulta [evaluación de proveedores](proveedores-ia.md) e [integración con el Buscador](integracion-buscador.md).

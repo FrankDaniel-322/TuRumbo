@@ -75,8 +75,4 @@ y `Verificador.verificar` recibe también recomendaciones y devuelve `Revision`
 (aprobado, errores, correcciones, severidad). Los adaptadores HTTP y el formato
 final de resumen familiar requieren acuerdo con Frontend y Rol A.
 
-El flujo y el contrato completo implementado se describen en `ejecucion-ia.md`.
-`Solicitud` permite datos faltantes; el presupuesto desconocido queda `None`.
-`adaptar_perfil_csv` convierte los perfiles locales sin transmitirlos. El
-Buscador se inyecta mediante `buscar(Perfil) -> list[Carrera]`; catálogo y
-opciones fijas deben venir del Rol A. El orquestador no implementa endpoints.
+El flujo y el contrato completo implementado se describen en [ejecución e infraestructura LangGraph](ejecucion-ia.md) y en la [guía de integración para el Buscador del Rol A](integracion-buscador.md). `Solicitud` permite datos faltantes; el presupuesto desconocido queda `None`. `adaptar_perfil_csv` convierte los perfiles locales sin transmitirlos. El `Buscador` se inyecta mediante `buscar(Perfil) -> list[Carrera]` (o `abuscar`); catálogo y opciones fijas deben venir del Rol A. El orquestador no implementa endpoints HTTP.
