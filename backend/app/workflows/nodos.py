@@ -36,13 +36,19 @@ def textos_entrada(valor):
             yield from textos_entrada(item)
 
 
+def opciones_prompt(prompt):
+    return {'prompt_sistema': prompt} if prompt is not None else {}
+
+
 class Nodos:
     def __init__(self, dependencias):
         self.d = dependencias
 
     def _iniciar_nodo(self, state: Estado, runtime: Runtime[Contexto]):
         inicio = time.perf_counter()
-        contexto = runtime.context or Contexto()
+        contexto = Contexto.model_validate(runtime.context or {})
+        if contexto.tiene_cambios() and not self.d.permitir_prompts_experimentales:
+            raise ValueError('La edición experimental de prompts está deshabilitada en este flujo')
         if contexto.cancelacion.is_set():
             raise ErrorOrientacion('Solicitud cancelada')
         presupuesto = PresupuestoLLM(
@@ -68,6 +74,11 @@ class Nodos:
             'nodos': state.get('nodos', []) + [nombre],
         }
 
+    def _opciones_nodo(self, nombre, contexto):
+        if self.d.permitir_prompts_experimentales and nombre in ('entrevistador', 'analista', 'explicador', 'verificador'):
+            return {'prompt_sistema': contexto.para_nodo(nombre)}
+        return {}
+
     def envolver(self, nombre):
         funcion_sync = getattr(self, nombre)
         funcion_async = getattr(self, f'a{nombre}', None)
@@ -75,13 +86,14 @@ class Nodos:
         def ejecutar_sync(state: Estado, runtime: Runtime[Contexto]):
             inicio, contexto, presupuesto = self._iniciar_nodo(state, runtime)
             with tracing_context(enabled=False), presupuesto_llm(presupuesto=presupuesto):
-                cambios = funcion_sync(state)
+                cambios = funcion_sync(state, **self._opciones_nodo(nombre, contexto))
             return self._cerrar_nodo(state, nombre, inicio, contexto, presupuesto, cambios)
 
         async def ejecutar_async(state: Estado, runtime: Runtime[Contexto]):
             inicio, contexto, presupuesto = self._iniciar_nodo(state, runtime)
             with tracing_context(enabled=False), presupuesto_llm(presupuesto=presupuesto):
-                cambios = await funcion_async(state) if funcion_async is not None else funcion_sync(state)
+                opciones = self._opciones_nodo(nombre, contexto)
+                cambios = await funcion_async(state, **opciones) if funcion_async is not None else funcion_sync(state, **opciones)
             return self._cerrar_nodo(state, nombre, inicio, contexto, presupuesto, cambios)
 
         return RunnableCallable(ejecutar_sync, ejecutar_async)
@@ -119,28 +131,28 @@ class Nodos:
         if self.d.entrevistador is None:
             raise ValueError('Falta configurar el Entrevistador')
 
-    def entrevistador(self, s):
+    def entrevistador(self, s, *, prompt_sistema=None):
         self._verificar_entrevistador()
-        r = self.d.entrevistador.reaccionar(**s['validada'])
+        r = self.d.entrevistador.reaccionar(**s['validada'], **opciones_prompt(prompt_sistema))
         return {'reaccion': r, 'bienestar': r['alerta_bienestar']}
 
-    async def aentrevistador(self, s):
+    async def aentrevistador(self, s, *, prompt_sistema=None):
         self._verificar_entrevistador()
         if hasattr(self.d.entrevistador, 'areaccionar'):
-            r = await self.d.entrevistador.areaccionar(**s['validada'])
+            r = await self.d.entrevistador.areaccionar(**s['validada'], **opciones_prompt(prompt_sistema))
         else:
-            r = await asyncio.to_thread(self.d.entrevistador.reaccionar, **s['validada'])
+            r = await asyncio.to_thread(self.d.entrevistador.reaccionar, **s['validada'], **opciones_prompt(prompt_sistema))
         return {'reaccion': r, 'bienestar': r['alerta_bienestar']}
 
-    def analista(self, s):
-        perfil = self.d.analista.analizar(s['validada'])
+    def analista(self, s, *, prompt_sistema=None):
+        perfil = self.d.analista.analizar(s['validada'], **opciones_prompt(prompt_sistema))
         return {'perfil': perfil.model_dump(), 'bienestar': perfil.alerta_bienestar}
 
-    async def aanalista(self, s):
+    async def aanalista(self, s, *, prompt_sistema=None):
         if hasattr(self.d.analista, 'aanalizar'):
-            perfil = await self.d.analista.aanalizar(s['validada'])
+            perfil = await self.d.analista.aanalizar(s['validada'], **opciones_prompt(prompt_sistema))
         else:
-            perfil = await asyncio.to_thread(self.d.analista.analizar, s['validada'])
+            perfil = await asyncio.to_thread(self.d.analista.analizar, s['validada'], **opciones_prompt(prompt_sistema))
         return {'perfil': perfil.model_dump(), 'bienestar': perfil.alerta_bienestar}
 
     def _validar_carreras(self, encontradas) -> dict:
@@ -173,24 +185,24 @@ class Nodos:
             s['errores'],
         )
 
-    def explicador(self, s):
+    def explicador(self, s, *, prompt_sistema=None):
         if not self.disponible(s):
             return {'errores': ['Presupuesto agotado']}
         try:
-            t = self.d.explicador.explicar(*self._args_explicador(s))
+            t = self.d.explicador.explicar(*self._args_explicador(s), **opciones_prompt(prompt_sistema))
             return {'textos': t.model_dump(), 'errores': []}
         except (LLMError, ValueError):
             return {'errores': ['Genera una explicación sin afirmaciones no verificables']}
 
-    async def aexplicador(self, s):
+    async def aexplicador(self, s, *, prompt_sistema=None):
         if not self.disponible(s):
             return {'errores': ['Presupuesto agotado']}
         try:
             args = self._args_explicador(s)
             if hasattr(self.d.explicador, 'aexplicar'):
-                t = await self.d.explicador.aexplicar(*args)
+                t = await self.d.explicador.aexplicar(*args, **opciones_prompt(prompt_sistema))
             else:
-                t = await asyncio.to_thread(self.d.explicador.explicar, *args)
+                t = await asyncio.to_thread(self.d.explicador.explicar, *args, **opciones_prompt(prompt_sistema))
             return {'textos': t.model_dump(), 'errores': []}
         except (LLMError, ValueError):
             return {'errores': ['Genera una explicación sin afirmaciones no verificables']}
@@ -203,24 +215,24 @@ class Nodos:
             Textos.model_validate(s['textos']),
         )
 
-    def verificador(self, s):
+    def verificador(self, s, *, prompt_sistema=None):
         if s['errores']:
             return {'revision': {'aprobado': False}}
         try:
-            r = self.d.verificador.verificar(*self._args_verificador(s))
+            r = self.d.verificador.verificar(*self._args_verificador(s), **opciones_prompt(prompt_sistema))
             return {'revision': r.model_dump(), 'errores': r.correcciones or r.errores}
         except (LLMError, ValueError):
             return {'revision': {'aprobado': False}, 'errores': ['No se pudo verificar el texto']}
 
-    async def averificador(self, s):
+    async def averificador(self, s, *, prompt_sistema=None):
         if s['errores']:
             return {'revision': {'aprobado': False}}
         try:
             args = self._args_verificador(s)
             if hasattr(self.d.verificador, 'averificar'):
-                r = await self.d.verificador.averificar(*args)
+                r = await self.d.verificador.averificar(*args, **opciones_prompt(prompt_sistema))
             else:
-                r = await asyncio.to_thread(self.d.verificador.verificar, *args)
+                r = await asyncio.to_thread(self.d.verificador.verificar, *args, **opciones_prompt(prompt_sistema))
             return {'revision': r.model_dump(), 'errores': r.correcciones or r.errores}
         except (LLMError, ValueError):
             return {'revision': {'aprobado': False}, 'errores': ['No se pudo verificar el texto']}

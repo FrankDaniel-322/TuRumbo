@@ -1,7 +1,11 @@
 """Transformación determinista de respuestas; texto libre vía Entrevistador."""
+from pathlib import Path
 from app.modelos import Perfil, Solicitud
 from app.vocabulario import Vocabulario
 from app.seguridad import necesita_apoyo, validar_texto
+
+
+PROMPT = (Path(__file__).resolve().parents[1] / 'prompts/analista.txt').read_text(encoding='utf-8')
 
 
 class Analista:
@@ -55,7 +59,7 @@ class Analista:
             exploratorio=not intereses,
         )
 
-    def analizar(self, respuestas: Solicitud | dict) -> Perfil:
+    def analizar(self, respuestas: Solicitud | dict, *, prompt_sistema=None) -> Perfil:
         r, resultado = self._preparar_entradas(respuestas)
         if r is None:
             return resultado
@@ -63,13 +67,16 @@ class Analista:
         for escenario in r.escenarios:
             # Las etiquetas extra del navegador no se consideran evidencia confiable.
             if escenario.texto_libre and self.entrevistador:
-                reaccion = self.entrevistador.reaccionar(escenario.id, escenario.texto_libre)
+                reaccion = self.entrevistador.reaccionar(
+                    escenario.id, escenario.texto_libre,
+                    instrucciones_adicionales=PROMPT if prompt_sistema is None else prompt_sistema,
+                )
                 if reaccion['alerta_bienestar']:
                     return Perfil(alerta_bienestar=True)
                 entradas.extend(reaccion['etiquetas'])
         return self._construir_perfil(r, entradas)
 
-    async def aanalizar(self, respuestas: Solicitud | dict) -> Perfil:
+    async def aanalizar(self, respuestas: Solicitud | dict, *, prompt_sistema=None) -> Perfil:
         r, resultado = self._preparar_entradas(respuestas)
         if r is None:
             return resultado
@@ -77,9 +84,15 @@ class Analista:
         for escenario in r.escenarios:
             if escenario.texto_libre and self.entrevistador:
                 if hasattr(self.entrevistador, 'areaccionar'):
-                    reaccion = await self.entrevistador.areaccionar(escenario.id, escenario.texto_libre)
+                    reaccion = await self.entrevistador.areaccionar(
+                        escenario.id, escenario.texto_libre,
+                        instrucciones_adicionales=PROMPT if prompt_sistema is None else prompt_sistema,
+                    )
                 else:
-                    reaccion = self.entrevistador.reaccionar(escenario.id, escenario.texto_libre)
+                    reaccion = self.entrevistador.reaccionar(
+                        escenario.id, escenario.texto_libre,
+                        instrucciones_adicionales=PROMPT if prompt_sistema is None else prompt_sistema,
+                    )
                 if reaccion['alerta_bienestar']:
                     return Perfil(alerta_bienestar=True)
                 entradas.extend(reaccion['etiquetas'])

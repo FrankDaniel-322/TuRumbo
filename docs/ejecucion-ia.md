@@ -75,6 +75,10 @@ graph TD;
 
 ## LangSmith Studio (visualización local con datos sintéticos)
 
+Para editar individualmente los prompts desde el engranaje de cada nodo,
+consulta [prompts configurables en Studio](prompts-studio.md). Las ediciones
+experimentales se aplican por contexto y no modifican los `.txt` de producción.
+
 El archivo `langgraph.json` en la raíz expone tres grafos ficticios definidos en `backend/app/studio.py` (`orientacion_demo`, `correccion_demo`, `respaldo_demo`) con `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false` y `disable_persistence: true`. Esta configuración pertenece únicamente al servidor local de demostración y no debe confundirse con la configuración de producción.
 
 1. **Iniciar el servidor local:**

@@ -58,24 +58,24 @@ class Verificador:
             resultado.aprobado = False
         return resultado
 
-    def verificar(self, perfil, recomendaciones, textos):
+    def verificar(self, perfil, recomendaciones, textos, *, prompt_sistema=None):
         textos, rechazo = self._validar_local(recomendaciones, textos)
         if rechazo is not None:
             return rechazo
         if self.llm and self.autorizar_envio:
             payload = self.llm.chat_json(
-                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+                PROMPT if prompt_sistema is None else prompt_sistema, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
             )
             return self._finalizar_revision(payload)
         return Revision(aprobado=True)
 
-    async def averificar(self, perfil, recomendaciones, textos):
+    async def averificar(self, perfil, recomendaciones, textos, *, prompt_sistema=None):
         textos, rechazo = self._validar_local(recomendaciones, textos)
         if rechazo is not None:
             return rechazo
         if self.llm and self.autorizar_envio:
             payload = await self.llm.achat_json(
-                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+                PROMPT if prompt_sistema is None else prompt_sistema, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
             )
             return self._finalizar_revision(payload)
         return Revision(aprobado=True)

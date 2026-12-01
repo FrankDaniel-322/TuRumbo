@@ -119,6 +119,7 @@ Para inspección visual del grafo simulado en LangGraph Studio local (con trazad
 ```
 
 Consulta [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
+[edición individual de prompts en Studio](docs/prompts-studio.md),
 [contrato de integración del Buscador](docs/integracion-buscador.md),
 [contratos propuestos](docs/propuesta-contratos-ia.md) y
 [evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas actuales usan

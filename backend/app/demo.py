@@ -41,11 +41,11 @@ class TransporteSimulado:
                                usage=None)
 
 
-def construir_demo(llm=None):
+def construir_demo(llm=None, *, permitir_prompts_experimentales=False):
     llm = llm or LLMClient(LLMConfig('simulado', 'sin-clave-real'), TransporteSimulado())
     return Orquestador(Analista(Vocabulario({'crear prototipos'})), BuscadorSimulado(),
                        Explicador(llm, autorizar_envio=True), Verificador(llm, autorizar_envio=True),
-                       CATALOGO_DEMO), llm
+                       CATALOGO_DEMO, permitir_prompts_experimentales=permitir_prompts_experimentales), llm
 
 
 def main():

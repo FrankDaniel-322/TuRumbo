@@ -26,20 +26,20 @@ class Explicador:
         }
         return json.dumps(contexto, ensure_ascii=False)
 
-    def explicar(self, perfil, recomendaciones, correcciones=None):
+    def explicar(self, perfil, recomendaciones, correcciones=None, *, prompt_sistema=None):
         if self.llm is None or not self.autorizar_envio:
             return self.respaldo(perfil, recomendaciones)
         payload = self._preparar_contexto(perfil, recomendaciones, correcciones)
         return Textos.model_validate(
-            self.llm.chat_json(PROMPT, payload, validator=Textos.model_validate)
+            self.llm.chat_json(PROMPT if prompt_sistema is None else prompt_sistema, payload, validator=Textos.model_validate)
         )
 
-    async def aexplicar(self, perfil, recomendaciones, correcciones=None):
+    async def aexplicar(self, perfil, recomendaciones, correcciones=None, *, prompt_sistema=None):
         if self.llm is None or not self.autorizar_envio:
             return self.respaldo(perfil, recomendaciones)
         payload = self._preparar_contexto(perfil, recomendaciones, correcciones)
         return Textos.model_validate(
-            await self.llm.achat_json(PROMPT, payload, validator=Textos.model_validate)
+            await self.llm.achat_json(PROMPT if prompt_sistema is None else prompt_sistema, payload, validator=Textos.model_validate)
         )
 
     @staticmethod

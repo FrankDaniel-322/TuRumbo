@@ -32,7 +32,7 @@ class Entrevistador:
         if not self.etiquetas_permitidas:
             raise ValueError("Se requiere el vocabulario acordado con Backend y Frontend")
 
-    def _preparar(self, pregunta_id: str, texto_libre: str) -> tuple[dict | None, str, str]:
+    def _preparar(self, pregunta_id: str, texto_libre: str, *, prompt_sistema=None, instrucciones_adicionales=None) -> tuple[dict | None, str, str]:
         if not re.fullmatch(r"e[1-8]", pregunta_id):
             raise ValueError("Identificador de pregunta no permitido")
         if not isinstance(texto_libre, str) or not 1 <= len(texto_libre.strip()) <= 1000:
@@ -40,9 +40,16 @@ class Entrevistador:
         if necesita_apoyo(texto_libre):
             return {"frase": APOYO, "etiquetas": [], "alerta_bienestar": True}, "", ""
         validar_texto(texto_libre)
-        prompt = self.prompt.replace(
+        prompt = (self.prompt if prompt_sistema is None else prompt_sistema).replace(
             "{{ETIQUETAS}}", json.dumps(sorted(self.etiquetas_permitidas), ensure_ascii=False)
         )
+        if instrucciones_adicionales:
+            prompt += '\nInstrucciones de análisis de texto libre:\n' + instrucciones_adicionales
+        # El contrato y el vocabulario permanecen aun si Studio cambia la plantilla.
+        if prompt_sistema is not None or instrucciones_adicionales is not None:
+            prompt += ('\nDevuelve SOLO JSON con frase (máximo 180 caracteres), etiquetas y '
+                       'alerta_bienestar booleana. Etiquetas permitidas: ' +
+                       json.dumps(sorted(self.etiquetas_permitidas), ensure_ascii=False))
         user_msg = json.dumps({"pregunta_id": pregunta_id, "texto_libre": texto_libre}, ensure_ascii=False)
         return None, prompt, user_msg
 
@@ -55,8 +62,9 @@ class Entrevistador:
             frase = NEUTRAL
         return {"frase": frase, "etiquetas": payload["etiquetas"], "alerta_bienestar": False}
 
-    def reaccionar(self, pregunta_id: str, texto_libre: str) -> dict:
-        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre)
+    def reaccionar(self, pregunta_id: str, texto_libre: str, *, prompt_sistema=None, instrucciones_adicionales=None) -> dict:
+        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre, prompt_sistema=prompt_sistema,
+                                                   instrucciones_adicionales=instrucciones_adicionales)
         if alerta is not None:
             return alerta
         try:
@@ -65,8 +73,9 @@ class Entrevistador:
             return {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
         return self._finalizar(payload)
 
-    async def areaccionar(self, pregunta_id: str, texto_libre: str) -> dict:
-        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre)
+    async def areaccionar(self, pregunta_id: str, texto_libre: str, *, prompt_sistema=None, instrucciones_adicionales=None) -> dict:
+        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre, prompt_sistema=prompt_sistema,
+                                                   instrucciones_adicionales=instrucciones_adicionales)
         if alerta is not None:
             return alerta
         try:
