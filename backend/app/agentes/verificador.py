@@ -7,7 +7,21 @@ from app.seguridad import INYECCION, PRIVADO
 from app.vocabulario import normalizar
 
 PROMPT = (Path(__file__).resolve().parents[1] / 'prompts/verificador.txt').read_text(encoding='utf-8')
-PROHIBIDO = re.compile(r'garantiz|exito asegurado|debes estudiar|tienes que estudiar|diagnostic|para hombres|para mujeres|por ser pobre|no sirves|tu destino|sueldo|salario|pension|universidad de|instituto de|requisito|dura .*ano')
+PROHIBIDO = re.compile(
+    r'garantiz|exito asegurado|debes estudiar|tienes que estudiar|diagnostic|'
+    r'para hombres|para mujeres|para varones|para chicos|para chicas|'
+    r'por ser pobre|sin recursos no puedes|no tienes capacidad|no hay futuro|'
+    r'no sirves|tu destino|sueldo|salario|dinero facil|trabajo asegurado|'
+    r'trabajo al instante|vas a ganar|pension|universidad de|universidad nacional|'
+    r'instituto de|instituto superior|requisito|dura .*ano'
+)
+CIFRAS_EN_PALABRAS = re.compile(
+    r'\b(?:cero|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|'
+    r'quince|veinte|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|'
+    r'cien|cientos|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|'
+    r'setecientos|ochocientos|novecientos|mil|millones?)\s+'
+    r'(?:soles|dolares|euros|anos|meses|semanas|horas|por ciento)\b'
+)
 
 
 class Verificador:
@@ -15,29 +29,55 @@ class Verificador:
         self.llm = llm
         self.autorizar_envio = autorizar_envio
 
-    def verificar(self, perfil, recomendaciones, textos):
+    def _validar_local(self, recomendaciones, textos) -> tuple[Textos, Revision | None]:
         textos = Textos.model_validate(textos)
         errores = []
         ids = [e.carrera_id for e in textos.explicaciones]
         if ids != [c.carrera_id for c in recomendaciones]:
             errores.append('Identificadores o cantidad de carreras alterados')
-        lenguaje = ' '.join([textos.familia, textos.respuesta_preocupacion] +
-                            [e.por_que_tu + ' ' + e.siguiente_paso for e in textos.explicaciones])
-        if re.search(r'\d', lenguaje):
+        lenguaje = ' '.join(
+            [textos.familia, textos.respuesta_preocupacion]
+            + [e.por_que_tu + ' ' + e.siguiente_paso for e in textos.explicaciones]
+        )
+        lenguaje_norm = normalizar(lenguaje)
+        if re.search(r'\d', lenguaje) or CIFRAS_EN_PALABRAS.search(lenguaje_norm):
             errores.append('Cifra en texto generado: usar campos estructurados')
-        if PROHIBIDO.search(normalizar(lenguaje)) or INYECCION.search(lenguaje) or PRIVADO.search(lenguaje):
+        if PROHIBIDO.search(lenguaje_norm) or INYECCION.search(lenguaje) or PRIVADO.search(lenguaje):
             errores.append('Afirmación no autorizada o lenguaje inseguro')
         for carrera, razon in zip(recomendaciones, textos.explicaciones):
             if not carrera.evidencias and 'afinidad' in normalizar(razon.por_que_tu) and 'faltan' not in normalizar(razon.por_que_tu):
                 errores.append('Afinidad sin evidencia')
         if errores:
-            return Revision(aprobado=False, errores=errores, correcciones=errores, severidad='alta')
+            return textos, Revision(aprobado=False, errores=errores, correcciones=errores, severidad='alta')
+        return textos, None
+
+    @staticmethod
+    def _finalizar_revision(payload: dict) -> Revision:
+        resultado = Revision.model_validate(payload)
+        if resultado.errores or resultado.correcciones or resultado.severidad != 'ninguna':
+            resultado.aprobado = False
+        return resultado
+
+    def verificar(self, perfil, recomendaciones, textos):
+        textos, rechazo = self._validar_local(recomendaciones, textos)
+        if rechazo is not None:
+            return rechazo
         if self.llm and self.autorizar_envio:
-            resultado = Revision.model_validate(self.llm.chat_json(
-                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate))
-            if resultado.errores or resultado.correcciones or resultado.severidad != 'ninguna':
-                resultado.aprobado = False
-            return resultado
+            payload = self.llm.chat_json(
+                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+            )
+            return self._finalizar_revision(payload)
+        return Revision(aprobado=True)
+
+    async def averificar(self, perfil, recomendaciones, textos):
+        textos, rechazo = self._validar_local(recomendaciones, textos)
+        if rechazo is not None:
+            return rechazo
+        if self.llm and self.autorizar_envio:
+            payload = await self.llm.achat_json(
+                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+            )
+            return self._finalizar_revision(payload)
         return Revision(aprobado=True)
 
 

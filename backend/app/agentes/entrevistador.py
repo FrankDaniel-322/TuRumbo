@@ -32,32 +32,48 @@ class Entrevistador:
         if not self.etiquetas_permitidas:
             raise ValueError("Se requiere el vocabulario acordado con Backend y Frontend")
 
-    def reaccionar(self, pregunta_id: str, texto_libre: str) -> dict:
+    def _preparar(self, pregunta_id: str, texto_libre: str) -> tuple[dict | None, str, str]:
         if not re.fullmatch(r"e[1-8]", pregunta_id):
             raise ValueError("Identificador de pregunta no permitido")
         if not isinstance(texto_libre, str) or not 1 <= len(texto_libre.strip()) <= 1000:
             raise ValueError("La respuesta debe tener entre 1 y 1000 caracteres")
         if necesita_apoyo(texto_libre):
-            return {"frase": APOYO, "etiquetas": [], "alerta_bienestar": True}
+            return {"frase": APOYO, "etiquetas": [], "alerta_bienestar": True}, "", ""
         validar_texto(texto_libre)
         prompt = self.prompt.replace(
             "{{ETIQUETAS}}", json.dumps(sorted(self.etiquetas_permitidas), ensure_ascii=False)
         )
-        try:
-            payload = self.llm.chat_json(
-                prompt,
-                json.dumps({"pregunta_id": pregunta_id, "texto_libre": texto_libre}, ensure_ascii=False),
-                validator=self._validar,
-                temperature=0.3,
-            )
-        except LLMUnavailableError:
-            return {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
+        user_msg = json.dumps({"pregunta_id": pregunta_id, "texto_libre": texto_libre}, ensure_ascii=False)
+        return None, prompt, user_msg
+
+    @staticmethod
+    def _finalizar(payload: dict) -> dict:
         if payload["alerta_bienestar"]:
             return {"frase": APOYO, "etiquetas": [], "alerta_bienestar": True}
         frase = payload["frase"].strip()
-        if "?" in frase or re.search(r"\d", frase) or REACCION_INSEGURA.search(frase):
+        if "?" in frase or "¿" in frase or re.search(r"\d", frase) or REACCION_INSEGURA.search(frase):
             frase = NEUTRAL
         return {"frase": frase, "etiquetas": payload["etiquetas"], "alerta_bienestar": False}
+
+    def reaccionar(self, pregunta_id: str, texto_libre: str) -> dict:
+        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre)
+        if alerta is not None:
+            return alerta
+        try:
+            payload = self.llm.chat_json(prompt, user_msg, validator=self._validar, temperature=0.3)
+        except LLMUnavailableError:
+            return {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
+        return self._finalizar(payload)
+
+    async def areaccionar(self, pregunta_id: str, texto_libre: str) -> dict:
+        alerta, prompt, user_msg = self._preparar(pregunta_id, texto_libre)
+        if alerta is not None:
+            return alerta
+        try:
+            payload = await self.llm.achat_json(prompt, user_msg, validator=self._validar, temperature=0.3)
+        except LLMUnavailableError:
+            return {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
+        return self._finalizar(payload)
 
     def _validar(self, payload: dict) -> None:
         if set(payload) != {"frase", "etiquetas", "alerta_bienestar"}:
