@@ -63,3 +63,20 @@ de 1000 caracteres. El endpoint en sí corresponde al Rol A y aún no existe.
    se comprueban cifras derivadas antes de enviarlas al frontend.
 4. Confirmar proveedor LLM, modelo, disponibilidad y costos antes de usar
    una API real. Las pruebas actuales usan transporte simulado.
+
+
+## Evolución ejecutable de la propuesta
+
+Los esquemas Pydantic vigentes están en `backend/app/modelos.py`; reemplazan
+los TypedDict iniciales sin afirmar aprobación de API. Los Protocol de
+`interfaces.py` expresan ahora esas firmas. `Explicador.explicar` devuelve
+`Textos` (explicaciones por ID, respuesta a preocupación y texto familiar),
+y `Verificador.verificar` recibe también recomendaciones y devuelve `Revision`
+(aprobado, errores, correcciones, severidad). Los adaptadores HTTP y el formato
+final de resumen familiar requieren acuerdo con Frontend y Rol A.
+
+El flujo y el contrato completo implementado se describen en `ejecucion-ia.md`.
+`Solicitud` permite datos faltantes; el presupuesto desconocido queda `None`.
+`adaptar_perfil_csv` convierte los perfiles locales sin transmitirlos. El
+Buscador se inyecta mediante `buscar(Perfil) -> list[Carrera]`; catálogo y
+opciones fijas deben venir del Rol A. El orquestador no implementa endpoints.

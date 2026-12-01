@@ -100,24 +100,29 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
-La capa inicial de IA incluye un cliente de chat compatible con OpenAI y un
-Entrevistador para interpretar texto libre de las preguntas fijas. El endpoint
-HTTP y el flujo completo de orientación aún están pendientes de integración.
+El componente de IA implementa Entrevistador, Analista, Explicador, Verificador
+y orquestación modular con límites de llamadas, validación y respuestas de
+respaldo. La demostración local usa datos independientes y un Buscador simulado.
+La API, el Buscador real y la experiencia frontend siguen pendientes de integración.
 
-Para ejecutar las pruebas simuladas, sin clave ni consumo de API:
+Desde la raíz, con Python 3.11:
 
 ```powershell
-cd backend
-python -m unittest discover -s tests -v
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
+.\.venv\Scripts\python.exe -m pytest backend/tests -v
+$env:PYTHONPATH='backend'
+.\.venv\Scripts\python.exe -m app.demo
 ```
 
-La configuración para un proveedor real se describe en `backend/.env.example`.
-El modelo y proveedor todavía no están confirmados. Los CSV del reto se
-mantienen locales hasta contar con autorización de redistribución; consulta
-`data/README.md` para obtenerlos y `docs/propuesta-contratos-ia.md` para las
-interfaces de integración pendientes de aprobación.
-
-A medida que avancen los módulos del proyecto, esta sección se actualizará con los pasos reproducibles de instalación y ejecución local.
+Consulta [ejecución y arquitectura de IA](docs/ejecucion-ia.md),
+[contratos propuestos](docs/propuesta-contratos-ia.md) y
+[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas usan
+simulaciones, incluido el transporte HTTP del SDK. Una prueba real de Ollama
+local agotó su timeout y activó el respaldo; aún no se ha validado generación
+satisfactoria con un proveedor real ni se ha aprobado un proveedor externo.
+Los CSV del reto permanecen locales hasta confirmar autorización de
+redistribución, como explica [data/README.md](data/README.md).
 
 ---
 
