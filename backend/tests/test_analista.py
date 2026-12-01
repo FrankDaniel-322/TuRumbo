@@ -32,3 +32,10 @@ def test_opciones_validas_y_no_confia_en_etiquetas_browser():
     assert not a.analizar({'escenarios': [{'id': 'e1', 'etiquetas_extra':['crear prototipos']}]}).intereses
     with pytest.raises(ValueError):
         a.analizar({'escenarios': [{'id': 'e1', 'opciones':['Z']}]})
+
+
+def test_alias_aprobados_normalizados_sin_inferir_consumo():
+    vocab = Vocabulario({'tecnología', 'programar', 'medios'}, alias_aprobados={'Computación': ['tecnología', 'programar']})
+    p = Analista(vocab).analizar({'intereses': ['computacion', 'música', 'videos', 'varias cosas']})
+    assert p.intereses == ['tecnología', 'programar']
+    assert p.desconocidos == ['música', 'videos', 'varias cosas']

@@ -1,5 +1,6 @@
 """Vocabulario inyectado por Backend. No incluye términos extraídos del catálogo."""
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 
@@ -12,13 +13,22 @@ def normalizar(texto: str) -> str:
 class Vocabulario:
     intereses: set[str]
     fortalezas: set[str] = field(default_factory=set)
-    alias_aprobados: dict[str, str] = field(default_factory=dict)
+    alias_aprobados: dict[str, str | Iterable[str]] = field(default_factory=dict)
 
     def __post_init__(self):
         self._intereses = {normalizar(x): x for x in self.intereses}
         self._fortalezas = {normalizar(x): x for x in self.fortalezas}
-        if any(v not in self.intereses for v in self.alias_aprobados.values()):
-            raise ValueError('El destino de cada alias debe pertenecer al vocabulario')
+        self._alias_normalizados: dict[str, tuple[str, ...]] = {}
+        for clave, destino in self.alias_aprobados.items():
+            destinos = (destino,) if isinstance(destino, str) else tuple(destino)
+            canonicos = []
+            for item in destinos:
+                resuelto = self._intereses.get(normalizar(item))
+                if resuelto is None:
+                    raise ValueError('El destino de cada alias debe pertenecer al vocabulario')
+                if resuelto not in canonicos:
+                    canonicos.append(resuelto)
+            self._alias_normalizados[normalizar(clave)] = tuple(canonicos)
 
     def resolver(self, valores: list[str], *, fortalezas=False) -> tuple[list[str], list[str]]:
         indice = self._fortalezas if fortalezas else self._intereses
@@ -26,9 +36,18 @@ class Vocabulario:
         for valor in valores:
             clave = normalizar(valor)
             destino = indice.get(clave)
-            if destino is None and not fortalezas:
-                destino = self.alias_aprobados.get(clave)
-            lista, item = (validos, destino) if destino else (desconocidos, valor.strip())
-            if item and item not in lista:
-                lista.append(item)
+            if destino is not None:
+                destinos = (destino,)
+            elif not fortalezas and clave in self._alias_normalizados:
+                destinos = self._alias_normalizados[clave]
+            else:
+                destinos = ()
+            if destinos:
+                for item in destinos:
+                    if item and item not in validos:
+                        validos.append(item)
+            else:
+                limpio = valor.strip()
+                if limpio and limpio not in desconocidos:
+                    desconocidos.append(limpio)
         return validos, desconocidos
