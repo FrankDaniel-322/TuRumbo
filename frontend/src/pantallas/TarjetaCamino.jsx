@@ -1,15 +1,19 @@
 function formatearSueldo(sueldo) {
   if (!sueldo || typeof sueldo !== "object") {
-    return "Dato salarial no disponible";
+    return "No tengo ese dato";
   }
   const { prom, min, max, nivel, fuente } = sueldo;
   const tieneRango = min != null || max != null || prom != null;
   if (!tieneRango) {
-    return "Dato salarial no disponible";
+    return "No tengo ese dato";
   }
 
   const partesCifra = [];
-  if (prom != null) partesCifra.push(`Prom. S/ ${prom}`);
+  if (prom != null) {
+    partesCifra.push(`Prom. S/ ${prom}`);
+  } else {
+    partesCifra.push("Promedio: no tengo ese dato");
+  }
   if (min != null && max != null) {
     partesCifra.push(`Rango S/ ${min} - S/ ${max}`);
   } else if (min != null) {
@@ -18,7 +22,14 @@ function formatearSueldo(sueldo) {
     partesCifra.push(`Hasta S/ ${max}`);
   }
 
-  const etiquetaNivel = nivel ? ` (${nivel})` : "";
+  const etiquetaNivel =
+    nivel === "regional"
+      ? " · dato regional"
+      : nivel === "nacional"
+        ? " · dato nacional"
+        : nivel
+          ? ` · ${nivel}`
+          : "";
   const etiquetaFuente = fuente ? ` · Fuente: ${fuente}` : " · Fuente no especificada";
 
   return `${partesCifra.join(" · ")}${etiquetaNivel}${etiquetaFuente}`;
@@ -29,10 +40,13 @@ function formatearPension(camino) {
   const maxVal = camino.pension_max;
 
   if (minVal == null && maxVal == null) {
-    return "Dato no disponible";
+    return "No tengo ese dato";
   }
   if (minVal === 0 && maxVal === 0) {
-    return camino.opcion_publica ? "S/ 0 (pública / gratuita)" : "S/ 0 referencial";
+    return camino.opcion_publica ? "S/ 0 (opción pública referencial)" : "S/ 0 referencial";
+  }
+  if (minVal === 0 && maxVal != null) {
+    return `S/ 0 (opción pública) a S/ ${maxVal} / mes (referencial)`;
   }
   if (minVal != null && maxVal != null) {
     return `S/ ${minVal} - S/ ${maxVal} / mes (referencial)`;
@@ -44,15 +58,15 @@ function formatearCostoTotal(camino) {
   const minVal = camino.costo_total_min;
   const maxVal = camino.costo_total_max;
   if (minVal == null && maxVal == null) {
-    return "Dato no disponible";
+    return "No tengo ese dato";
   }
   if (minVal != null && maxVal != null) {
-    return `S/ ${minVal} - S/ ${maxVal} (estimado)`;
+    return `S/ ${minVal.toLocaleString("es-PE")} - S/ ${maxVal.toLocaleString("es-PE")} (estimado)`;
   }
-  return `S/ ${minVal ?? maxVal} (estimado)`;
+  return `S/ ${(minVal ?? maxVal).toLocaleString("es-PE")} (estimado)`;
 }
 
-export default function TarjetaCamino({ camino }) {
+export default function TarjetaCamino({ camino, ocultarExplicacion = false }) {
   if (!camino) {
     return (
       <article className="tarjeta-camino">
@@ -63,12 +77,16 @@ export default function TarjetaCamino({ camino }) {
 
   const salidasTexto = Array.isArray(camino.salidas)
     ? camino.salidas.join("; ")
-    : camino.salidas || "Dato no disponible";
+    : camino.salidas || "No tengo ese dato";
+
+  const requisitosTexto = Array.isArray(camino.requisitos)
+    ? camino.requisitos.join("; ")
+    : camino.requisitos || "No tengo ese dato";
 
   const duracionTexto =
     camino.duracion_anios != null
       ? `${camino.duracion_anios} ${camino.duracion_anios === 1 ? "año" : "años"}`
-      : "Dato no disponible";
+      : "No tengo ese dato";
 
   const noDisponibles = Array.isArray(camino.datos_no_disponibles)
     ? camino.datos_no_disponibles
@@ -78,12 +96,14 @@ export default function TarjetaCamino({ camino }) {
     <article className="tarjeta-camino">
       <div className="tarjeta-cabecera">
         <div>
-          {camino.tipo && <span className="tipo-badge">{camino.tipo}</span>}
-          {camino.opcion_para_explorar && (
-            <span className="explorar-badge">Opción para explorar</span>
-          )}
+          <div className="tarjeta-badges">
+            {camino.tipo && <span className="tipo-badge">{camino.tipo}</span>}
+            {camino.opcion_para_explorar && (
+              <span className="explorar-badge">Opción para explorar</span>
+            )}
+          </div>
           <h2>{camino.carrera || "Camino sin nombre"}</h2>
-          <p className="camino-area">Área: {camino.area || "Dato no disponible"}</p>
+          <p className="camino-area">Área: {camino.area || "No tengo ese dato"}</p>
         </div>
         {camino.ranking != null && (
           <span className="ranking-badge">#{camino.ranking}</span>
@@ -92,10 +112,22 @@ export default function TarjetaCamino({ camino }) {
 
       <div className="bloque-info">
         <h3>¿Por qué encaja contigo?</h3>
-        <p>{camino.por_que_tu || "Explicación no disponible."}</p>
+        {ocultarExplicacion ? (
+          <p className="texto-muted">
+            La explicación personalizada no superó la verificación automática, por
+            lo que se ocultó para no mostrar texto sin validar. Revisa los datos
+            referenciales del catálogo abajo.
+          </p>
+        ) : (
+          <p>{camino.por_que_tu || "Explicación no disponible."}</p>
+        )}
       </div>
 
       <dl className="datos-grid">
+        <div>
+          <dt>Requisitos de ingreso</dt>
+          <dd>{requisitosTexto}</dd>
+        </div>
         <div>
           <dt>Duración</dt>
           <dd>{duracionTexto}</dd>
@@ -105,7 +137,7 @@ export default function TarjetaCamino({ camino }) {
           <dd>{formatearPension(camino)}</dd>
         </div>
         <div>
-          <dt>Costo total estimado</dt>
+          <dt>Costo total estimado (10 meses/año)</dt>
           <dd>{formatearCostoTotal(camino)}</dd>
         </div>
         <div>
@@ -118,9 +150,14 @@ export default function TarjetaCamino({ camino }) {
         </div>
         <div>
           <dt>Asequibilidad</dt>
-          <dd>{camino.asequibilidad || "Dato no disponible"}</dd>
+          <dd>{camino.asequibilidad || "No tengo ese dato"}</dd>
         </div>
       </dl>
+
+      <p className="nota-costos">
+        Montos referenciales de pensión (10 meses/año). No incluyen matrícula,
+        materiales ni garantizan vacante pública en tu localidad.
+      </p>
 
       {Array.isArray(camino.alertas) && camino.alertas.length > 0 && (
         <div className="alertas-lista">

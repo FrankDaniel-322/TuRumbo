@@ -528,3 +528,144 @@ body {
     align-items: flex-start;
   }
 }
+
+
+/* ==========================================================================
+   6. ESTADOS DE ERROR, SIMULACIÓN, VERIFICACIÓN Y BADGES (BLOQUE 2)
+   ========================================================================== */
+.aviso-verificacion {
+  border: 1px solid #fcd34d;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.aviso-simulacion {
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #7dd3fc;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  margin: 12px 0;
+}
+
+.aviso-error-reaccion {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+  font-size: 0.88rem;
+}
+
+.nota-costos {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 10px 0 0;
+}
+
+.texto-muted {
+  color: var(--muted);
+}
+
+.etiqueta-pill {
+  display: inline-block;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.etiqueta-alerta {
+  display: inline-block;
+  background: #fee2e2;
+  color: #991b1b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+
+.tarjeta-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tarjeta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.tipo-badge,
+.explorar-badge,
+.ranking-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.tipo-badge {
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.explorar-badge {
+  background: #ede9fe;
+  color: #5b21b6;
+}
+
+.ranking-badge {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.alertas-lista {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 0.9rem;
+}
+
+.alertas-lista ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.cierre-orientacion {
+  margin-top: 14px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.acciones-finales {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.familia-caminos {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.familia-acciones {
+  margin-top: 14px;
+}

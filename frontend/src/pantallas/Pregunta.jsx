@@ -28,6 +28,7 @@ export default function Pregunta({
         etiquetas_extra: [],
         frase_reaccion: "",
         texto_reaccionado: "",
+        error_reaccion: "",
       }
     : null;
 
@@ -75,6 +76,7 @@ export default function Pregunta({
           etiquetas_extra: [],
           frase_reaccion: "",
           texto_reaccionado: "",
+          error_reaccion: "",
         }),
         opciones: siguientes,
         texto_libre: textoLibre,
@@ -97,12 +99,14 @@ export default function Pregunta({
           etiquetas_extra: [],
           frase_reaccion: "",
           texto_reaccionado: "",
+          error_reaccion: "",
         }),
         opciones: opcionesSel,
         texto_libre: valor,
         etiquetas_extra: mismoTextoReaccionado ? respEsc?.etiquetas_extra || [] : [],
         frase_reaccion: mismoTextoReaccionado ? respEsc?.frase_reaccion || "" : "",
         texto_reaccionado: mismoTextoReaccionado ? respEsc?.texto_reaccionado || "" : "",
+        error_reaccion: "",
       },
       false
     );
@@ -116,6 +120,7 @@ export default function Pregunta({
         ...(respEsc || { id: escenario.id, opciones: opcionesSel, etiquetas_extra: [] }),
         opciones: opcionesSel,
         texto_libre: textoLibre.trim(),
+        error_reaccion: "",
       });
     } finally {
       setEnviandoReaccion(false);
@@ -151,6 +156,7 @@ export default function Pregunta({
               etiquetas_extra: [],
               frase_reaccion: "",
               texto_reaccionado: "",
+              error_reaccion: "",
             }),
             opciones: opcionesSel,
             texto_libre: textoLibre,
@@ -267,6 +273,12 @@ export default function Pregunta({
                 {respEsc?.frase_reaccion && (
                   <p className="burbuja-reaccion" role="status">
                     {respEsc.frase_reaccion}
+                  </p>
+                )}
+
+                {respEsc?.error_reaccion && (
+                  <p className="aviso-error-reaccion" role="alert">
+                    {respEsc.error_reaccion}
                   </p>
                 )}
               </div>

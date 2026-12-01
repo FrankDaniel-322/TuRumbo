@@ -4,6 +4,7 @@ import {
   cargarDemoPerfil,
   detectarAlertaLocal,
   enviarReaccion,
+  obtenerSimulacionLocal,
   solicitarOrientacion,
 } from "./services/api";
 import Bienvenida from "./pantallas/Bienvenida";
@@ -120,10 +121,13 @@ export default function App() {
   const [historialPasos, setHistorialPasos] = useState(["bienvenida"]);
   const [ordenEscenarios, setOrdenEscenarios] = useState([]);
   const [pasoAnteriorAntesApoyo, setPasoAnteriorAntesApoyo] = useState("bienvenida");
+  const [mensajeApoyo, setMensajeApoyo] = useState("");
   const [respuestas, setRespuestas] = useState(() => crearRespuestasIniciales());
   const [resultado, setResultado] = useState(null);
   const [resultadoSeq, setResultadoSeq] = useState(0);
   const [cargando, setCargando] = useState(false);
+  const [errorOrientacion, setErrorOrientacion] = useState(null);
+  const [ultimaPeticion, setUltimaPeticion] = useState(null);
 
   const conteo = useMemo(
     () => recalcularConteo(respuestas.escenarios),
@@ -150,8 +154,13 @@ export default function App() {
     setPaso(anterior);
   };
 
-  const irAPantallaApoyo = () => {
-    setPasoAnteriorAntesApoyo(paso === "apoyo" ? "bienvenida" : paso);
+  const irAPantallaApoyo = (mensaje = "") => {
+    setMensajeApoyo(mensaje);
+    setPasoAnteriorAntesApoyo(
+      paso === "apoyo" || paso === "cargando" || paso === "error_api"
+        ? "bienvenida"
+        : paso
+    );
     setPaso("apoyo");
   };
 
@@ -160,7 +169,11 @@ export default function App() {
     const inicial = primero ? [primero.id] : [];
     setRespuestas(crearRespuestasIniciales());
     setOrdenEscenarios(inicial);
-    setHistorialPasos(primero ? ["bienvenida", `esc_${primero.id}`] : ["bienvenida", "fortalezas"]);
+    setErrorOrientacion(null);
+    setUltimaPeticion(null);
+    setHistorialPasos(
+      primero ? ["bienvenida", `esc_${primero.id}`] : ["bienvenida", "fortalezas"]
+    );
     setPaso(primero ? `esc_${primero.id}` : "fortalezas");
   };
 
@@ -189,6 +202,8 @@ export default function App() {
   };
 
   const ejecutarOrientacion = async (payloadRespuestas) => {
+    setErrorOrientacion(null);
+    setUltimaPeticion({ tipo: "orientar", payload: payloadRespuestas });
     setPaso("cargando");
     setCargando(true);
     try {
@@ -204,25 +219,69 @@ export default function App() {
         ),
       };
       const data = await solicitarOrientacion(payloadLimpio);
-      setResultado(data);
+      setResultado({ ...data, es_simulacion: Boolean(data?.es_simulacion) });
       setResultadoSeq((n) => n + 1);
       setPaso("resultados");
+    } catch (err) {
+      setErrorOrientacion({
+        tipo: "orientar",
+        mensaje:
+          err?.message || "No se pudo obtener la orientación desde el servidor.",
+        payload: payloadRespuestas,
+      });
+      setPaso("error_api");
     } finally {
       setCargando(false);
     }
   };
 
   const handleDemo = async (perfilId) => {
+    setErrorOrientacion(null);
+    setUltimaPeticion({ tipo: "demo", perfilId });
     setPaso("cargando");
     setCargando(true);
     try {
       const data = await cargarDemoPerfil(perfilId);
-      setResultado(data);
+      setResultado({ ...data, es_simulacion: Boolean(data?.es_simulacion) });
       setResultadoSeq((n) => n + 1);
       setPaso("resultados");
+    } catch (err) {
+      setErrorOrientacion({
+        tipo: "demo",
+        mensaje:
+          err?.message || `No se pudo cargar el perfil demo ${perfilId}.`,
+        perfilId,
+      });
+      setPaso("error_api");
     } finally {
       setCargando(false);
     }
+  };
+
+  const handleReintentarUltima = async () => {
+    const origen = errorOrientacion || ultimaPeticion;
+    if (!origen) return;
+    if (origen.tipo === "demo" && origen.perfilId) {
+      await handleDemo(origen.perfilId);
+      return;
+    }
+    if (origen.payload) {
+      await ejecutarOrientacion(origen.payload);
+    }
+  };
+
+  const handleUsarSimulacion = () => {
+    const simulacion = obtenerSimulacionLocal(errorOrientacion?.perfilId || null);
+    setErrorOrientacion(null);
+    setResultado(simulacion);
+    setResultadoSeq((n) => n + 1);
+    setPaso("resultados");
+  };
+
+  const handleVolverDesdeError = () => {
+    const ultimoPaso = historialPasos[historialPasos.length - 1] || "bienvenida";
+    setErrorOrientacion(null);
+    setPaso(ultimoPaso);
   };
 
   const handleGuardarEscenario = async (nuevaRespEscenario, avanzar = false) => {
@@ -236,18 +295,30 @@ export default function App() {
           return;
         }
         if (textoLimpio !== (nuevaRespEscenario.texto_reaccionado || "")) {
-          const res = await enviarReaccion(nuevaRespEscenario.id, textoLimpio);
-          if (res?.alerta_bienestar) {
-            irAPantallaApoyo();
-            return;
+          try {
+            const res = await enviarReaccion(nuevaRespEscenario.id, textoLimpio);
+            if (res?.alerta_bienestar) {
+              irAPantallaApoyo(res.frase || "");
+              return;
+            }
+            respFinal = {
+              ...nuevaRespEscenario,
+              texto_libre: textoLimpio,
+              texto_reaccionado: textoLimpio,
+              etiquetas_extra: Array.from(new Set(res?.etiquetas || [])),
+              frase_reaccion: res?.frase || "",
+              error_reaccion: "",
+            };
+          } catch {
+            respFinal = {
+              ...nuevaRespEscenario,
+              texto_libre: textoLimpio,
+              texto_reaccionado: "",
+              etiquetas_extra: [],
+              frase_reaccion: "",
+              error_reaccion: "",
+            };
           }
-          respFinal = {
-            ...nuevaRespEscenario,
-            texto_libre: textoLimpio,
-            texto_reaccionado: textoLimpio,
-            etiquetas_extra: Array.from(new Set(res?.etiquetas || [])),
-            frase_reaccion: res?.frase || "¡Buen aporte! Lo sumo a tu perfil.",
-          };
         }
       }
     }
@@ -271,24 +342,41 @@ export default function App() {
       return;
     }
 
-    const res = await enviarReaccion(preguntaId, textoLibre);
-    if (res?.alerta_bienestar) {
-      irAPantallaApoyo();
-      return;
+    try {
+      const res = await enviarReaccion(preguntaId, textoLibre);
+      if (res?.alerta_bienestar) {
+        irAPantallaApoyo(res.frase || "");
+        return;
+      }
+
+      const etiquetasNuevas = Array.from(new Set(res?.etiquetas || []));
+
+      setRespuestas((prev) => ({
+        ...prev,
+        escenarios: actualizarListaEscenarios(prev.escenarios, {
+          ...respActual,
+          texto_libre: textoLibre,
+          texto_reaccionado: textoLibre,
+          etiquetas_extra: etiquetasNuevas,
+          frase_reaccion: res?.frase || "",
+          error_reaccion: "",
+        }),
+      }));
+    } catch (err) {
+      setRespuestas((prev) => ({
+        ...prev,
+        escenarios: actualizarListaEscenarios(prev.escenarios, {
+          ...respActual,
+          texto_libre: textoLibre,
+          texto_reaccionado: "",
+          etiquetas_extra: [],
+          frase_reaccion: "",
+          error_reaccion:
+            err?.message ||
+            "No pudimos conectar con el entrevistador ahora. Tu texto se conserva y puedes reintentar o continuar.",
+        }),
+      }));
     }
-
-    const etiquetasNuevas = Array.from(new Set(res?.etiquetas || []));
-
-    setRespuestas((prev) => ({
-      ...prev,
-      escenarios: actualizarListaEscenarios(prev.escenarios, {
-        ...respActual,
-        texto_libre: textoLibre,
-        texto_reaccionado: textoLibre,
-        etiquetas_extra: etiquetasNuevas,
-        frase_reaccion: res?.frase || "¡Buen aporte! Lo sumo a tu perfil.",
-      }),
-    }));
   };
 
   const handleGuardarFortalezas = (fortalezas, avanzar = false) => {
@@ -321,6 +409,9 @@ export default function App() {
     setRespuestas(crearRespuestasIniciales());
     setOrdenEscenarios([]);
     setHistorialPasos(["bienvenida"]);
+    setErrorOrientacion(null);
+    setUltimaPeticion(null);
+    setMensajeApoyo("");
     setResultado(null);
     setPaso("bienvenida");
   };
@@ -347,7 +438,7 @@ export default function App() {
         <button type="button" className="marca-btn" onClick={handleReiniciar}>
           TuRumbo
         </button>
-        <button type="button" className="enlace-apoyo" onClick={irAPantallaApoyo}>
+        <button type="button" className="enlace-apoyo" onClick={() => irAPantallaApoyo()}>
           Apoyo (Línea 113)
         </button>
       </header>
@@ -382,16 +473,55 @@ export default function App() {
 
       {paso === "cargando" && <Cargando />}
 
+      {paso === "error_api" && errorOrientacion && (
+        <section className="pantalla error-api-card" role="alert">
+          <span className="etiqueta-alerta">Sin conexión con el servidor</span>
+          <h2>No pudimos obtener tu orientación en este momento</h2>
+          <p className="subtitulo">{errorOrientacion.mensaje}</p>
+          <p className="instruccion">
+            Puedes volver a intentarlo o abrir un ejemplo simulado offline (se mostrará
+            claramente marcado como simulación).
+          </p>
+          <div className="acciones-principales">
+            <button
+              type="button"
+              className="btn btn-primario"
+              onClick={handleReintentarUltima}
+            >
+              Reintentar
+            </button>
+            <button
+              type="button"
+              className="btn btn-secundario"
+              onClick={handleUsarSimulacion}
+            >
+              Ver ejemplo simulado (offline)
+            </button>
+            <button
+              type="button"
+              className="btn btn-secundario"
+              onClick={handleVolverDesdeError}
+            >
+              Volver atrás
+            </button>
+          </div>
+        </section>
+      )}
+
       {paso === "resultados" && (
         <Resultados
           key={resultadoSeq}
           datos={resultado}
           onReiniciar={handleReiniciar}
+          onReintentar={ultimaPeticion ? handleReintentarUltima : null}
         />
       )}
 
       {paso === "apoyo" && (
-        <Apoyo onVolver={() => setPaso(pasoAnteriorAntesApoyo || "bienvenida")} />
+        <Apoyo
+          mensaje={mensajeApoyo}
+          onVolver={() => setPaso(pasoAnteriorAntesApoyo || "bienvenida")}
+        />
       )}
     </main>
   );
