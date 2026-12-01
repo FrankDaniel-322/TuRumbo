@@ -1,0 +1,13 @@
+{
+  "audifonos": ["tecnología", "programar", "crear aplicaciones", "redes", "seguridad digital"],
+  "llave": ["robótica", "circuitos", "armar cosas", "reparar equipos", "máquinas", "autos", "instalaciones", "trabajo manual de precisión"],
+  "botiquin": ["salud", "ayudar a personas", "escuchar", "deporte"],
+  "calculadora": ["números", "orden", "datos", "analizar"],
+  "maletin": ["negocios", "emprender", "liderar", "organizar", "mejorar procesos"],
+  "lapiz": ["dibujar", "diseño", "creatividad", "construcción"],
+  "camara": ["medios", "contar historias", "redes sociales"],
+  "libro": ["debatir", "justicia", "leer", "sociedad", "enseñar", "comunidad"],
+  "lupa": ["naturaleza", "medio ambiente", "trabajo de campo", "investigar"],
+  "mochila": ["idiomas", "viajar", "atender personas"],
+  "cuchara": ["cocinar", "alimentación"]
+}
