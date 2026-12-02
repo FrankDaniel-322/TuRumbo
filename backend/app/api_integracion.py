@@ -43,21 +43,11 @@ def crear_api():
         if modo == 'externo_sintetico':
             ruta_env = Path(os.getenv('TURUMBO_ENV_FILE') or Path(__file__).resolve().parents[1] / '.env')
             valores = combinar_entorno_externo_seguro(ruta_env)
-            for agente in ('ENTREVISTADOR', 'ANALISTA', 'EXPLICADOR', 'VERIFICADOR'):
-                valores[f'LLM_{agente}_PROVIDER'] = 'groq'
-                valores[f'LLM_{agente}_MODEL'] = 'openai/gpt-oss-120b' if agente in ('ENTREVISTADOR', 'EXPLICADOR') else 'openai/gpt-oss-20b'
-                valores[f'LLM_{agente}_FALLBACK_PROVIDER'] = ''
-            valores['LLM_PROVIDER'] = 'groq'
-            valores['LLM_MODEL'] = 'openai/gpt-oss-120b'
-            valores['LLM_FALLBACK_PROVIDER'] = 'openrouter' if valores.get('OPENROUTER_API_KEY') else ''
-            valores['LLM_FALLBACK_MODEL'] = 'baidu/ernie-5.5-flash-preview:free'
-            valores['OPENROUTER_MODEL'] = valores['LLM_FALLBACK_MODEL']
-            valores['LLM_MODEL_CAPABILITIES'] = '{"openai/gpt-oss-120b":{"reasoning_effort":"low"},"openai/gpt-oss-20b":{"reasoning_effort":"low"}}'
-            valores = configurar_groq_openrouter_sintetico(valores, autorizar=True)
+            valores = configurar_groq_openrouter_sintetico(valores, autorizar=True, forzar_preset=True)
             flujo = crear_orientacion_externa_sintetica(
                 catalogo, vocabulario=vocab, opciones=banco.mapa_opciones(), env=valores,
                 global_timeout_seconds=float(valores.get('LLM_GLOBAL_TIMEOUT_SECONDS', '30')),
-                max_llamadas=int(valores.get('LLM_GLOBAL_MAX_CALLS', '6')),
+                max_llamadas=int(valores.get('LLM_GLOBAL_MAX_CALLS', '8')),
             )
         elif modo == 'determinista':
             entrevistador = Entrevistador(InterpreteLocal(), vocab.intereses, vocabulario=vocab)

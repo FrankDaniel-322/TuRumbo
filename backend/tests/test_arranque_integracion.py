@@ -108,3 +108,98 @@ def test_nube_ignora_directorio_restringido_y_utiliza_env_solo_en_backend(monkey
     assert all(cid.startswith('SYN-') for cid in llamadas['ids'])
     assert app.state.perfiles == {}
     assert app.state.banco.demostracion is True
+
+
+def test_http_expone_reformulacion_abierta_y_recupera_entrada_retenida(monkeypatch):
+    from types import SimpleNamespace
+    import json
+    from app.agentes.analista import Analista
+    from app.agentes.buscador import Buscador
+    from app.agentes.entrevistador import Entrevistador
+    from app.agentes.explicador import Explicador
+    from app.agentes.verificador import Verificador
+    from app.chat_interactivo import ALIAS_EVALUACION_SINTETICA, crear_catalogo_evaluacion_sintetico
+    from app.llm import LLMClient, LLMConfig
+    from app.main import crear_app
+    from app.orquestador import Orquestador
+    from app.vocabulario import Vocabulario
+
+    banco = BancoPreguntas.cargar(Path(arranque.__file__).resolve().parents[1] / 'fixtures/banco-evaluacion-sintetico.json')
+    catalogo = crear_catalogo_evaluacion_sintetico()
+    etiquetas = {t.strip() for d in catalogo.snapshot().values() for t in str(d.get('intereses_afines', '')).split(';') if t.strip()}
+    etiquetas.update(t for p in banco.todas_las_preguntas() for o in p.alternativas for t in o.etiquetas)
+    vocab = Vocabulario(etiquetas, alias_aprobados={k: [x for x in v if x in etiquetas] for k, v in ALIAS_EVALUACION_SINTETICA.items() if any(x in etiquetas for x in v)})
+
+    secuencia = [
+        json.dumps({
+            'intencion': 'respuesta_parcial',
+            'actividades_declaradas': ['algo con sonidos'],
+            'etiquetas': [],
+            'retirar_etiquetas': [],
+            'requiere_conservar_turno': True,
+            'profundizar': True,
+            'frase': 'Buena pista inicial.',
+            'respuesta_duda': '',
+            'transicion': 'Exploremos un detalle sobre eso.',
+            'reformulacion': '¿Qué te llama más de escuchar o crear sonidos?',
+            'redaccion_id': 'base',
+            'alerta_bienestar': False,
+        }, ensure_ascii=False),
+        ConnectionError('429 temporal simulado'),
+        json.dumps({
+            'intencion': 'responder',
+            'actividades_declaradas': ['escuchar música'],
+            'etiquetas': ['música y sonido'],
+            'retirar_etiquetas': [],
+            'requiere_conservar_turno': False,
+            'profundizar': False,
+            'frase': 'Anotado tu gusto por la música.',
+            'respuesta_duda': '',
+            'transicion': 'Pasemos al siguiente escenario.',
+            'reformulacion': '',
+            'redaccion_id': 'base',
+            'alerta_bienestar': False,
+        }, ensure_ascii=False),
+    ]
+
+    class TransporteMixto:
+        def __init__(self):
+            self.chat = self
+            self.completions = self
+            self._idx = 0
+
+        def create(self, **kwargs):
+            item = secuencia[self._idx]
+            self._idx += 1
+            if isinstance(item, Exception):
+                raise item
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=item))], usage=None)
+
+    cli = LLMClient(LLMConfig('stub', 'k', attempts=1), TransporteMixto())
+    ent = Entrevistador(cli, vocab.intereses, vocabulario=vocab)
+    flujo = Orquestador(Analista(vocab, ent, opciones=banco.mapa_opciones()), Buscador(catalogo), Explicador(), Verificador(), repositorio=catalogo, entrevistador=ent)
+    app = crear_app(flujo, perfiles={}, banco=banco, modo_ia='externo_sintetico')
+    with TestClient(app) as cliente:
+        ini = cliente.post('/api/conversaciones').json()
+        cid = ini['conversacion_id']
+
+        r1 = cliente.post(f'/api/conversaciones/{cid}/respuestas', json={
+            'turno_id': ini['turno_id'], 'pregunta_id': 'e1', 'texto_libre': 'algo con musica',
+        }).json()
+        assert r1['esperando_respuesta_misma_pregunta'] is True
+        assert r1['siguiente_pregunta']['es_reformulacion_abierta'] is True
+
+        r2 = cliente.post(f'/api/conversaciones/{cid}/respuestas', json={
+            'turno_id': r1['turno_id'], 'pregunta_id': 'e1', 'texto_libre': 'me gusta escuchar música tranquila',
+        }).json()
+        assert r2['siguiente_pregunta']['entrada_retenida'] is True
+        assert r2['progreso']['respondidas'] == 0
+
+        estado_get = cliente.get(f'/api/conversaciones/{cid}').json()
+        assert estado_get['siguiente_pregunta']['entrada_retenida'] is True
+
+        r3 = cliente.post(f'/api/conversaciones/{cid}/respuestas', json={
+            'turno_id': estado_get['turno_id'], 'pregunta_id': 'e1', 'texto_libre': 'reintentar',
+        }).json()
+        assert r3['progreso']['respondidas'] == 1
+        assert r3['siguiente_pregunta']['id'] == 'e2'

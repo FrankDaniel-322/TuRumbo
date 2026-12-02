@@ -363,6 +363,7 @@ export default function App() {
             conversacion_id: conversacionId,
             es_simulacion:
               USA_MOCKS || estado.resultado.origen_mock === true,
+            es_banco_demo: estado.banco?.demostracion === true,
           });
           setConversacion(null);
           setResultadoSeq((numero) => numero + 1);
@@ -384,6 +385,7 @@ export default function App() {
             conversacion_id: conversacionId,
             es_simulacion:
               USA_MOCKS || estado.resultado.origen_mock === true,
+            es_banco_demo: estado.banco?.demostracion === true,
           });
           setConversacion(null);
           setResultadoSeq((numero) => numero + 1);
@@ -832,12 +834,15 @@ export default function App() {
         transicion: respuesta.transicion || "",
       };
       const mismoTurno = respuesta.esperando_respuesta_misma_pregunta === true;
+      const entradaRetenida = respuesta.siguiente_pregunta?.entrada_retenida === true;
 
       if (mismoTurno) {
-        setRespuestas((anterior) => ({
-          ...anterior,
-          escenarios: anterior.escenarios.filter((item) => item.id !== preguntaId),
-        }));
+        if (!entradaRetenida) {
+          setRespuestas((anterior) => ({
+            ...anterior,
+            escenarios: anterior.escenarios.filter((item) => item.id !== preguntaId),
+          }));
+        }
         setConversacion((actual) => ({
           ...actual,
           historial: [...actual.historial, turnoHistorial],
@@ -1036,6 +1041,8 @@ export default function App() {
       escala: pregunta.escala || [],
       max: pregunta.tipo_respuesta === "opcion_unica" ? 1 : 2,
       permite_texto_libre: pregunta.permite_texto_libre,
+      es_reformulacion_abierta: Boolean(pregunta.es_reformulacion_abierta),
+      entrada_retenida: Boolean(pregunta.entrada_retenida),
       opciones: (pregunta.alternativas || []).map((alternativa) => ({
         id: alternativa.id,
         texto: alternativa.texto,

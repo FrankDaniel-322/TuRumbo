@@ -1188,6 +1188,39 @@ body {
   font-size: 0.88rem;
 }
 
+.aviso-entrada-retenida {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.aviso-entrada-retenida p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+.alternativas-originales {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--borde);
+  background: var(--surface-soft);
+}
+
+.alternativas-originales summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.alternativas-originales .lista-opciones {
+  margin-top: 10px;
+}
+
 .nota-costos {
   font-size: 0.82rem;
   color: var(--muted);
@@ -2024,6 +2057,10 @@ body {
   min-width: 0;
   overflow-wrap: anywhere;
   line-height: 1.55;
+}
+
+.familia-parrafada {
+  white-space: pre-line;
 }
 
 .familia-caminos {

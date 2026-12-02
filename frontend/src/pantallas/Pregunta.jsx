@@ -191,15 +191,18 @@ export default function Pregunta({
       setAvanzando(true);
       try {
         if (modoConversacion) {
+          const textoParaEnviar =
+            textoLibre.trim() ||
+            (escenario.entrada_retenida ? "reintentar" : "");
           if (
             !opcionesSel.length &&
-            !textoLibre.trim() &&
+            !textoParaEnviar &&
             !Object.keys(notasConversacion).length
           ) return;
           await onEnviarTurno(
             escenario.id,
             opcionesSel,
-            textoLibre.trim(),
+            textoParaEnviar,
             escenario.tipo_respuesta === "notas_cursos" ? notasConversacion : undefined
           );
         } else {
@@ -258,6 +261,98 @@ export default function Pregunta({
       setAvanzando(false);
     }
   };
+
+  const handleReintentarRetenida = async () => {
+    if (!escenario || avanzando || enviandoReaccion || estadoCargaTurno) return;
+    setAvanzando(true);
+    try {
+      await onEnviarTurno(
+        escenario.id,
+        [],
+        textoLibre.trim() || "reintentar"
+      );
+    } finally {
+      setAvanzando(false);
+    }
+  };
+
+  const esReformulacionAbierta =
+    modoConversacion &&
+    !soloLectura &&
+    Boolean(escenario?.es_reformulacion_abierta) &&
+    escenario?.permite_texto_libre !== false;
+  const entradaRetenida =
+    modoConversacion && !soloLectura && Boolean(escenario?.entrada_retenida);
+
+  const renderListaOpciones = () => (
+    <div className="lista-opciones">
+      {(escenario?.opciones || []).map((op, idx) => {
+        const activa = opcionesSel.includes(op.id);
+        const letraVisible = LETRAS[idx] || op.id || idx + 1;
+        return (
+          <button
+            key={op.id || idx}
+            type="button"
+            aria-pressed={activa}
+            disabled={bloqueado}
+            className={`opcion-card ${activa ? "seleccionada" : ""}`}
+            onClick={() => toggleOpcion(op.id)}
+          >
+            <span className="opcion-letra">{letraVisible}</span>
+            <span>{op.texto}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const renderBloqueTextoLibre = () =>
+    escenario?.permite_texto_libre !== false && (
+      <div className="bloque-otra">
+        <label htmlFor={`otra-${escenario.id}`}>
+          {esReformulacionAbierta ? "Tu respuesta" : "Otra (escribe con tus palabras)"}
+        </label>
+        <div className="otra-fila">
+          <input
+            id={`otra-${escenario.id}`}
+            type="text"
+            maxLength={1000}
+            value={textoLibre}
+            readOnly={bloqueado}
+            onChange={(e) => handleTextoLibreChange(e.target.value)}
+            placeholder={
+              esReformulacionAbierta
+                ? "Cuéntalo brevemente con tus palabras..."
+                : "Si ninguna opción encaja exacto, cuéntalo aquí..."
+            }
+          />
+          <button
+            type="button"
+            className="btn btn-secundario"
+            disabled={!textoLibre.trim() || enviandoReaccion || avanzando || Boolean(estadoCargaTurno)}
+            onClick={handlePedirReaccion}
+          >
+            {enviandoReaccion
+              ? "Enviando..."
+              : modoConversacion
+                ? "Enviar a Rumbo"
+                : "Reaccionar"}
+          </button>
+        </div>
+
+        {respEsc?.frase_reaccion && (
+          <p className="burbuja-reaccion" role="status">
+            {respEsc.frase_reaccion}
+          </p>
+        )}
+
+        {respEsc?.error_reaccion && (
+          <p className="aviso-error-reaccion" role="alert">
+            {respEsc.error_reaccion}
+          </p>
+        )}
+      </div>
+    );
 
   const enunciadoEscenario =
     escenario?.texto || escenario?.titulo || "Pregunta sin enunciado";
@@ -346,11 +441,29 @@ export default function Pregunta({
                     : "Indica tus notas en los cursos que quieras; también puedes elegir “No sé” u omitir."
                   : soloLectura
                     ? "Respuesta registrada"
-                    : `Elige hasta ${maxSel} opciones (${opcionesSel.length}/${maxSel} marcadas)`}
-                {soloLectura || escenario.permite_texto_libre === false
+                    : esReformulacionAbierta
+                      ? "Pregunta abierta para ayudarte a responder con tus palabras."
+                      : `Elige hasta ${maxSel} opciones (${opcionesSel.length}/${maxSel} marcadas)`}
+                {soloLectura || escenario.permite_texto_libre === false || esReformulacionAbierta
                   ? ""
                   : " o escribe tu propia respuesta."}
               </p>
+
+              {entradaRetenida && (
+                <div className="aviso-error-reaccion aviso-entrada-retenida" role="alert">
+                  <p>
+                    Rumbo conservó tu respuesta anterior ante un fallo técnico temporal. Puedes reintentar enviarla, editar tu frase, elegir una opción u omitir esta pregunta.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-secundario btn-reintento-retenida"
+                    disabled={avanzando || enviandoReaccion || Boolean(estadoCargaTurno)}
+                    onClick={handleReintentarRetenida}
+                  >
+                    Reintentar envío
+                  </button>
+                </div>
+              )}
 
               {escenario.tipo_respuesta === "notas_cursos" ? (
                 <div className="cursos-lista">
@@ -377,67 +490,23 @@ export default function Pregunta({
                     );
                   })}
                 </div>
+              ) : esReformulacionAbierta ? (
+                <>
+                  {renderBloqueTextoLibre()}
+                  {(escenario.opciones || []).length > 0 && (
+                    <details className="alternativas-originales">
+                      <summary>
+                        O elegir entre las alternativas del escenario original ({escenario.opciones.length})
+                      </summary>
+                      {renderListaOpciones()}
+                    </details>
+                  )}
+                </>
               ) : (
-                <div className="lista-opciones">
-                  {(escenario.opciones || []).map((op, idx) => {
-                    const activa = opcionesSel.includes(op.id);
-                    const letraVisible = LETRAS[idx] || op.id || idx + 1;
-                    return (
-                      <button
-                        key={op.id || idx}
-                        type="button"
-                        aria-pressed={activa}
-                        disabled={bloqueado}
-                        className={`opcion-card ${activa ? "seleccionada" : ""}`}
-                        onClick={() => toggleOpcion(op.id)}
-                      >
-                        <span className="opcion-letra">{letraVisible}</span>
-                        <span>{op.texto}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {escenario.permite_texto_libre !== false && (
-                <div className="bloque-otra">
-                <label htmlFor={`otra-${escenario.id}`}>Otra (escribe con tus palabras)</label>
-                <div className="otra-fila">
-                  <input
-                    id={`otra-${escenario.id}`}
-                    type="text"
-                    maxLength={1000}
-                    value={textoLibre}
-                    readOnly={bloqueado}
-                    onChange={(e) => handleTextoLibreChange(e.target.value)}
-                    placeholder="Si ninguna opción encaja exacto, cuéntalo aquí..."
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-secundario"
-                    disabled={!textoLibre.trim() || enviandoReaccion || avanzando || Boolean(estadoCargaTurno)}
-                    onClick={handlePedirReaccion}
-                  >
-                    {enviandoReaccion
-                      ? "Enviando..."
-                      : modoConversacion
-                        ? "Enviar a Rumbo"
-                        : "Reaccionar"}
-                  </button>
-                </div>
-
-                {respEsc?.frase_reaccion && (
-                  <p className="burbuja-reaccion" role="status">
-                    {respEsc.frase_reaccion}
-                  </p>
-                )}
-
-                {respEsc?.error_reaccion && (
-                  <p className="aviso-error-reaccion" role="alert">
-                    {respEsc.error_reaccion}
-                  </p>
-                )}
-                </div>
+                <>
+                  {renderListaOpciones()}
+                  {renderBloqueTextoLibre()}
+                </>
               )}
             </>
           )}
@@ -624,9 +693,10 @@ export default function Pregunta({
             avanzando ||
             enviandoReaccion ||
             Boolean(estadoCargaTurno) ||
-            (modoConversacion &&
+              (modoConversacion &&
               !soloLectura &&
               tipoPaso === "escenario" &&
+              !entradaRetenida &&
               !opcionesSel.length &&
               !textoLibre.trim() &&
               !Object.keys(notasConversacion).length)
