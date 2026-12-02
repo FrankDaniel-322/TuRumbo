@@ -25,8 +25,7 @@ recoge alternativas o texto libre y permite omitir respuestas.
 - Panel de tutor conectado a `GET /api/tutor`, con carga, error, reintento y estado vacío.
   En el catálogo sintético permanece sin datos de Manantial ni fallback a mocks.
 
-La base funcional aprobada es `94bda77` en `feature/integracion-final`. El PR hacia
-`main` se mantiene como borrador durante la revisión final del equipo.
+La versión consolidada en `main` integra el backend de IA conversacional, el motor determinista, el panel de tutor y el frontend en producción (`https://turumbo-edu.vercel.app` conectado a `https://turumbo.onrender.com`).
 
 ## Arquitectura realmente implementada
 
@@ -69,7 +68,7 @@ flowchart TD
 El grounding separa hechos del catálogo, preferencias declaradas e inferencias.
 Se permiten como máximo dos correcciones antes del respaldo, sujeto al presupuesto
 de tiempo y llamadas. El respaldo se vuelve a verificar. La preocupación se usa
-para explicaciones y apoyo, sin alterar el ranking.
+para explicaciones, apoyo y desempate final por costo o duración sin alterar puntajes.
 
 Las sesiones HTTP son efímeras, acotadas por capacidad y caducidad. El grafo no
 utiliza checkpoints persistentes. Las respuestas públicas excluyen el perfil
@@ -219,16 +218,14 @@ detalla el alcance de las comprobaciones.
   perfecta del lenguaje ni pertinencia vocacional. La herramienta orienta; la
   decisión se conversa con el estudiante, su familia y profesionales de apoyo.
 
-## Limitaciones y cierre pendiente
+## Limitaciones y alcance operativo
 
-El cierre del frontend `370359f` está integrado y comprobado desde el navegador,
-incluido el panel de tutor. Continúan la validación de pertinencia, la revisión
-de UX y la sincronización del cierre conversacional del backend. El laboratorio
-de desarrollo y los nuevos resultados derivados del catálogo no se incorporan
-sin completar su revisión de privacidad. Queda pendiente la autorización para fusionar a `main`.
+El producto integrado quedó consolidado y desplegado desde `main` sobre catálogo
+sintético determinista en la nube. El laboratorio de desarrollo y las tablas/datos
+derivados de Manantial no se incorporan sin permisos explícitos de redistribución.
 
-Las cuotas y fallos del proveedor pueden activar respaldo determinista. Las
-sesiones no sobreviven al reinicio del backend y el catálogo cubre únicamente
+Las cuotas y fallos del proveedor pueden activar respaldo determinista o retener
+la entrada para reintento seguro. Las sesiones no sobreviven al reinicio del backend y el catálogo cubre únicamente
 las fuentes autorizadas del reto. El uso externo con estudiantes reales no
 está habilitado. El trabajo futuro contempla evaluar pertinencia con
 acompañamiento educativo y ampliar fuentes solo con
@@ -247,13 +244,14 @@ Proyecto de **HACK[CIS] UNI 2026**, track IA y Educación patrocinado por Manant
 
 ## Despliegue definitivo
 
-Render y Vercel apuntan exclusivamente a `main`. Consultar [despliegue Linux](docs/despliegue.md).
-El modo Groq utiliza banco-evaluacion-sintetico.json, catalogo SYN independiente,
-GPT-OSS 120B para Entrevistador/Explicador y 20B para Analista/Verificador,
-razonamiento bajo y respaldo ERNIE 5.5 Flash gratuito en OpenRouter.
+Render (`https://turumbo.onrender.com`) y Vercel (`https://turumbo-edu.vercel.app`) apuntan exclusivamente a `main`. Consultar [despliegue Linux](docs/despliegue.md).
+La demo pública inicial utiliza `banco-evaluacion-sintetico.json` y catálogo `SYN`
+independiente en modo determinista sin credenciales. Con `externo_sintetico` autorizado,
+el modo Groq utiliza `openai/gpt-oss-120b` para Entrevistador/Explicador y `openai/gpt-oss-20b`
+para Analista/Verificador con razonamiento bajo y respaldo ERNIE 5.5 Flash gratuito en OpenRouter.
 Manantial y el banco oficial permanecen exclusivamente locales.
 
-Regresion final: 642 pruebas aprobadas/10 omitidas con datos locales;
-463 aprobadas/189 omitidas sin archivos privados. Build y lint correctos.
-Navegador: reformulacion con el mismo ID y recorrido SYN completo verificados
-sin nuevas llamadas externas.
+Regresión final integrada: **661 pruebas aprobadas y 10 omitidas** con CSV locales autorizados;
+**482 aprobadas y 189 omitidas** en checkout limpio sin archivos privados. Build y lint del frontend
+correctos, auditoría de secretos sin hallazgos y recorrido completo en navegador verificado
+sobre Vercel y Render (salud, CORS, pausa por duda/incertidumbre, recuperación de sesión, orientación y vista familiar).

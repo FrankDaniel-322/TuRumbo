@@ -2,9 +2,7 @@
 
 
 
-Render y Vercel deben seleccionar exclusivamente `main`. Preparar los proyectos
-
-ahora y desplegar solo después del merge aprobado. No se han creado servicios cloud.
+Render (`https://turumbo.onrender.com`) y Vercel (`https://turumbo-edu.vercel.app`) apuntan exclusivamente a `main` y se encuentran validados con despliegue automático tras la consolidación.
 
 
 
@@ -87,12 +85,8 @@ Fuentes: [Render Free](https://render.com/docs/free),
 [Vite en Vercel](https://vercel.com/docs/frameworks/frontend/vite).
 
 
-## Consolidacion validada
+## Consolidación publicada en main
 
-Mario 4cc725d y Antigravity d194dae incorporados; 370359f ya estaba integrado.
-David: incorporados los parches de 258f0a2 (continuacion/TTL) y dedb381 (riesgo),
-sin fusionar historia con tablas derivadas o laboratorio. Los demas commits de
-backend-data permanecen fuera hasta revisar permisos y privacidad.
-Tras el merge aprobado, comparar git branch -r --merged origin/main y diferencias
-de cada rama antes de borrar. Backend-data conserva cambios excluidos: no eliminarla
-sin preservar y resolverlos. No se eliminan ramas automaticamente.
+Integrados Mario (`4cc725d`, `7587032`), el cierre conversacional (`0412525`) y el desempate selectivo por preocupación (`17b2b41`, excluyendo `laboratorio.py` y derivados privados), más la alineación UI en `App.jsx`/`Pregunta.jsx`/`styles.css` (`eaa179a`).
+Ramas completamente contenidas en `origin/main`: `feature/ai-agents`, `feature/frontend`, `feature/integracion-ia-backend` y `feature/integracion-final`.
+Rama con trabajo excluido por privacidad (conservar hasta revisión): `feature/backend-data`. No se eliminan ramas automáticamente.
