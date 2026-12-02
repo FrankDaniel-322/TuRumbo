@@ -199,11 +199,13 @@ class TransporteLaboratorioSimulado:
 
         return {
             "intencion": intencion,
+            "actividades_declaradas": [t for t in etiquetas if t not in retirar][:5],
+            "etiquetas": [t for t in etiquetas if t not in retirar][:5],
+            "retirar_etiquetas": retirar[:5],
+            "requiere_conservar_turno": intencion in ("solicitar_explicacion", "desvio"),
             "frase": frase[:180],
             "respuesta_duda": duda[:320],
             "transicion": _TRANSICIONES_RESPALDO[idx][:180],
-            "etiquetas": [t for t in etiquetas if t not in retirar][:5],
-            "retirar_etiquetas": retirar[:5],
             "redaccion_id": red_id if red_id in ({"base"} | redacciones_sig) else "base",
             "alerta_bienestar": False,
         }
@@ -434,12 +436,32 @@ class ControladorChatInteractivo:
     def _mostrar_inspeccion(self) -> None:
         ses = self.entorno["sesion"]
         vista = ses.vista()
-        self._emitir("\n--- Inspección interna de agentes ---")
-        self._emitir(f"  Última intención: {vista.get('ultima_intencion')}")
-        self._emitir(f"  Intereses vigentes: {list(ses._intereses_vigentes)}")
-        self._emitir(f"  Cambios de opinión: {list(ses._cambios_opinion)}")
-        if ses._historial:
-            ultimo = ses._historial[-1]
+        info = ses.inspeccion_laboratorio() if hasattr(ses, "inspeccion_laboratorio") else {}
+        traza = info.get("ultima_traza") or {}
+        self._emitir("\n--- Inspección interna de agentes (solo laboratorio) ---")
+        if traza:
+            self._emitir(
+                f"  Origen respuesta: {traza.get('origen')} | Validación OK: {traza.get('validacion_ok')} | "
+                f"Latencia turno: {traza.get('latencia_ms', 0.0):.1f} ms | Tokens turno: {traza.get('tokens', 0)}"
+            )
+            if traza.get("motivo_respaldo"):
+                self._emitir(f"  Motivo respaldo: {traza.get('motivo_respaldo')}")
+            self._emitir(
+                f"  Intención detectada: {traza.get('intencion_detectada')} | "
+                f"Decisión avance: {traza.get('decision_avance')} (conservar_turno={traza.get('requiere_conservar_turno')})"
+            )
+            self._emitir(
+                f"  Evidencias turno: actividades_declaradas={traza.get('actividades_declaradas', [])}, "
+                f"etiquetas_validadas={traza.get('etiquetas_validadas', [])}, "
+                f"no_reconocidos={traza.get('intereses_no_reconocidos', [])}"
+            )
+        else:
+            self._emitir(f"  Última intención: {vista.get('ultima_intencion')}")
+        self._emitir(f"  Intereses vigentes: {info.get('intereses_vigentes', list(ses._intereses_vigentes))}")
+        self._emitir(f"  Intereses no reconocidos: {info.get('intereses_no_reconocidos', [])}")
+        self._emitir(f"  Cambios de opinión: {info.get('cambios_opinion', list(ses._cambios_opinion))}")
+        if info.get("ultimo_turno"):
+            ultimo = info["ultimo_turno"]
             self._emitir(
                 f"  Último turno ({ultimo['pregunta_id']}): etiquetas={ultimo['etiquetas_interpretadas']}, "
                 f"retiradas={ultimo['retirar_etiquetas']}, omitida={ultimo['omitida']}"
@@ -450,7 +472,10 @@ class ControladorChatInteractivo:
                 f"llamadas LLM acumuladas={self.entorno['cliente'].metrics['calls']}"
             )
         if self.ultimo_grounding:
-            self._emitir(f"  Grounding retirados={self.ultimo_grounding.intereses_retirados}")
+            self._emitir(
+                f"  Grounding retirados={self.ultimo_grounding.intereses_retirados} | "
+                f"no_reconocidos={self.ultimo_grounding.intereses_no_reconocidos}"
+            )
             for cam in self.ultimo_grounding.caminos:
                 self._emitir(
                     f"  - {cam.carrera_id}: abstencion={cam.requiere_abstencion}, "
@@ -495,7 +520,7 @@ class ControladorChatInteractivo:
                 {"id": r["pregunta_id"], "opciones": [], "texto_libre": None}
                 for r in ses._historial
             ],
-            "intereses": list(ses._intereses_vigentes),
+            "intereses": list(ses._intereses_vigentes) + list(getattr(ses, "_intereses_no_reconocidos", [])),
         }
         perfil = flujo.analista.analizar(solicitud_local)
         if ses._cambios_opinion:

@@ -30,7 +30,7 @@ Comandos disponibles dentro de la conversación:
 - `1`, `1,2` o ID (`crear`, `explorar`): selecciona alternativas del banco provisional de 8 preguntas (`backend/fixtures/banco-demo.json`).
 - Texto libre directo (o `1 | comentario`): prueba dudas (`¿qué diferencia hay entre carrera técnica y universitaria?`), cambios de opinión (`ya no quiero..., ahora prefiero...`), indecisión o desvíos.
 - `/omitir`: omite la pregunta actual o la aclaración opcional.
-- `/inspeccionar` y `/estado`: muestra/oculta intenciones detectadas, intereses vigentes, retirados (`cambio_opinion`), evidencias trazables (`EV-...`) y métricas.
+- `/inspeccionar` y `/estado`: muestra/oculta intenciones detectadas, intereses vigentes, no reconocidos (`intereses_no_reconocidos`), retirados (`cambio_opinion`), origen de generación (`llm`, `llm_sanitizado`, `determinista`, `respaldo`), motivo de respaldo/sanitización, latencia, tokens, decisión de avance, evidencias trazables (`EV-...`) y métricas.
 - `/modo`: muestra perfil activo, modelo, llamadas, tokens y latencia.
 - `/reiniciar` y `/salir`: reinicia el recorrido desde `e1` o finaliza la sesión.
 
@@ -141,3 +141,32 @@ Ejecutado mediante `python -m app.evaluar_alucinaciones` sobre casos sintéticos
 2. **Privacidad estricta:** los CSV de Manantial (`data/*.csv`), preocupaciones crudas del estudiante (`categoria_preocupacion` cerrada) y datos personales nunca forman parte de los payloads externos.
 3. **Evaluación real reutilizada y consumo futuro acotado:** se reutilizan las mediciones previas en Groq (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b` bajo `8,000 TPM` / `1,000 RPD`, evitando modelos OpenRouter `:free` y `gpt-oss-20b` descartados). Cuando se autorice la evaluación reducida `--modo api_real --autorizar-api-real`, la corrida usa únicamente 2 escenarios sintéticos base con pausa entre llamadas (`>= 4 s`) para respetar la cuota gratuita de Groq.
 4. **Limitación semántica sin LLM verificador:** las formulaciones parafraseadas muy sutiles que omitan marcas estructurales dependen del Verificador semántico con LLM activo (`autorizar_envio=True`), ahora equipado con el contexto completo `perfil_grounded` y `caminos_grounded`.
+
+---
+
+## 6. Corrección de raíz del Entrevistador conversacional y salida estructurada local
+
+### Causa raíz diagnosticada (Ollama local `qwen3:4b-instruct-2507-q4_K_M`)
+En pruebas previas sobre Ollama local (`3` llamadas, `3723` tokens, `61.27 s`), el fallo no provenía de la configuración `modelo_local`, sino de tres acoplamientos internos:
+1. `_construir_prompt_conversacion` concatenaba `entrevistador.txt` (esquema de 3 claves) antes de `conversacion.txt` (esquema de 8 claves), alcanzando `4682` caracteres de prompt de sistema e instrucciones contrapuestas.
+2. `SesionConversacion` enviaba `model_dump()` completo de la pregunta actual y siguiente (`1201`–`1456` caracteres por turno), elevando la entrada inicial a `1702`–`1779` *prompt tokens*.
+3. Cuando el modelo comprendía correctamente la duda (`intencion="solicitar_explicacion"`), la presencia de un signo `¿`/`?` residual en `frase` o `transicion` hacía que el validador lanzara `LLMResponseError`, descartara toda la semántica válida y cayera a un respaldo genérico que avanzaba de pregunta e ignoraba intereses fuera del vocabulario cerrado.
+
+### Rediseño implementado
+- **Prompts desacoplados:** `backend/app/prompts/rumbo_identidad.txt` concentra identidad y reglas de seguridad compartidas; `backend/app/prompts/entrevistador.txt` conserva de forma independiente el esquema de 3 claves para `reaccionar` y Studio; `backend/app/prompts/conversacion.txt` define por separado el esquema conversacional autónomo de 10 claves.
+- **Contexto compacto:** `SesionConversacion._contexto_compacto_llm` reduce el payload enviado al modelo a historial compacto, `banco_demostracion`, `intereses_vigentes`, pregunta actual y redacciones disponibles de la siguiente pregunta.
+- **Separación de responsabilidades en `Entrevistador.conversar`:**
+  - Comprensión semántica e intención (`intencion`, `requiere_conservar_turno`, `actividades_declaradas`).
+  - Fundamentación separada contra vocabulario cerrado (`_fundamentar_contra_vocabulario`): distingue `etiquetas` validadas de `no_reconocidos`, propagados a `Perfil.desconocidos`, `perfil["evidencias"]` (`no_reconocido:<actividad>`) y `PaqueteGrounding.intereses_no_reconocidos` sin inventar afinidades.
+  - Guardrails estrictos (`_validar_payload_conversacion` rechaza cifras, `PROHIBIDO_DUDA`, aserciones de identidad y datos personales hacia `respaldo`) separados de `_sanitizar_redaccion`, que neutraliza signos `¿`/`?` residuales (`llm_sanitizado`) preservando la semántica válida.
+- **Salida estructurada opcional en `backend/app/llm.py`:** `chat_json`/`achat_json` aceptan `response_schema`. Para endpoints locales en *loopback* (`127.0.0.1:11434` / `localhost:11434`), `Entrevistador.conversar` activa `ESQUEMA_CONVERSACION_JSON` con respaldo automático a `json_object` si el servidor rechaza `json_schema`; los proveedores remotos conservan `json_object`.
+- **Observabilidad solo de laboratorio:** `SesionConversacion.inspeccion_laboratorio()` y `--inspeccionar` registran `origen` (`llm`, `llm_sanitizado`, `determinista`, `respaldo`), `validacion_ok`, `motivo_respaldo`, `latencia_ms`, `tokens`, `intencion_detectada`, `actividades_declaradas`, `etiquetas_validadas`, `intereses_no_reconocidos` y `decision_avance`. Ninguno de estos campos internos se expone en `SesionConversacion.vista()` ni en la API HTTP pública.
+
+### Medición verificada en Ollama (`qwen3:4b-instruct-2507-q4_K_M`)
+- **Comparación `json_object` vs `json_schema` (turno `"a que te refieres con ensayo?"`):**
+  - `json_object`: `8577.7 ms`, `1224` tokens, 10 claves válidas, `0` reintentos.
+  - `json_schema` (`ESQUEMA_CONVERSACION_JSON`): `9141.9 ms`, `1244` tokens, 10 claves válidas, `0` reintentos (garantiza contrato estricto con `+20` tokens / `+0.56 s`).
+- **Recorrido en vivo de 3 turnos (`3` llamadas, `0` reintentos, `0` errores, `3577` tokens totales, `26.83 s` totales):**
+  1. `"a que te refieres con ensayo?"` → `origen="llm_sanitizado"` (`signo_pregunta_en_frase`), `intencion="solicitar_explicacion"`, `decision_avance="conservar_turno"` (permanece en `e1` y explica la duda).
+  2. `"te duhe que no se que ensayo te refieres, yo quisiera algo de construir un cohete"` → `origen="llm_sanitizado"` (`signo_pregunta_en_respuesta_duda`), `intencion="solicitar_explicacion"`, `actividades_declaradas=["construir un cohete"]`, `etiquetas_validadas=[]`, `intereses_no_reconocidos=["construir un cohete"]`, `decision_avance="conservar_turno"` (permanece en `e1`).
+  3. `"quiero crear prototipos practicos"` → `origen="llm"`, `intencion="responder"`, `actividades_declaradas=["crear prototipos"]`, `etiquetas_validadas=["crear prototipos"]`, `intereses_no_reconocidos=[]`, `decision_avance="avanzar_pregunta"` (`e1` → `e2`).

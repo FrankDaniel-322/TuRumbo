@@ -83,6 +83,7 @@ class PaqueteGrounding(Modelo):
 
     intereses_vigentes: list[str] = Field(default_factory=list)
     intereses_retirados: list[str] = Field(default_factory=list)
+    intereses_no_reconocidos: list[str] = Field(default_factory=list)
     fortalezas_declaradas: list[str] = Field(default_factory=list)
     preferencia_declarada: str | None = None
     presupuesto_conocido: bool = False
@@ -307,6 +308,7 @@ def construir_grounding(
     return PaqueteGrounding(
         intereses_vigentes=list(perfil.intereses),
         intereses_retirados=intereses_retirados,
+        intereses_no_reconocidos=list(perfil.desconocidos),
         fortalezas_declaradas=list(perfil.fortalezas),
         preferencia_declarada=perfil.preferencia,
         presupuesto_conocido=perfil.presupuesto_max_soles is not None,

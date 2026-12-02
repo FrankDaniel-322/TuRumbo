@@ -1,4 +1,4 @@
-"""Interpreta texto libre, intenciones, dudas y cambios de opinión sin alterar el banco."""
+"""Interpreta texto libre, intenciones, dudas, actividades no reconocidas y cambios de opinión."""
 
 from __future__ import annotations
 
@@ -9,9 +9,13 @@ from typing import Any, Iterable
 
 from app.llm import LLMClient, LLMResponseError, LLMUnavailableError
 from app.seguridad import necesita_apoyo, validar_texto
+from app.vocabulario import Vocabulario, normalizar
 
+DIR_PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
+PROMPT = DIR_PROMPTS / "entrevistador.txt"
+PROMPT_IDENTIDAD = DIR_PROMPTS / "rumbo_identidad.txt"
+PROMPT_CONVERSACION = DIR_PROMPTS / "conversacion.txt"
 
-PROMPT = Path(__file__).resolve().parents[1] / "prompts" / "entrevistador.txt"
 APOYO = (
     "Gracias por contarlo. Habla con una persona adulta de confianza o con el "
     "personal de apoyo de tu colegio. Si estás en peligro ahora, busca ayuda presencial inmediata."
@@ -27,6 +31,39 @@ INTENCIONES_CONVERSACION = (
     "desvio",
     "omitir",
 )
+
+ESQUEMA_CONVERSACION_JSON = {
+    "name": "respuesta_conversacion_rumbo",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "intencion": {"type": "string", "enum": list(INTENCIONES_CONVERSACION)},
+            "actividades_declaradas": {"type": "array", "items": {"type": "string"}},
+            "etiquetas": {"type": "array", "items": {"type": "string"}},
+            "retirar_etiquetas": {"type": "array", "items": {"type": "string"}},
+            "requiere_conservar_turno": {"type": "boolean"},
+            "frase": {"type": "string"},
+            "respuesta_duda": {"type": "string"},
+            "transicion": {"type": "string"},
+            "redaccion_id": {"type": "string"},
+            "alerta_bienestar": {"type": "boolean"},
+        },
+        "required": [
+            "intencion",
+            "actividades_declaradas",
+            "etiquetas",
+            "retirar_etiquetas",
+            "requiere_conservar_turno",
+            "frase",
+            "respuesta_duda",
+            "transicion",
+            "redaccion_id",
+            "alerta_bienestar",
+        ],
+    },
+}
 
 REACCION_INSEGURA = re.compile(
     r"\b(?:suicid\w*|matar\w*|idiota|est[uú]pid\w*|in[uú]til|"
@@ -57,7 +94,7 @@ _RESPUESTAS_DUDA_VERIFICADAS = {
         "una carrera universitaria profundiza base teórica, investigación y otorga grado académico."
     ),
     "como_funciona": (
-        "Exploramos tus gustos con estas preguntas para sugerir caminos educativos referenciales que luego conversas con calma; no es un examen ni decide por ti."
+        "La pregunta busca conocer qué actividades cotidianas te llaman la atención para explorar opciones educativas; no es un examen ni decide por ti."
     ),
 }
 
@@ -85,7 +122,11 @@ _TRANSICIONES_RESPALDO = (
 
 _PATRON_TECNICA = re.compile(r"\bt[eé]cnic\w*", re.IGNORECASE)
 _PATRON_UNI = re.compile(r"\buniversi\w*", re.IGNORECASE)
-_PATRON_DIFERENCIA = re.compile(r"\b(?:diferencia|convalidar|conviene|qu[eé]\s+es|c[oó]mo\s+funciona)\b", re.IGNORECASE)
+_PATRON_PREGUNTA_CONCEPTUAL = re.compile(
+    r"\b(?:diferencia|convalidar|conviene|qu[eé]\s+es|c[oó]mo\s+funciona|a\s+qu[eé]\s+te\s+refieres|"
+    r"qu[eé]\s+significa|qu[eé]\s+quiere\s+decir|no\s+entiendo|a\s+qu[eé]\s+se\s+refiere)\b",
+    re.IGNORECASE,
+)
 _PATRON_DESVIO = re.compile(
     r"\b(?:guerra del pac[ií]fico|tarea de |resum\w*\b|partido de f[uú]tbol|almuerzo|me distraje)\b",
     re.IGNORECASE,
@@ -104,7 +145,7 @@ def _detectar_duda_local(texto: str) -> str | None:
         return None
     if _PATRON_TECNICA.search(texto) and _PATRON_UNI.search(texto):
         return _RESPUESTAS_DUDA_VERIFICADAS["tecnica_vs_universitaria"]
-    if _PATRON_DIFERENCIA.search(texto) and ("?" in texto or "¿" in texto):
+    if _PATRON_PREGUNTA_CONCEPTUAL.search(texto) or "?" in texto or "¿" in texto:
         if _PATRON_TECNICA.search(texto) or _PATRON_UNI.search(texto):
             return _RESPUESTAS_DUDA_VERIFICADAS["tecnica_vs_universitaria"]
         return _RESPUESTAS_DUDA_VERIFICADAS["como_funciona"]
@@ -120,6 +161,13 @@ def _clasificar_intencion_local(texto: str, opciones: list[str]) -> tuple[str, s
     if texto and _PATRON_DESVIO.search(texto) and not opciones:
         return "desvio", ""
     return ("responder" if (opciones or texto.strip()) else "incertidumbre"), ""
+
+
+def _es_endpoint_ollama_local(llm: Any) -> bool:
+    base = str(getattr(getattr(llm, "config", None), "base_url", "") or "").lower()
+    return ("127.0.0.1:11434" in base or "localhost:11434" in base) and bool(
+        getattr(getattr(llm, "config", None), "supports_json_mode", True)
+    )
 
 
 class Entrevistador:
@@ -290,6 +338,9 @@ class Entrevistador:
                 "transicion": "Cuando te sientas listo, elige o escribe tu respuesta para continuar.",
                 "etiquetas": [],
                 "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "requiere_conservar_turno": True,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             }
@@ -301,6 +352,9 @@ class Entrevistador:
                 "transicion": "Retomemos esta misma pregunta cuando gustes para seguir avanzando.",
                 "etiquetas": [],
                 "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "requiere_conservar_turno": True,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             }
@@ -312,6 +366,9 @@ class Entrevistador:
                 "transicion": _TRANSICIONES_RESPALDO[idx],
                 "etiquetas": [],
                 "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "requiere_conservar_turno": False,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             }
@@ -322,20 +379,158 @@ class Entrevistador:
             "transicion": _TRANSICIONES_RESPALDO[idx],
             "etiquetas": [],
             "retirar_etiquetas": [],
+            "actividades_declaradas": [],
+            "no_reconocidos": [],
+            "requiere_conservar_turno": False,
             "redaccion_id": "base",
             "alerta_bienestar": False,
         }
 
+    @staticmethod
+    def _construir_prompt_conversacion(etiquetas: frozenset[str], prompt_sistema: str | None) -> str:
+        etiquetas_json = json.dumps(sorted(etiquetas), ensure_ascii=False)
+        conversacion_tpl = PROMPT_CONVERSACION.read_text(encoding="utf-8").replace("{{ETIQUETAS}}", etiquetas_json)
+        if prompt_sistema is not None:
+            return prompt_sistema.replace("{{ETIQUETAS}}", etiquetas_json) + "\n" + conversacion_tpl
+        identidad = PROMPT_IDENTIDAD.read_text(encoding="utf-8").strip()
+        return identidad + "\n\n" + conversacion_tpl
+
+    @staticmethod
+    def _fundamentar_contra_vocabulario(
+        etiquetas_contexto: frozenset[str],
+        etiquetas_llm: list[str],
+        actividades_declaradas: list[str],
+        retiradas: list[str],
+    ) -> tuple[list[str], list[str]]:
+        """Separa etiquetas validadas contra vocabulario de actividades fuera del vocabulario."""
+        vocab = Vocabulario(set(etiquetas_contexto))
+        retiradas_set = set(retiradas)
+        validadas = [t for t in etiquetas_llm if t in etiquetas_contexto and t not in retiradas_set]
+        no_reconocidos: list[str] = []
+        for actividad in actividades_declaradas:
+            limpia = actividad.strip()
+            if not limpia:
+                continue
+            resueltas, desconocidas = vocab.resolver([limpia])
+            if resueltas:
+                for tag in resueltas:
+                    if tag not in retiradas_set and tag not in validadas and len(validadas) < 5:
+                        validadas.append(tag)
+            elif desconocidas:
+                # Si alguna etiqueta validada ya cubre literalmente la frase declarada, no duplicar como desconocida.
+                act_norm = normalizar(limpia)
+                if (
+                    not any(normalizar(tag) == act_norm or normalizar(tag) in act_norm for tag in validadas)
+                    and limpia not in no_reconocidos
+                ):
+                    no_reconocidos.append(limpia)
+        return validadas, no_reconocidos
+
+    @staticmethod
+    def _validar_payload_conversacion(
+        payload: dict,
+        *,
+        etiquetas: frozenset[str],
+        redacciones_permitidas: set[str],
+        validador_base,
+    ) -> None:
+        from app.agentes.verificador import CIFRAS_EN_PALABRAS, PROHIBIDO
+
+        claves_legado = {"frase", "transicion", "etiquetas", "redaccion_id", "alerta_bienestar"}
+        claves_v2 = claves_legado | {"intencion", "respuesta_duda", "retirar_etiquetas"}
+        claves_v3 = claves_v2 | {"actividades_declaradas", "requiere_conservar_turno"}
+        if set(payload) not in (claves_legado, claves_v2, claves_v3):
+            raise LLMResponseError(f"Contrato conversacional inválido: claves={sorted(payload)}")
+
+        validador_base({k: payload[k] for k in ("frase", "etiquetas", "alerta_bienestar")})
+        if not set(payload["etiquetas"]) <= etiquetas:
+            raise LLMResponseError("Etiquetas fuera del vocabulario de contexto")
+        if payload["alerta_bienestar"]:
+            return
+        if payload["redaccion_id"] not in redacciones_permitidas:
+            raise LLMResponseError(f"redaccion_id no autorizada: {payload['redaccion_id']}")
+        if "intencion" in payload and payload["intencion"] not in INTENCIONES_CONVERSACION:
+            raise LLMResponseError(f"Intención conversacional inválida: {payload.get('intencion')}")
+        if "requiere_conservar_turno" in payload and type(payload["requiere_conservar_turno"]) is not bool:
+            raise LLMResponseError("requiere_conservar_turno debe ser booleano")
+
+        if "actividades_declaradas" in payload:
+            acts = payload["actividades_declaradas"]
+            if (
+                not isinstance(acts, list)
+                or len(acts) > 5
+                or any(not isinstance(a, str) or not 1 <= len(a.strip()) <= 80 for a in acts)
+            ):
+                raise LLMResponseError("actividades_declaradas inválidas")
+            for a in acts:
+                validar_texto(a)
+
+        if "retirar_etiquetas" in payload:
+            ret = payload["retirar_etiquetas"]
+            if (
+                not isinstance(ret, list)
+                or len(ret) > 5
+                or not set(ret) <= etiquetas
+                or len(ret) != len(set(ret))
+                or set(ret) & set(payload["etiquetas"])
+            ):
+                raise LLMResponseError("Etiquetas retiradas inválidas")
+
+        for clave in ("frase", "transicion"):
+            t = payload[clave]
+            if not isinstance(t, str) or not 1 <= len(t.strip()) <= 180:
+                raise LLMResponseError(f"Longitud inválida en {clave}")
+            validar_texto(t)
+            norm = normalizar(t)
+            if re.search(r"\d", t) or CIFRAS_EN_PALABRAS.search(norm):
+                raise LLMResponseError(f"Cifra no permitida en {clave}")
+            if REACCION_INSEGURA.search(t) or PROHIBIDO.search(norm) or ASERCION_IDENTIDAD.search(norm):
+                raise LLMResponseError(f"Lenguaje no autorizado en {clave}")
+
+        duda = payload.get("respuesta_duda", "")
+        if not isinstance(duda, str) or len(duda.strip()) > 320:
+            raise LLMResponseError("Longitud inválida en respuesta_duda")
+        if duda.strip():
+            validar_texto(duda)
+            norm_duda = normalizar(duda)
+            if re.search(r"\d", duda) or CIFRAS_EN_PALABRAS.search(norm_duda):
+                raise LLMResponseError("Cifra no permitida en respuesta_duda")
+            if REACCION_INSEGURA.search(duda) or PROHIBIDO_DUDA.search(norm_duda) or ASERCION_IDENTIDAD.search(norm_duda):
+                raise LLMResponseError("Lenguaje no autorizado en respuesta_duda")
+
+    @staticmethod
+    def _sanitizar_redaccion(
+        payload: dict,
+        respaldo: dict[str, Any],
+        duda_in: str,
+    ) -> tuple[str, str, str, str, list[str]]:
+        """Neutraliza signos ¿/? residuales sin descartar la comprensión semántica."""
+        ajustes: list[str] = []
+        frase = payload["frase"].strip()
+        transicion = payload["transicion"].strip()
+        red_id = payload["redaccion_id"]
+        duda = duda_in
+        if "?" in frase or "¿" in frase:
+            frase = respaldo["frase"]
+            red_id = "base"
+            ajustes.append("signo_pregunta_en_frase")
+        if "?" in transicion or "¿" in transicion:
+            transicion = respaldo["transicion"]
+            red_id = "base"
+            ajustes.append("signo_pregunta_en_transicion")
+        if "?" in duda or "¿" in duda:
+            limpia = re.sub(r"[¿]+", "", duda).replace("?", ".").strip()
+            duda = re.sub(r"\.\.+", ".", limpia)
+            ajustes.append("signo_pregunta_en_respuesta_duda")
+        return frase, transicion, red_id, duda, ajustes
+
     def conversar(self, contexto, *, autorizar_envio=False, prompt_sistema=None, etiquetas_contexto=None):
-        """Extensión conversacional adaptativa con soporte de intenciones, dudas y retractaciones."""
+        """Extensión conversacional con separación de responsabilidades y observabilidad interna."""
         respuesta_ctx = contexto.get("respuesta") or {}
         texto_usuario = respuesta_ctx.get("texto_libre") or ""
         opciones_ctx = list(respuesta_ctx.get("opciones") or [])
         intencion_local, duda_local = _clasificar_intencion_local(texto_usuario, opciones_ctx)
         respaldo = self._respaldo_conversacional(contexto, intencion=intencion_local, duda=duda_local)
-
-        from app.agentes.verificador import CIFRAS_EN_PALABRAS, PROHIBIDO
-        from app.vocabulario import normalizar
 
         etiquetas = self.etiquetas_permitidas if etiquetas_contexto is None else frozenset(etiquetas_contexto)
         if not etiquetas <= self.etiquetas_permitidas:
@@ -352,101 +547,173 @@ class Entrevistador:
             return False
 
         if revisar_datos(contexto):
-            return {**respaldo, "frase": APOYO, "respuesta_duda": "", "alerta_bienestar": True}
+            return {
+                **respaldo,
+                "frase": APOYO,
+                "respuesta_duda": "",
+                "alerta_bienestar": True,
+                "traza": {
+                    "origen": "determinista",
+                    "validacion_ok": True,
+                    "motivo_respaldo": None,
+                    "latencia_ms": 0.0,
+                    "tokens": 0,
+                    "intencion_detectada": "apoyo",
+                    "requiere_conservar_turno": True,
+                    "actividades_declaradas": [],
+                    "etiquetas_validadas": [],
+                    "intereses_no_reconocidos": [],
+                },
+            }
 
         if autorizar_envio is not True:
-            return respaldo
+            return {
+                **respaldo,
+                "traza": {
+                    "origen": "determinista",
+                    "validacion_ok": True,
+                    "motivo_respaldo": None,
+                    "latencia_ms": 0.0,
+                    "tokens": 0,
+                    "intencion_detectada": respaldo["intencion"],
+                    "requiere_conservar_turno": respaldo["requiere_conservar_turno"],
+                    "actividades_declaradas": [],
+                    "etiquetas_validadas": [],
+                    "intereses_no_reconocidos": [],
+                },
+            }
 
-        plantilla = PROMPT.with_name("conversacion.txt").read_text(encoding="utf-8")
-        prompt = (self.prompt if prompt_sistema is None else prompt_sistema).replace(
-            "{{ETIQUETAS}}", json.dumps(sorted(etiquetas), ensure_ascii=False)
-        ) + "\n" + plantilla
+        prompt = self._construir_prompt_conversacion(etiquetas, prompt_sistema)
         siguiente = contexto.get("siguiente")
-        permitidas = {"base"} | {r["id"] for r in siguiente["redacciones"]} if siguiente else {"base"}
-        claves_legado = {"frase", "transicion", "etiquetas", "redaccion_id", "alerta_bienestar"}
-        claves_v2 = claves_legado | {"intencion", "respuesta_duda", "retirar_etiquetas"}
+        permitidas = {"base"} | {r["id"] for r in siguiente.get("redacciones", [])} if siguiente else {"base"}
+        metricas_antes = dict(getattr(self.llm, "metrics", {}) or {})
+        ultimo_error_validacion = {"motivo": None}
 
         def validar(payload):
-            if set(payload) not in (claves_legado, claves_v2):
-                raise LLMResponseError("Contrato conversacional inválido")
-            self._validar({k: payload[k] for k in ("frase", "etiquetas", "alerta_bienestar")})
-            if not set(payload["etiquetas"]) <= etiquetas:
-                raise LLMResponseError("Etiquetas ajenas al banco de contexto")
-            if payload["alerta_bienestar"]:
-                return
-            if payload["redaccion_id"] not in permitidas:
-                raise LLMResponseError("Redacción fuera del banco autorizado")
-            if "intencion" in payload and payload["intencion"] not in INTENCIONES_CONVERSACION:
-                raise LLMResponseError("Intención conversacional inválida")
-            if "retirar_etiquetas" in payload:
-                ret = payload["retirar_etiquetas"]
-                if (
-                    not isinstance(ret, list)
-                    or len(ret) > 5
-                    or not set(ret) <= etiquetas
-                    or len(ret) != len(set(ret))
-                    or set(ret) & set(payload["etiquetas"])
-                ):
-                    raise LLMResponseError("Etiquetas retiradas inválidas")
-            for clave in ("frase", "transicion"):
-                t = payload[clave]
-                if not isinstance(t, str) or not 1 <= len(t.strip()) <= 180:
-                    raise LLMResponseError("Texto conversacional inválido")
-                validar_texto(t)
-                norm = normalizar(t)
-                if (
-                    "?" in t
-                    or "¿" in t
-                    or re.search(r"\d", t)
-                    or REACCION_INSEGURA.search(t)
-                    or PROHIBIDO.search(norm)
-                    or CIFRAS_EN_PALABRAS.search(norm)
-                    or ASERCION_IDENTIDAD.search(norm)
-                ):
-                    raise LLMResponseError("Texto conversacional no fundamentado o inseguro")
-            duda = payload.get("respuesta_duda", "")
-            if not isinstance(duda, str) or len(duda.strip()) > 320:
-                raise LLMResponseError("Respuesta de duda inválida")
-            if duda.strip():
-                validar_texto(duda)
-                norm_duda = normalizar(duda)
-                if (
-                    "?" in duda
-                    or "¿" in duda
-                    or re.search(r"\d", duda)
-                    or REACCION_INSEGURA.search(duda)
-                    or PROHIBIDO_DUDA.search(norm_duda)
-                    or CIFRAS_EN_PALABRAS.search(norm_duda)
-                    or ASERCION_IDENTIDAD.search(norm_duda)
-                ):
-                    raise LLMResponseError("Respuesta de duda con cifras inventadas o lenguaje inseguro")
+            try:
+                self._validar_payload_conversacion(
+                    payload,
+                    etiquetas=etiquetas,
+                    redacciones_permitidas=permitidas,
+                    validador_base=self._validar,
+                )
+            except Exception as exc:
+                ultimo_error_validacion["motivo"] = f"{type(exc).__name__}: {exc}"
+                raise
 
+        schema_arg = ESQUEMA_CONVERSACION_JSON if _es_endpoint_ollama_local(self.llm) else None
         try:
-            payload = self.llm.chat_json(
-                prompt,
-                json.dumps(contexto, ensure_ascii=False),
-                validator=validar,
-                temperature=0.3,
-            )
+            kwargs_llamada: dict[str, Any] = {"validator": validar, "temperature": 0.2}
+            if schema_arg is not None:
+                kwargs_llamada["response_schema"] = schema_arg
+            try:
+                payload = self.llm.chat_json(prompt, json.dumps(contexto, ensure_ascii=False), **kwargs_llamada)
+            except (LLMResponseError, LLMUnavailableError) as exc:
+                rechazo_esquema = isinstance(exc, LLMResponseError) or bool(getattr(exc, "permanente", False))
+                if schema_arg is not None and ultimo_error_validacion["motivo"] is None and rechazo_esquema:
+                    # Respaldo compatible si una versión de servidor rechaza json_schema estricto
+                    kwargs_llamada.pop("response_schema", None)
+                    payload = self.llm.chat_json(prompt, json.dumps(contexto, ensure_ascii=False), **kwargs_llamada)
+                else:
+                    raise
             validar(payload)
+            metricas_despues = dict(getattr(self.llm, "metrics", {}) or {})
+            lat_ms = round((metricas_despues.get("latency_seconds", 0.0) - metricas_antes.get("latency_seconds", 0.0)) * 1000.0, 2)
+            toks = int(metricas_despues.get("tokens", 0) - metricas_antes.get("tokens", 0))
+
             if payload["alerta_bienestar"]:
-                return {**respaldo, "frase": APOYO, "respuesta_duda": "", "alerta_bienestar": True}
+                return {
+                    **respaldo,
+                    "frase": APOYO,
+                    "respuesta_duda": "",
+                    "alerta_bienestar": True,
+                    "traza": {
+                        "origen": "llm",
+                        "validacion_ok": True,
+                        "motivo_respaldo": None,
+                        "latencia_ms": lat_ms,
+                        "tokens": toks,
+                        "intencion_detectada": "apoyo",
+                        "requiere_conservar_turno": True,
+                        "actividades_declaradas": [],
+                        "etiquetas_validadas": [],
+                        "intereses_no_reconocidos": [],
+                    },
+                }
+
             intencion_out = payload.get("intencion") or (
-                intencion_local if intencion_local in ("solicitar_explicacion", "desvio", "omitir") else ("responder" if payload["etiquetas"] else "incertidumbre")
+                intencion_local
+                if intencion_local in ("solicitar_explicacion", "desvio", "omitir")
+                else ("responder" if payload["etiquetas"] else "incertidumbre")
             )
             duda_out = payload.get("respuesta_duda", "").strip()
             if intencion_out == "solicitar_explicacion" and not duda_out and duda_local:
                 duda_out = duda_local
-            etiquetas_out = [] if intencion_out in ("solicitar_explicacion", "desvio", "omitir", "incertidumbre") else list(payload["etiquetas"])
+
+            retiradas_out = list(payload.get("retirar_etiquetas", []))
+            actividades_out = [a.strip() for a in payload.get("actividades_declaradas", []) if a.strip()]
+            requiere_turno = bool(payload.get("requiere_conservar_turno", False))
+            if intencion_out in ("solicitar_explicacion", "desvio"):
+                requiere_turno = True
+
+            etiquetas_raw = [] if intencion_out in ("solicitar_explicacion", "desvio", "omitir", "incertidumbre") else list(payload["etiquetas"])
+            etiquetas_validadas, no_reconocidos = self._fundamentar_contra_vocabulario(
+                etiquetas,
+                etiquetas_raw,
+                actividades_out,
+                retiradas_out,
+            )
+            if intencion_out in ("desvio", "omitir", "incertidumbre"):
+                etiquetas_validadas = []
+
+            frase_out, transicion_out, red_id_out, duda_limpia, ajustes_estilo = self._sanitizar_redaccion(
+                payload, respaldo, duda_out
+            )
+            origen_out = "llm_sanitizado" if ajustes_estilo else "llm"
+            motivo_ajuste = ("; ".join(ajustes_estilo)) if ajustes_estilo else None
+
             return {
                 "intencion": intencion_out,
-                "frase": payload["frase"].strip(),
-                "respuesta_duda": duda_out,
-                "transicion": payload["transicion"].strip(),
-                "etiquetas": etiquetas_out,
-                "retirar_etiquetas": list(payload.get("retirar_etiquetas", [])),
-                "redaccion_id": payload["redaccion_id"],
+                "frase": frase_out,
+                "respuesta_duda": duda_limpia,
+                "transicion": transicion_out,
+                "etiquetas": etiquetas_validadas,
+                "retirar_etiquetas": retiradas_out,
+                "actividades_declaradas": actividades_out,
+                "no_reconocidos": no_reconocidos,
+                "requiere_conservar_turno": requiere_turno,
+                "redaccion_id": red_id_out,
                 "alerta_bienestar": False,
+                "traza": {
+                    "origen": origen_out,
+                    "validacion_ok": True,
+                    "motivo_respaldo": motivo_ajuste,
+                    "latencia_ms": lat_ms,
+                    "tokens": toks,
+                    "intencion_detectada": intencion_out,
+                    "requiere_conservar_turno": requiere_turno,
+                    "actividades_declaradas": actividades_out,
+                    "etiquetas_validadas": etiquetas_validadas,
+                    "intereses_no_reconocidos": no_reconocidos,
+                },
             }
-        except (LLMResponseError, LLMUnavailableError, ValueError, TypeError, KeyError):
-            return respaldo
+        except (LLMResponseError, LLMUnavailableError, ValueError, TypeError, KeyError) as exc:
+            metricas_despues = dict(getattr(self.llm, "metrics", {}) or {})
+            lat_ms = round((metricas_despues.get("latency_seconds", 0.0) - metricas_antes.get("latency_seconds", 0.0)) * 1000.0, 2)
+            toks = int(metricas_despues.get("tokens", 0) - metricas_antes.get("tokens", 0))
+            motivo = ultimo_error_validacion["motivo"] or f"{type(exc).__name__}: {exc}"
+            return {
+                **respaldo,
+                "traza": {
+                    "origen": "respaldo",
+                    "validacion_ok": False,
+                    "motivo_respaldo": motivo,
+                    "latencia_ms": lat_ms,
+                    "tokens": toks,
+                    "intencion_detectada": respaldo["intencion"],
+                    "requiere_conservar_turno": respaldo["requiere_conservar_turno"],
+                    "actividades_declaradas": [],
+                    "etiquetas_validadas": [],
+                    "intereses_no_reconocidos": [],
+                },
+            }

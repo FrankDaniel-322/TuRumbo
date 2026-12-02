@@ -118,8 +118,11 @@ class SesionConversacion:
         self._turno_seq = 0
         self._historial = []
         self._intereses_vigentes: list[str] = []
+        self._intereses_no_reconocidos: list[str] = []
         self._cambios_opinion: list[dict] = []
         self._pausas_pregunta: dict[str, int] = {}
+        self._ultima_traza: dict | None = None
+        self._trazas_laboratorio: list[dict] = []
         self._duda_resuelta = ""
         self._esperando_misma_pregunta = False
         self._ultima_intencion = None
@@ -164,6 +167,18 @@ class SesionConversacion:
         with self._lock:
             return deepcopy(self._vista())
 
+    def inspeccion_laboratorio(self):
+        """Solo para el laboratorio local (--inspeccionar); nunca exponer al frontend público."""
+        with self._lock:
+            return {
+                "ultima_traza": deepcopy(self._ultima_traza),
+                "intereses_vigentes": list(self._intereses_vigentes),
+                "intereses_no_reconocidos": list(self._intereses_no_reconocidos),
+                "cambios_opinion": deepcopy(self._cambios_opinion),
+                "pausas_pregunta": dict(self._pausas_pregunta),
+                "ultimo_turno": deepcopy(self._historial[-1]) if self._historial else None,
+            }
+
     def _actualizar_intereses_vigentes(self, pregunta_id: str, intencion: str, nuevas: list[str], retiradas: list[str]) -> None:
         if retiradas:
             retiradas_set = set(retiradas)
@@ -172,6 +187,48 @@ class SesionConversacion:
         for tag in nuevas:
             if tag not in retiradas and tag not in self._intereses_vigentes:
                 self._intereses_vigentes.append(tag)
+
+    def _registrar_no_reconocidos(self, items: list[str]) -> None:
+        for item in items:
+            if item and item not in self._intereses_no_reconocidos:
+                self._intereses_no_reconocidos.append(item)
+
+    def _contexto_compacto_llm(self, p: PreguntaBase, respuesta: RespuestaChat, siguiente: PreguntaBase | None) -> dict:
+        historial_compacto = []
+        for r in self._historial:
+            entrada = {
+                "pregunta_id": r["pregunta_id"],
+                "alternativas_elegidas": r["alternativas_elegidas"],
+                "etiquetas_interpretadas": r["etiquetas_interpretadas"],
+                "intencion": r["intencion"],
+            }
+            if r.get("actividades_declaradas"):
+                entrada["actividades_declaradas"] = r["actividades_declaradas"]
+            if r.get("retirar_etiquetas"):
+                entrada["retirar_etiquetas"] = r["retirar_etiquetas"]
+            historial_compacto.append(entrada)
+
+        textos_p = {"base": p.texto, **{r.id: r.texto for r in p.redacciones}}
+        siguiente_compacto = (
+            {
+                "id": siguiente.id,
+                "redacciones": [{"id": r.id, "texto": r.texto} for r in siguiente.redacciones],
+            }
+            if siguiente
+            else None
+        )
+        return {
+            "banco_demostracion": self._banco.demostracion,
+            "historial": historial_compacto,
+            "intereses_vigentes": list(self._intereses_vigentes),
+            "pregunta_actual": {"id": p.id, "texto": textos_p[self._redaccion]},
+            "respuesta": {
+                "pregunta_id": respuesta.pregunta_id,
+                "opciones": list(respuesta.opciones),
+                "texto_libre": respuesta.texto_libre,
+            },
+            "siguiente": siguiente_compacto,
+        }
 
     def responder(self, valor, *, prompt_sistema=None):
         try:
@@ -213,22 +270,46 @@ class SesionConversacion:
                     "Pasemos a la siguiente parte del recorrido." if self._indice < 8 else "Ya estamos listos para revisar tus alternativas."
                 )
                 self._redaccion = "base"
+                self._ultima_traza = {
+                    "pregunta_id": p.id,
+                    "origen": "determinista",
+                    "validacion_ok": True,
+                    "motivo_respaldo": None,
+                    "latencia_ms": 0.0,
+                    "tokens": 0,
+                    "intencion_detectada": "omitir",
+                    "requiere_conservar_turno": False,
+                    "actividades_declaradas": [],
+                    "etiquetas_validadas": [],
+                    "intereses_no_reconocidos": [],
+                    "decision_avance": "avanzar_pregunta",
+                }
+                self._trazas_laboratorio.append(self._ultima_traza)
                 return self._vista()
 
             texto = respuesta.texto_libre or ""
             if necesita_apoyo(texto):
                 self._estado, self._reaccion, self._transicion, self._duda_resuelta = "apoyo", APOYO, "", ""
+                self._ultima_traza = {
+                    "pregunta_id": p.id,
+                    "origen": "determinista",
+                    "validacion_ok": True,
+                    "motivo_respaldo": None,
+                    "latencia_ms": 0.0,
+                    "tokens": 0,
+                    "intencion_detectada": "apoyo",
+                    "requiere_conservar_turno": True,
+                    "actividades_declaradas": [],
+                    "etiquetas_validadas": [],
+                    "intereses_no_reconocidos": [],
+                    "decision_avance": "apoyo",
+                }
+                self._trazas_laboratorio.append(self._ultima_traza)
                 return self._vista()
             validar_texto(texto)
 
             siguiente = self._banco.preguntas[self._indice + 1] if self._indice < 7 else None
-            contexto = {
-                "historial": deepcopy(self._historial),
-                "intereses_vigentes": list(self._intereses_vigentes),
-                "pregunta_actual": p.model_dump(),
-                "respuesta": respuesta.model_dump(exclude={"turno_id"}),
-                "siguiente": siguiente.model_dump() if siguiente else None,
-            }
+            contexto = self._contexto_compacto_llm(p, respuesta, siguiente)
             autorizar_llamada = self._usar_llm and (bool(texto) or self._llm_en_alternativas)
             voz = self._entrevistador.conversar(
                 contexto,
@@ -236,30 +317,50 @@ class SesionConversacion:
                 prompt_sistema=prompt_sistema,
                 etiquetas_contexto=self._etiquetas_banco,
             )
+            traza = dict(voz.get("traza") or {})
+            traza.setdefault("pregunta_id", p.id)
             if voz["alerta_bienestar"]:
                 self._estado, self._reaccion, self._transicion, self._duda_resuelta = "apoyo", APOYO, "", ""
+                traza["decision_avance"] = "apoyo"
+                self._ultima_traza = traza
+                self._trazas_laboratorio.append(traza)
                 return self._vista()
 
             intencion = voz.get("intencion", "responder")
             duda = (voz.get("respuesta_duda") or "").strip()
             retiradas = list(voz.get("retirar_etiquetas") or [])
+            actividades_decl = list(voz.get("actividades_declaradas") or [])
+            no_reconocidos = list(voz.get("no_reconocidos") or [])
+            etiquetas_turno = list(
+                dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
+            )
+            self._actualizar_intereses_vigentes(p.id, intencion, etiquetas_turno, retiradas)
+            self._registrar_no_reconocidos(no_reconocidos)
             pausas = self._pausas_pregunta.get(p.id, 0)
+            conservar_turno = (
+                (intencion in ("solicitar_explicacion", "desvio") or bool(voz.get("requiere_conservar_turno")))
+                and not respuesta.opciones
+                and pausas < MAX_PAUSAS_POR_PREGUNTA
+            )
 
-            # Pausar avance de índice si el estudiante solo hizo una consulta o se desvió del tema.
-            if intencion in ("solicitar_explicacion", "desvio") and not respuesta.opciones and pausas < MAX_PAUSAS_POR_PREGUNTA:
+            # Pausar avance de índice si existe duda, confusión por resolver o desvío del tema.
+            if conservar_turno:
                 self._pausas_pregunta[p.id] = pausas + 1
                 self._turno_seq += 1
                 self._duda_resuelta = duda
                 self._esperando_misma_pregunta = True
                 self._ultima_intencion = intencion
-                self._reaccion = duda if (intencion == "solicitar_explicacion" and duda) else voz["frase"]
+                self._reaccion = (
+                    duda
+                    if (intencion == "solicitar_explicacion" and duda and traza.get("origen") not in ("llm", "llm_sanitizado"))
+                    else voz["frase"]
+                )
                 self._transicion = voz["transicion"]
+                traza["decision_avance"] = "conservar_turno"
+                self._ultima_traza = traza
+                self._trazas_laboratorio.append(traza)
                 return self._vista()
 
-            etiquetas_turno = list(
-                dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
-            )
-            self._actualizar_intereses_vigentes(p.id, intencion, etiquetas_turno, retiradas)
             self._historial.append(
                 {
                     "pregunta_id": p.id,
@@ -268,6 +369,8 @@ class SesionConversacion:
                     "texto_libre": texto,
                     "etiquetas_interpretadas": etiquetas_turno,
                     "retirar_etiquetas": retiradas,
+                    "actividades_declaradas": actividades_decl,
+                    "intereses_no_reconocidos": no_reconocidos,
                     "intencion": intencion,
                     "omitida": intencion == "omitir",
                 }
@@ -279,6 +382,9 @@ class SesionConversacion:
             self._ultima_intencion = intencion
             self._estado = "lista_para_orientar" if self._indice == 8 else "entrevistando"
             self._reaccion, self._transicion, self._redaccion = voz["frase"], voz["transicion"], voz["redaccion_id"]
+            traza["decision_avance"] = "avanzar_pregunta"
+            self._ultima_traza = traza
+            self._trazas_laboratorio.append(traza)
             return self._vista()
 
     def solicitud(self):
@@ -312,10 +418,10 @@ class SesionConversacion:
                     }
                     for r in self._historial
                 ],
-                intereses=[] if reinterpretar_texto else list(self._intereses_vigentes),
+                intereses=[] if reinterpretar_texto else list(self._intereses_vigentes) + list(self._intereses_no_reconocidos),
             )
             resultado = flujo.orientar(solicitud)
-            if resultado.get("estado") != "apoyo" and self._cambios_opinion and "perfil" in resultado:
+            if resultado.get("estado") != "apoyo" and "perfil" in resultado:
                 evid = resultado["perfil"].setdefault("evidencias", {})
                 for cambio in self._cambios_opinion:
                     for tag in cambio["etiquetas"]:
@@ -323,6 +429,10 @@ class SesionConversacion:
                             evid.setdefault(f"cambio_opinion:{tag}", []).append(
                                 f"Retirado en {cambio['pregunta_id']} por {cambio['intencion']}"
                             )
+                for act in self._intereses_no_reconocidos:
+                    evid.setdefault(f"no_reconocido:{act}", []).append(
+                        "Actividad declarada sin equivalencia fiable en el vocabulario autorizado"
+                    )
             self._aclaracion = SesionAclaracion(
                 flujo,
                 resultado,
