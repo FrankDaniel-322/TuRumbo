@@ -50,6 +50,7 @@ class Buscador:
             "notas": perfil.notas,
             "presupuesto": perfil.presupuesto_max_soles,
             "preferencia": perfil.preferencia,
+            "preocupacion": perfil.preocupacion,  # solo desempata (costo/duración); no altera puntajes
         }
         todas, sel = seleccionar(cruzar(self._catalogo, datos_perfil))
         datos = self.repositorio.obtener(list(sel.index))

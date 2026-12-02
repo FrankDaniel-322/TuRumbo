@@ -58,7 +58,8 @@ def instantanea(flujo, sesion) -> dict:
     perfil = _perfil_actual(flujo, sesion)
     catalogo = pd.DataFrame.from_dict(flujo.repositorio.snapshot(), orient="index")
     datos = {"intereses": perfil.intereses, "fortalezas": perfil.fortalezas, "notas": perfil.notas,
-             "presupuesto": perfil.presupuesto_max_soles, "preferencia": perfil.preferencia}
+             "presupuesto": perfil.presupuesto_max_soles, "preferencia": perfil.preferencia,
+             "preocupacion": perfil.preocupacion}
     todas, sel = seleccionar(cruzar(catalogo, datos))
     posicion_top3 = {cid: int(r) for cid, r in zip(sel.index, sel["ranking"])}
     exploratorias = set(sel.index[sel["opcion_para_explorar"]])
