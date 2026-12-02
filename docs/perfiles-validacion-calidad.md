@@ -183,6 +183,6 @@ Para ver los pesos y cómo cambia el top 10 con cada respuesta:
 
 1. Backend con el laboratorio activo: `$env:TURUMBO_LABORATORIO='true'; .\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista`
 2. Frontend: `.\scripts\iniciar-producto.ps1 -Servicio frontend` → http://127.0.0.1:5173
-3. Abre http://127.0.0.1:8000/laboratorio **antes** de responder; sigue la sesión más reciente y guarda un paso por respuesta (el historial se arma en el navegador).
+3. Abre http://127.0.0.1:8000/laboratorio **antes** de responder; sigue la sesión más reciente y guarda un paso por respuesta (el historial se arma en el navegador y se guarda en su almacenamiento local: sobrevive a cerrar la pestaña o reiniciar el backend; "Borrar historial" lo limpia).
 
 Muestra pesos, perfil interpretado, puntajes del área (bloque B), top 10 con aporte por criterio, cambios de posición/puntaje y cobertura (⚠ bajo 70 %). Expone puntajes internos: nunca activarlo en un servidor para estudiantes.

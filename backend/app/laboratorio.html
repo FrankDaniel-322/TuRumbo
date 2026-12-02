@@ -163,32 +163,63 @@ function etiqueta(snap) {
   return snap.ultima_pregunta || "Inicio";
 }
 
-async function sondear() {
+const CLAVE = "turumbo-lab-v1", MAX_SESIONES = 15;
+let cargada = null;
+function leerCache() { try { return JSON.parse(localStorage.getItem(CLAVE)) || { ultima: null, sesiones: {} }; } catch (e) { return { ultima: null, sesiones: {} }; } }
+function guardarCache() {
   try {
-    sesiones = await (await fetch("/api/laboratorio/sesiones")).json();
-    const sel = $("sesion");
-    sel.innerHTML = sesiones.length ? sesiones.map((s, i) =>
-      `<option value="${esc(s.id)}">${i === 0 ? "★ " : ""}${esc(s.id.slice(0, 6))} · ${s.respondidas}/${s.total} · ${esc(s.area || "sin área")}</option>`).join("")
-      : "<option>sin sesiones</option>";
-    if (siguiendo && sesiones.length) elegida = sesiones[0].id;
-    if (elegida) sel.value = elegida;
-    if (!elegida) return;
+    const c = leerCache();
+    if (elegida) { c.sesiones[elegida] = { t: Date.now(), historial }; c.ultima = elegida; }
+    const viejas = Object.keys(c.sesiones).sort((x, y) => c.sesiones[y].t - c.sesiones[x].t).slice(MAX_SESIONES);
+    viejas.forEach((k) => delete c.sesiones[k]);
+    localStorage.setItem(CLAVE, JSON.stringify(c));
+  } catch (e) { /* cache no disponible: la página funciona igual */ }
+}
+function huellaDe(snap) { return JSON.stringify([snap.progreso, snap.estado, snap.perfil, snap.aclaracion && snap.aclaracion.preguntas_realizadas, snap.filas.map((f) => f.carrera_id + f.puntaje)]); }
+function cambiarA(id) {
+  const h = (leerCache().sesiones[id] || {}).historial || [];
+  historial = h; cargada = id; vista = Math.max(0, h.length - 1);
+  huella = h.length ? huellaDe(h[h.length - 1].snap) : "";
+  if (h.length) pintar(); else $("historial").innerHTML = "";
+}
+
+async function sondear() {
+  const cache = leerCache();
+  let enServidor = [];
+  try {
+    enServidor = await (await fetch("/api/laboratorio/sesiones")).json();
+  } catch (e) { /* servidor no disponible: se muestra lo guardado */ }
+  sesiones = enServidor;
+  const ids = new Set(enServidor.map((s) => s.id));
+  const guardadas = Object.keys(cache.sesiones).filter((k) => !ids.has(k)).sort((x, y) => cache.sesiones[y].t - cache.sesiones[x].t);
+  const sel = $("sesion");
+  const opciones = enServidor.map((s, i) =>
+    `<option value="${esc(s.id)}">${i === 0 ? "★ " : ""}${esc(s.id.slice(0, 6))} · ${s.respondidas}/${s.total} · ${esc(s.area || "sin área")}</option>`)
+    .concat(guardadas.map((k) => `<option value="${esc(k)}">${esc(k.slice(0, 6))} · guardada</option>`));
+  sel.innerHTML = opciones.length ? opciones.join("") : "<option>sin sesiones</option>";
+  if (siguiendo) elegida = enServidor.length ? enServidor[0].id : (cache.ultima && cache.sesiones[cache.ultima] ? cache.ultima : null);
+  if (elegida) sel.value = elegida;
+  if (!elegida) return;
+  if (cargada !== elegida) cambiarA(elegida);
+  if (!ids.has(elegida)) return; // sesión solo guardada (el backend se reinició): se muestra el historial
+  try {
     const r = await fetch("/api/laboratorio/sesiones/" + encodeURIComponent(elegida));
     if (!r.ok) return;
     const snap = await r.json();
-    const nueva = JSON.stringify([snap.progreso, snap.estado, snap.perfil, snap.aclaracion && snap.aclaracion.preguntas_realizadas, snap.filas.map((f) => f.carrera_id + f.puntaje)]);
+    const nueva = huellaDe(snap);
     if (nueva !== huella) {
       huella = nueva;
       historial.push({ etiqueta: etiqueta(snap), snap });
       vista = historial.length - 1;
+      guardarCache();
       pintar();
     }
-  } catch (e) { /* servidor no disponible: se reintenta */ }
+  } catch (e) { /* se reintenta */ }
 }
 
-$("sesion").addEventListener("change", (e) => { elegida = e.target.value; siguiendo = false; $("seguir").setAttribute("aria-pressed", "false"); $("seguir").textContent = "Seguir la más reciente"; historial = []; huella = ""; });
-$("seguir").addEventListener("click", () => { siguiendo = true; $("seguir").setAttribute("aria-pressed", "true"); $("seguir").textContent = "Siguiendo la más reciente"; historial = []; huella = ""; });
-$("limpiar").addEventListener("click", () => { historial = []; huella = ""; $("historial").innerHTML = ""; });
+$("sesion").addEventListener("change", (e) => { elegida = e.target.value; siguiendo = false; $("seguir").setAttribute("aria-pressed", "false"); $("seguir").textContent = "Seguir la más reciente"; cargada = null; });
+$("seguir").addEventListener("click", () => { siguiendo = true; $("seguir").setAttribute("aria-pressed", "true"); $("seguir").textContent = "Siguiendo la más reciente"; cargada = null; });
+$("limpiar").addEventListener("click", () => { try { localStorage.removeItem(CLAVE); } catch (e) {} historial = []; huella = ""; cargada = elegida; $("historial").innerHTML = ""; });
 $("historial").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) { vista = +b.dataset.i; pintar(); } });
 sondear(); setInterval(sondear, 1000);
 </script>
