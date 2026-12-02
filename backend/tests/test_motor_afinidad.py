@@ -154,3 +154,11 @@ def test_empate_absoluto_se_marca_y_el_parcial_no():
                       ("C", U, 0.80, 0.7, 1.0, 0, 0.5)))
     assert pd.notna(x.loc["A", "grupo_empate"]) and x.loc["A", "grupo_empate"] == x.loc["B", "grupo_empate"]
     assert pd.isna(x.loc["C", "grupo_empate"])
+
+
+def test_afines_van_antes_que_las_exploratorias_aunque_tengan_menos_puntaje():
+    x = tabla(("AFIN", U, 0.24, 0.0, 0.5, 0, 0.5), ("E1", T, 0.27, 1.0, 0.0, 0.0, 1.0),
+              ("E2", U, 0.26, 1.0, 0.0, 0.0, 1.0))
+    sel = top3(x)
+    assert list(sel.index) == ["AFIN", "E1", "E2"]
+    assert list(sel["opcion_para_explorar"]) == [False, True, True]

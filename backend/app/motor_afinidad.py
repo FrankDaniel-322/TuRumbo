@@ -257,8 +257,10 @@ def seleccionar(x: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             if len(cand):
                 elegidos[-1] = cand.index[0]
     relleno = x[~x.index.isin(elegidos)].index[: 3 - len(elegidos)]
-    # Mismo orden que en x (puntaje y desempate), conservando grupo_empate de toda la tabla.
-    sel = x.loc[sorted(elegidos + list(relleno), key=x.index.get_loc)].copy()
+    # Las carreras con afinidad real van siempre antes que las alternativas para explorar;
+    # dentro de cada bloque, mismo orden que en x (puntaje y desempate).
+    sel = x.loc[sorted(elegidos + list(relleno),
+                       key=lambda i: (not x.loc[i, "con_afinidad"], x.index.get_loc(i)))].copy()
     sel["opcion_para_explorar"] = ~sel["con_afinidad"]
     sel["ranking"] = range(1, len(sel) + 1)
     return x, sel.drop(columns="con_afinidad")
