@@ -3,10 +3,19 @@ import Mascota from "../components/Mascota";
 import TarjetaCamino from "./TarjetaCamino";
 import VistaFamilia from "./VistaFamilia";
 
-export default function Resultados({ datos, onReiniciar, onReintentar }) {
+export default function Resultados({
+  datos,
+  onReiniciar,
+  onReintentar,
+  onContinuarAclaracion,
+}) {
   const caminos = Array.isArray(datos?.caminos) ? datos.caminos : [];
   const [indiceActivo, setIndiceActivo] = useState(0);
   const [pestana, setPestana] = useState("tarjeta");
+  const [enviandoAclaracion, setEnviandoAclaracion] = useState(false);
+  const [ocultarAclaracion, setOcultarAclaracion] = useState(false);
+  const [errorAclaracion, setErrorAclaracion] = useState("");
+  const [opcionAclaracion, setOpcionAclaracion] = useState("");
 
   if (!datos) {
     return (
@@ -28,17 +37,41 @@ export default function Resultados({ datos, onReiniciar, onReintentar }) {
   const esSimulacion = datos.es_simulacion === true;
   const verificado = !esSimulacion && datos.verificado === true;
   const noVerificadoReal = !esSimulacion && !verificado;
+  const aclaracion = datos.aclaracion;
+  const enviarAclaracion = async (payload) => {
+    if (!onContinuarAclaracion || enviandoAclaracion) return;
+    setEnviandoAclaracion(true);
+    setErrorAclaracion("");
+    try {
+      await onContinuarAclaracion(payload);
+      setOpcionAclaracion("");
+      if (payload.omitir) setOcultarAclaracion(true);
+    } catch (error) {
+      if (error?.status === 409 || error?.status === 410) {
+        setOcultarAclaracion(true);
+        setErrorAclaracion(
+          "La aclaración ya no está disponible. Conservamos los últimos resultados verificados."
+        );
+      } else {
+        setErrorAclaracion(
+          error?.message || "No se pudo enviar la respuesta. Puedes intentarlo otra vez."
+        );
+      }
+    } finally {
+      setEnviandoAclaracion(false);
+    }
+  };
 
   return (
     <section className="pantalla resultados">
       <div className="encabezado-resultados">
         <span className="etiqueta-pill">
-          {esSimulacion ? "Ejemplo simulado (offline)" : "Tus 3 opciones sugeridas"}
+          {esSimulacion ? "Ejemplo simulado (offline)" : "Opciones para explorar"}
         </span>
         <h2>
           {noVerificadoReal
             ? "Opciones referenciales del catálogo"
-            : datos.intro || "Aquí tienes 3 caminos para explorar"}
+            : datos.intro || "Opciones para explorar"}
         </h2>
         {!noVerificadoReal && datos.perfil?.resumen && (
           <p className="subtitulo">{datos.perfil.resumen}</p>
@@ -65,6 +98,7 @@ export default function Resultados({ datos, onReiniciar, onReintentar }) {
         <aside className="probador-atuendo">
           <Mascota
             atuendo={caminoActual?.atuendo || null}
+            area={caminoActual?.area || null}
             pose="celebra"
             size={190}
           />
@@ -80,9 +114,13 @@ export default function Resultados({ datos, onReiniciar, onReintentar }) {
                   setPestana("tarjeta");
                 }}
               >
-                <span className="ranking-badge">Opción #{cam.ranking || idx + 1}</span>
-                <span className="camino-nombre">{cam.carrera}</span>
-                <span className="camino-area">{cam.tipo || "No tengo ese dato"}</span>
+                {cam.ranking != null && (
+                  <span className="ranking-badge">
+                    Orden informado #{cam.ranking}
+                  </span>
+                )}
+                {cam.carrera && <span className="camino-nombre">{cam.carrera}</span>}
+                {cam.tipo && <span className="camino-area">{cam.tipo}</span>}
               </button>
             ))}
           </div>
@@ -137,13 +175,78 @@ export default function Resultados({ datos, onReiniciar, onReintentar }) {
             </div>
           )}
 
-          <p className="cierre-orientacion">
-            {noVerificadoReal
-              ? "Esta herramienta orienta, no decide."
-              : datos.cierre || "Esta herramienta orienta, no decide."}
-          </p>
+          {datos.cierre && !noVerificadoReal && (
+            <p className="cierre-orientacion">{datos.cierre}</p>
+          )}
         </div>
       </div>
+
+      {aclaracion?.necesita_aclaracion === true &&
+        aclaracion.finalizada !== true &&
+        !ocultarAclaracion && (
+        <section className="tarjeta-aclaracion" aria-labelledby="titulo-aclaracion">
+          <h2 id="titulo-aclaracion">Aclaraciones (0–3 preguntas)</h2>
+          {aclaracion.pregunta_aclaracion && (
+            <p>{aclaracion.pregunta_aclaracion}</p>
+          )}
+          {aclaracion.preguntas_realizadas != null &&
+            aclaracion.max_preguntas != null && (
+              <p className="progreso-aclaracion">
+                Pregunta {aclaracion.preguntas_realizadas} de {aclaracion.max_preguntas}
+              </p>
+            )}
+          <div className="lista-opciones">
+            {(aclaracion.opciones_aclaracion || []).map((opcion) => (
+              <button
+                key={opcion.id}
+                type="button"
+                aria-pressed={opcionAclaracion === opcion.id}
+                className={`opcion-card ${opcionAclaracion === opcion.id ? "seleccionada" : ""}`}
+                disabled={enviandoAclaracion}
+                onClick={() => setOpcionAclaracion(opcion.id)}
+              >
+                {opcion.etiqueta}
+              </button>
+            ))}
+          </div>
+          {errorAclaracion && (
+            <p className="aviso-error-reaccion" role="alert">
+              {errorAclaracion}
+            </p>
+          )}
+          <div className="acciones-aclaracion">
+            <button
+              type="button"
+              className="btn btn-primario"
+              disabled={!opcionAclaracion || enviandoAclaracion}
+              onClick={() =>
+                enviarAclaracion({
+                  pregunta_id: aclaracion.pregunta_id,
+                  opcion_id: opcionAclaracion,
+                })
+              }
+            >
+              {enviandoAclaracion ? "Enviando..." : "Responder"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secundario"
+              disabled={enviandoAclaracion}
+              onClick={() =>
+                enviarAclaracion({
+                  pregunta_id: aclaracion.pregunta_id,
+                  omitir: true,
+                })
+              }
+            >
+              Omitir
+            </button>
+          </div>
+        </section>
+      )}
+      {errorAclaracion && ocultarAclaracion && (
+        <p className="aviso-verificacion" role="status">{errorAclaracion}</p>
+      )}
 
       <div className="acciones-finales">
         {noVerificadoReal && onReintentar && (

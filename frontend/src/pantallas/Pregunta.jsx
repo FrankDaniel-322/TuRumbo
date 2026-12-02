@@ -20,6 +20,10 @@ export default function Pregunta({
   onGuardarPreocupacion,
   onAtras,
   catalogo,
+  modoConversacion = false,
+  conversacion = null,
+  onEnviarTurno,
+  onAvanzarHistorial,
 }) {
   const respEsc = escenario
     ? respuestas.escenarios.find((item) => item.id === escenario.id) || {
@@ -36,8 +40,10 @@ export default function Pregunta({
   const [enviandoReaccion, setEnviandoReaccion] = useState(false);
   const [avanzando, setAvanzando] = useState(false);
 
-  const opcionesSel = respEsc?.opciones || [];
-  const textoLibre = respEsc?.texto_libre || "";
+  const turnoVista = conversacion?.turnoVista || null;
+  const soloLectura = modoConversacion && Boolean(turnoVista);
+  const opcionesSel = turnoVista?.opciones || respEsc?.opciones || [];
+  const textoLibre = turnoVista?.texto_libre ?? respEsc?.texto_libre ?? "";
   const fortalezasSel = respuestas.fortalezas || [];
   const notasSel = respuestas.notas || {};
 
@@ -61,7 +67,7 @@ export default function Pregunta({
   const maxSel = escenario?.max ?? escenario?.max_seleccion ?? 2;
 
   const toggleOpcion = (opcionId) => {
-    if (!escenario) return;
+    if (!escenario || soloLectura) return;
     let siguientes;
     if (opcionesSel.includes(opcionId)) {
       siguientes = opcionesSel.filter((id) => id !== opcionId);
@@ -88,7 +94,7 @@ export default function Pregunta({
   };
 
   const handleTextoLibreChange = (valor) => {
-    if (!escenario) return;
+    if (!escenario || soloLectura) return;
     const textoTrim = valor.trim();
     const mismoTextoReaccionado =
       Boolean(textoTrim) && textoTrim === (respEsc?.texto_reaccionado || "");
@@ -117,15 +123,25 @@ export default function Pregunta({
   };
 
   const handlePedirReaccion = async () => {
-    if (!escenario || !textoLibre.trim() || enviandoReaccion || avanzando) return;
+    if (
+      !escenario ||
+      soloLectura ||
+      !textoLibre.trim() ||
+      enviandoReaccion ||
+      avanzando
+    ) return;
     setEnviandoReaccion(true);
     try {
-      await onReaccionLibre(escenario.id, textoLibre.trim(), {
-        ...(respEsc || { id: escenario.id, opciones: opcionesSel, etiquetas_extra: [] }),
-        opciones: opcionesSel,
-        texto_libre: textoLibre.trim(),
-        error_reaccion: "",
-      });
+      if (modoConversacion) {
+        await onEnviarTurno(escenario.id, opcionesSel, textoLibre.trim());
+      } else {
+        await onReaccionLibre(escenario.id, textoLibre.trim(), {
+          ...(respEsc || { id: escenario.id, opciones: opcionesSel, etiquetas_extra: [] }),
+          opciones: opcionesSel,
+          texto_libre: textoLibre.trim(),
+          error_reaccion: "",
+        });
+      }
     } finally {
       setEnviandoReaccion(false);
     }
@@ -151,22 +167,31 @@ export default function Pregunta({
     if (avanzando || enviandoReaccion) return;
 
     if (tipoPaso === "escenario" && escenario) {
+      if (soloLectura) {
+        onAvanzarHistorial();
+        return;
+      }
       setAvanzando(true);
       try {
-        await onGuardarEscenario(
-          {
-            ...(respEsc || {
-              id: escenario.id,
-              etiquetas_extra: [],
-              frase_reaccion: "",
-              texto_reaccionado: "",
-              error_reaccion: "",
-            }),
-            opciones: opcionesSel,
-            texto_libre: textoLibre,
-          },
-          true
-        );
+        if (modoConversacion) {
+          if (!opcionesSel.length && !textoLibre.trim()) return;
+          await onEnviarTurno(escenario.id, opcionesSel, textoLibre.trim());
+        } else {
+          await onGuardarEscenario(
+            {
+              ...(respEsc || {
+                id: escenario.id,
+                etiquetas_extra: [],
+                frase_reaccion: "",
+                texto_reaccionado: "",
+                error_reaccion: "",
+              }),
+              opciones: opcionesSel,
+              texto_libre: textoLibre,
+            },
+            true
+          );
+        }
       } finally {
         setAvanzando(false);
       }
@@ -200,6 +225,13 @@ export default function Pregunta({
 
   const enunciadoEscenario =
     escenario?.texto || escenario?.titulo || "Pregunta sin enunciado";
+  const historialConversacion = conversacion?.historial || [];
+  const respuestaRumbo =
+    turnoVista?.duda_resuelta ||
+    turnoVista?.reaccion_rumbo ||
+    conversacion?.duda_resuelta ||
+    conversacion?.reaccion_rumbo ||
+    "";
 
   return (
     <section className="pantalla entrevista">
@@ -221,22 +253,52 @@ export default function Pregunta({
             atuendo={mascotaEstado?.atuendo ?? null}
             pose={mascotaEstado?.pose ?? "neutro"}
             conteo={conteo}
-            size={190}
+            size={300}
           />
           <p className="mascota-ayuda">
-            Rumbo actualiza su estilo al avanzar de paso. Puedes retroceder cuando quieras.
+            Rumbo cambia de estilo al avanzar. Puedes retroceder cuando quieras.
           </p>
         </aside>
 
         <div className="contenido-paso">
           {tipoPaso === "escenario" && escenario && (
             <>
-              <h2>{enunciadoEscenario}</h2>
-              {escenario.situacion && (
-                <p className="instruccion">{escenario.situacion}</p>
+              <div className="dialogo-rumbo">
+                {respuestaRumbo && (
+                  <p className="respuesta-rumbo" role="status">{respuestaRumbo}</p>
+                )}
+                <h2>{enunciadoEscenario}</h2>
+                {escenario.situacion && <p>{escenario.situacion}</p>}
+              </div>
+              {modoConversacion && historialConversacion.length > 0 && (
+                <details className="historial-conversacion">
+                  <summary>Ver conversación anterior ({historialConversacion.length})</summary>
+                  <ol>
+                    {historialConversacion.map((turno, indice) => (
+                      <li key={`${turno.pregunta_id}-${indice}`}>
+                        <p><strong>Rumbo:</strong> {turno.pregunta}</p>
+                        {turno.respuesta && (
+                          <p><strong>Tú:</strong> {turno.respuesta}</p>
+                        )}
+                        {turno.reaccion_rumbo && (
+                          <p><strong>Rumbo:</strong> {turno.reaccion_rumbo}</p>
+                        )}
+                        {turno.duda_resuelta && (
+                          <p><strong>Aclaración:</strong> {turno.duda_resuelta}</p>
+                        )}
+                        {turno.transicion && <p>{turno.transicion}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
               )}
               <p className="instruccion">
-                Elige hasta {maxSel} opciones ({opcionesSel.length}/{maxSel} marcadas) o escribe tu propia respuesta.
+                {soloLectura
+                  ? "Respuesta registrada"
+                  : `Elige hasta ${maxSel} opciones (${opcionesSel.length}/${maxSel} marcadas)`}
+                {soloLectura || escenario.permite_texto_libre === false
+                  ? "."
+                  : " o escribe tu propia respuesta."}
               </p>
 
               <div className="lista-opciones">
@@ -248,6 +310,7 @@ export default function Pregunta({
                       key={op.id || idx}
                       type="button"
                       aria-pressed={activa}
+                      disabled={soloLectura}
                       className={`opcion-card ${activa ? "seleccionada" : ""}`}
                       onClick={() => toggleOpcion(op.id)}
                     >
@@ -258,7 +321,7 @@ export default function Pregunta({
                 })}
               </div>
 
-              <div className="bloque-otra">
+              {(escenario.permite_texto_libre !== false || soloLectura) && <div className="bloque-otra">
                 <label htmlFor={`otra-${escenario.id}`}>Otra (escribe con tus palabras)</label>
                 <div className="otra-fila">
                   <input
@@ -266,6 +329,7 @@ export default function Pregunta({
                     type="text"
                     maxLength={1000}
                     value={textoLibre}
+                    readOnly={soloLectura}
                     onChange={(e) => handleTextoLibreChange(e.target.value)}
                     placeholder="Si ninguna opción encaja exacto, cuéntalo aquí..."
                   />
@@ -275,7 +339,11 @@ export default function Pregunta({
                     disabled={!textoLibre.trim() || enviandoReaccion || avanzando}
                     onClick={handlePedirReaccion}
                   >
-                    {enviandoReaccion ? "Leyendo..." : "Reaccionar"}
+                    {enviandoReaccion
+                      ? "Enviando..."
+                      : modoConversacion
+                        ? "Enviar a Rumbo"
+                        : "Reaccionar"}
                   </button>
                 </div>
 
@@ -290,7 +358,7 @@ export default function Pregunta({
                     {respEsc.error_reaccion}
                   </p>
                 )}
-              </div>
+              </div>}
             </>
           )}
 
@@ -356,61 +424,63 @@ export default function Pregunta({
                 Esto ayuda a contrastar opciones y costos referenciales sin juicios.
               </p>
 
-              <div className="campo-form">
-                <label htmlFor="campo-grado">Grado de secundaria</label>
-                <select
-                  id="campo-grado"
-                  value={realidadSel.grado}
-                  onChange={(e) => actualizarRealidad("grado", e.target.value)}
-                >
-                  <option value="4">4.° de secundaria</option>
-                  <option value="5">5.° de secundaria</option>
-                </select>
-              </div>
+              <div className="realidad-grid">
+                <div className="campo-form">
+                  <label htmlFor="campo-grado">Grado de secundaria</label>
+                  <select
+                    id="campo-grado"
+                    value={realidadSel.grado}
+                    onChange={(e) => actualizarRealidad("grado", e.target.value)}
+                  >
+                    <option value="4">4.° de secundaria</option>
+                    <option value="5">5.° de secundaria</option>
+                  </select>
+                </div>
 
-              <div className="campo-form">
-                <label htmlFor="campo-ciudad">Ciudad o región referencial</label>
-                <input
-                  id="campo-ciudad"
-                  type="text"
-                  value={realidadSel.ciudad}
-                  onChange={(e) => actualizarRealidad("ciudad", e.target.value)}
-                  placeholder="Ej. Lima, Arequipa, Trujillo, Cusco..."
-                />
-              </div>
+                <div className="campo-form">
+                  <label htmlFor="campo-ciudad">Ciudad o región referencial</label>
+                  <input
+                    id="campo-ciudad"
+                    type="text"
+                    value={realidadSel.ciudad}
+                    onChange={(e) => actualizarRealidad("ciudad", e.target.value)}
+                    placeholder="Ej. Lima, Arequipa, Trujillo, Cusco..."
+                  />
+                </div>
 
-              <div className="campo-form">
-                <label htmlFor="campo-presupuesto">Rango de pensión mensual referencial</label>
-                <select
-                  id="campo-presupuesto"
-                  value={realidadSel.presupuesto_rango}
-                  onChange={(e) => actualizarRealidad("presupuesto_rango", e.target.value)}
-                >
-                  {presupuestosCatalogo.map((pres) => {
-                    const valor = typeof pres === "string" ? pres : pres.id;
-                    const etiqueta = typeof pres === "string" ? pres : pres.texto;
-                    return (
-                      <option key={valor} value={valor}>
-                        {etiqueta}
+                <div className="campo-form">
+                  <label htmlFor="campo-presupuesto">Rango de pensión mensual referencial</label>
+                  <select
+                    id="campo-presupuesto"
+                    value={realidadSel.presupuesto_rango}
+                    onChange={(e) => actualizarRealidad("presupuesto_rango", e.target.value)}
+                  >
+                    {presupuestosCatalogo.map((pres) => {
+                      const valor = typeof pres === "string" ? pres : pres.id;
+                      const etiqueta = typeof pres === "string" ? pres : pres.texto;
+                      return (
+                        <option key={valor} value={valor}>
+                          {etiqueta}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="campo-form">
+                  <label htmlFor="campo-preferencia">Tipo de formación preferida</label>
+                  <select
+                    id="campo-preferencia"
+                    value={realidadSel.preferencia}
+                    onChange={(e) => actualizarRealidad("preferencia", e.target.value)}
+                  >
+                    {(catalogo.preferencias || []).map((pref) => (
+                      <option key={pref} value={pref}>
+                        {pref}
                       </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div className="campo-form">
-                <label htmlFor="campo-preferencia">Tipo de formación preferida</label>
-                <select
-                  id="campo-preferencia"
-                  value={realidadSel.preferencia}
-                  onChange={(e) => actualizarRealidad("preferencia", e.target.value)}
-                >
-                  {(catalogo.preferencias || []).map((pref) => (
-                    <option key={pref} value={pref}>
-                      {pref}
-                    </option>
-                  ))}
-                </select>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <label className="checkbox-fila">
@@ -450,29 +520,41 @@ export default function Pregunta({
             </>
           )}
 
-          <div className="navegacion-pasos">
-            <button
-              type="button"
-              className="btn btn-secundario"
-              disabled={avanzando}
-              onClick={onAtras}
-            >
-              Atrás
-            </button>
-            <button
-              type="button"
-              className="btn btn-primario"
-              disabled={avanzando || enviandoReaccion}
-              onClick={handleSiguiente}
-            >
-              {avanzando
-                ? "Procesando..."
-                : tipoPaso === "preocupaciones"
-                  ? "Ver mis 3 caminos"
-                  : "Siguiente"}
-            </button>
-          </div>
         </div>
+      </div>
+      <div className="navegacion-pasos">
+        <button
+          type="button"
+          className="btn btn-secundario"
+          disabled={avanzando}
+          onClick={onAtras}
+        >
+          Atrás
+        </button>
+        <button
+          type="button"
+          className="btn btn-primario"
+          disabled={
+            avanzando ||
+            enviandoReaccion ||
+            (modoConversacion &&
+              !soloLectura &&
+              tipoPaso === "escenario" &&
+              !opcionesSel.length &&
+              !textoLibre.trim())
+          }
+          onClick={handleSiguiente}
+        >
+          {avanzando
+            ? "Procesando..."
+            : tipoPaso === "preocupaciones"
+              ? "Ver mis opciones"
+              : modoConversacion
+                ? soloLectura
+                  ? "Siguiente"
+                  : "Enviar respuesta"
+                : "Siguiente"}
+        </button>
       </div>
     </section>
   );

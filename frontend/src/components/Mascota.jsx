@@ -29,15 +29,18 @@ export default function Mascota({
     <div className="mascota-wrapper">
       <div
         className="mascota"
-        style={{ width: `${size}px`, height: `${size}px` }}
+        style={{ "--mascota-size": `${size}px` }}
       >
         <img
           key={sprite}
           src={sprite}
+          width={size}
+          height={size}
           alt={alt || "Rumbo, mascota de orientación"}
           className="mascota-sprite"
         />
       </div>
+      <div className="mascota-sombra" aria-hidden="true" />
 
       {mostrarBadges && !atuendo && activos.length > 0 && (
         <div className="mascota-badges">

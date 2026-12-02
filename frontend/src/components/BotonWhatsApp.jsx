@@ -4,10 +4,10 @@ export default function BotonWhatsApp({ familia }) {
     : "";
 
   const mensaje = [
-    familia?.titulo || "Resumen orientativo de TuRumbo",
-    familia?.por_que || "",
-    caminosTexto ? `\nOpciones:\n${caminosTexto}` : "",
-    `\n${familia?.cierre || "Esta herramienta orienta, no decide."}`,
+    familia?.titulo,
+    familia?.por_que,
+    caminosTexto ? `\n${caminosTexto}` : "",
+    familia?.cierre,
   ]
     .filter(Boolean)
     .join("\n");

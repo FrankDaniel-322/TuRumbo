@@ -30,7 +30,9 @@ export default function VistaFamilia({
   const familiaParaCompartir = esSimulacion
     ? {
         ...familia,
-        titulo: `[Ejemplo simulado] ${familia.titulo || "Para conversar en casa"}`,
+        ...(familia.titulo
+          ? { titulo: `[Ejemplo simulado] ${familia.titulo}` }
+          : {}),
       }
     : familia;
 
@@ -43,7 +45,7 @@ export default function VistaFamilia({
         </p>
       )}
 
-      <h2>{familia.titulo || "Para conversar en casa"}</h2>
+      {familia.titulo && <h2>{familia.titulo}</h2>}
 
       {familia.por_que && (
         <p className="familia-parrafada">{familia.por_que}</p>
@@ -59,13 +61,15 @@ export default function VistaFamilia({
         </ul>
       )}
 
-      <p className="familia-cierre">
-        {familia.cierre ||
-          "Esta herramienta orienta, no decide. Lo mejor es conversarlo juntos y, si pueden, con el tutor o psicólogo del colegio."}
-      </p>
+      {familia.cierre && <p className="familia-cierre">{familia.cierre}</p>}
 
       <div className="familia-acciones">
-        <BotonWhatsApp familia={familiaParaCompartir} />
+        {(familia.titulo ||
+          familia.por_que ||
+          familia.cierre ||
+          (Array.isArray(familia.caminos) && familia.caminos.length > 0)) && (
+          <BotonWhatsApp familia={familiaParaCompartir} />
+        )}
       </div>
     </section>
   );
