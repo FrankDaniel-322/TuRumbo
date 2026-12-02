@@ -37,8 +37,15 @@ PESOS = {"intereses": 0.40, "fortalezas": 0.15, "academico": 0.20,
 
 UMBRAL_DIVERSIDAD = 0.10  # diferencia máxima de puntaje para reemplazar por diversidad
 
-# Criterios de desempate, en orden. Solo se usan si todas las carreras empatadas tienen el dato.
-CRITERIOS_DESEMPATE = ["afinidad_intereses", "afinidad_academica", "puntaje_asequibilidad"]
+# Criterios de desempate, en orden. La preferencia explícita del estudiante va primero
+# (decisión del equipo). Solo se usan si todas las carreras empatadas tienen el dato.
+CRITERIOS_DESEMPATE = ["ajuste_preferencia", "afinidad_intereses", "afinidad_academica",
+                       "puntaje_asequibilidad"]
+
+# Atributos del catálogo que pueden diferenciar carreras empatadas, en orden de prioridad.
+ATRIBUTOS_PREGUNTA = ["tipo", "duracion_anios", "opcion_publica_o_gratuita"]
+NO_SABE = "Todavía no lo sé"
+MAX_OPCIONES_EXPLORAR = 5
 
 TECNICO = "Programa técnico"
 UNIVERSITARIO = "Carrera universitaria"
@@ -192,18 +199,24 @@ def ordenar(x: pd.DataFrame) -> pd.DataFrame:
 
     Dentro de un empate usa solo los criterios que todas las carreras empatadas
     tienen (no penaliza datos faltantes) y, si el empate persiste, el hash del id.
+    La columna `grupo_empate` identifica las carreras en empate absoluto (mismo
+    puntaje y mismos valores en todos los criterios usados); None si no empatan.
     """
     if x.empty:
-        return x
+        return x.assign(grupo_empate=None)
     partes = []
     for puntaje in sorted(x["puntaje_total"].unique(), reverse=True):
-        grupo = x[x["puntaje_total"] == puntaje]
+        grupo = x[x["puntaje_total"] == puntaje].assign(grupo_empate=None)
         if len(grupo) > 1:
             criterios = [c for c in CRITERIOS_DESEMPATE if c in grupo and grupo[c].notna().all()]
             grupo = (grupo.assign(_neutral=[_clave_neutral(i) for i in grupo.index])
                      .sort_values(criterios + ["_neutral"],
                                   ascending=[False] * len(criterios) + [True], kind="stable")
                      .drop(columns="_neutral"))
+            claves = [f"{puntaje}|" + "|".join(f"{v:.6f}" for v in fila)
+                      for fila in grupo[criterios].itertuples(index=False)]
+            repetidas = {c for c in claves if claves.count(c) > 1}
+            grupo["grupo_empate"] = [c if c in repetidas else None for c in claves]
         partes.append(grupo)
     return pd.concat(partes)
 
@@ -219,8 +232,15 @@ def _no_empeora_economia(candidatas: pd.Series, referencia) -> pd.Series:
 
 
 def top3(x: pd.DataFrame) -> pd.DataFrame:
-    """3 caminos para un perfil. Prioriza afinidad real; intenta incluir un técnico y un
-    universitario solo si no sacrifica compatibilidad. Sin afinidad real: exploración."""
+    """3 caminos para un perfil (ver `seleccionar`)."""
+    return seleccionar(x)[1]
+
+
+def seleccionar(x: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Devuelve (todas las carreras ordenadas, las 3 elegidas).
+
+    Prioriza afinidad real; intenta incluir un técnico y un universitario solo si no
+    sacrifica compatibilidad. Sin afinidad real: alternativa para explorar."""
     x = ordenar(x.assign(con_afinidad=_con_afinidad(x)))
     afines = x[x["con_afinidad"]]
     elegidos = list(afines.head(3).index)
@@ -237,7 +257,78 @@ def top3(x: pd.DataFrame) -> pd.DataFrame:
             if len(cand):
                 elegidos[-1] = cand.index[0]
     relleno = x[~x.index.isin(elegidos)].index[: 3 - len(elegidos)]
-    sel = ordenar(x.loc[elegidos + list(relleno)]).copy()
+    # Mismo orden que en x (puntaje y desempate), conservando grupo_empate de toda la tabla.
+    sel = x.loc[sorted(elegidos + list(relleno), key=x.index.get_loc)].copy()
     sel["opcion_para_explorar"] = ~sel["con_afinidad"]
     sel["ranking"] = range(1, len(sel) + 1)
-    return sel.drop(columns="con_afinidad")
+    return x, sel.drop(columns="con_afinidad")
+
+
+# --- Pregunta opcional de desempate --------------------------------------------
+
+def _valor(v):
+    return v.item() if hasattr(v, "item") else v
+
+
+def _datos_verificables(ids: list[str], catalogo: pd.DataFrame) -> dict[str, dict]:
+    campos = ["nombre", "tipo", "area", "duracion_anios", "pension_mensual_min_soles_ref",
+              "pension_mensual_max_soles_ref", "opcion_publica_o_gratuita"]
+    return {cid: {c: _valor(catalogo.loc[cid, c]) for c in campos} for cid in ids}
+
+
+def _opciones_por_atributo(ids: list[str], catalogo: pd.DataFrame) -> tuple[str, list[dict]]:
+    """Usa el primer atributo del catálogo que diferencia a las candidatas."""
+    for atributo in ATRIBUTOS_PREGUNTA:
+        grupos: dict = {}
+        for cid in ids:
+            grupos.setdefault(_valor(catalogo.loc[cid, atributo]), []).append(cid)
+        if len(grupos) > 1:
+            return atributo, [{"valor": v, "carreras": c} for v, c in grupos.items()]
+    return "carrera", [{"valor": _valor(catalogo.loc[cid, "nombre"]), "carreras": [cid]} for cid in ids]
+
+
+def _armar_pregunta(motivo: str, ids: list[str], catalogo: pd.DataFrame, por_carrera: bool) -> dict:
+    if por_carrera:
+        criterio = "carrera"
+        opciones = [{"valor": _valor(catalogo.loc[cid, "nombre"]), "carreras": [cid]} for cid in ids]
+    else:
+        criterio, opciones = _opciones_por_atributo(ids, catalogo)
+    opciones.append({"valor": NO_SABE, "carreras": []})
+    return {
+        "motivo": motivo,
+        "obligatoria": False,  # los resultados se entregan igual, la responda o no
+        "criterio": criterio,
+        "candidatas": ids,
+        "opciones": opciones,
+        "datos": _datos_verificables(ids, catalogo),
+    }
+
+
+def pregunta_desempate(x: pd.DataFrame, sel: pd.DataFrame, catalogo: pd.DataFrame) -> dict | None:
+    """Datos verificables para una pregunta opcional al estudiante, o None si no hace falta.
+
+    - motivo "empate": carreras con afinidad real en empate absoluto que involucra a las
+      elegidas (p. ej. dos igual de compatibles, o 4 candidatas para 3 lugares).
+      Se pregunta por el atributo del catálogo que las diferencia (tipo, duración, opción pública).
+    - motivo "pocas_afines": menos de 3 carreras con afinidad real; se ofrece elegir cuál
+      alternativa explorar entre las empatadas sin afinidad.
+    `x` y `sel` son la salida de `seleccionar`; `catalogo` está indexado por carrera_id.
+    """
+    con_afinidad = _con_afinidad(x)
+    afines_elegidas = sel[~sel["opcion_para_explorar"] & sel["grupo_empate"].notna()]
+    for grupo in afines_elegidas["grupo_empate"].unique():
+        ids = list(x.index[(x["grupo_empate"] == grupo) & con_afinidad])
+        if len(ids) > 1:
+            return _armar_pregunta("empate", ids, catalogo, por_carrera=False)
+
+    exploratorias = sel[sel["opcion_para_explorar"]]
+    if len(exploratorias):
+        grupo = exploratorias.iloc[0]["grupo_empate"]
+        if pd.notna(grupo):
+            ids = list(x.index[(x["grupo_empate"] == grupo) & ~con_afinidad])
+        else:
+            ids = list(exploratorias.index)
+        ids = ids[:MAX_OPCIONES_EXPLORAR]
+        if len(ids) > len(exploratorias):
+            return _armar_pregunta("pocas_afines", ids, catalogo, por_carrera=True)
+    return None

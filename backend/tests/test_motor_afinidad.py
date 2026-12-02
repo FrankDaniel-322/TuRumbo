@@ -140,3 +140,17 @@ def test_costos_totales_identificados_como_estimacion():
     assert datos["supuesto_meses_por_anio"] == MESES_POR_ANIO == 10
     assert datos["costo_total_min_est"] == 100 * 10 * 3
     assert "Estimación" in datos["nota_costo_total"]
+
+
+def test_empate_prioriza_la_preferencia_explicita():
+    x = tabla(("A", U, 0.80, 0.7, 1.0, 0, 1.0), ("B", T, 0.80, 0.7, 1.0, 0, 0.5)).assign(
+        ajuste_preferencia=[0.3, 1.0])
+    assert list(top3(x).index) == ["B", "A"]
+
+
+def test_empate_absoluto_se_marca_y_el_parcial_no():
+    from app.motor_afinidad import ordenar
+    x = ordenar(tabla(("A", U, 0.80, 0.7, 1.0, 0, 1.0), ("B", T, 0.80, 0.7, 1.0, 0, 1.0),
+                      ("C", U, 0.80, 0.7, 1.0, 0, 0.5)))
+    assert pd.notna(x.loc["A", "grupo_empate"]) and x.loc["A", "grupo_empate"] == x.loc["B", "grupo_empate"]
+    assert pd.isna(x.loc["C", "grupo_empate"])
