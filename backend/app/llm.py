@@ -37,9 +37,18 @@ class LLMError(Exception):
 class LLMUnavailableError(LLMError):
     """La API no respondió tras los intentos permitidos."""
 
-    def __init__(self, mensaje, *, permanente=False):
+    def __init__(
+        self,
+        mensaje,
+        *,
+        permanente=False,
+        categoria: str = "indisponible",
+        status_code: int | None = None,
+    ):
         super().__init__(mensaje)
         self.permanente = permanente
+        self.categoria = categoria
+        self.status_code = status_code
 
 
 class LLMResponseError(LLMError):
@@ -204,8 +213,21 @@ class LLMClient:
     def _clasificar_excepcion(self, exc: Exception, attempt: int, budget: PresupuestoLLM | None) -> float:
         self._sumar("errors")
         status = getattr(exc, "status_code", None)
+        if status in (401, 403):
+            raise LLMUnavailableError(
+                "Credencial o permiso rechazado por el proveedor",
+                permanente=True,
+                categoria="autenticacion",
+                status_code=status,
+            ) from exc
         if status is not None and 400 <= status < 500 and status not in (408, 429):
-            raise LLMUnavailableError("El proveedor rechazó la solicitud", permanente=True) from exc
+            raise LLMUnavailableError(
+                "El proveedor rechazó la solicitud",
+                permanente=True,
+                categoria="validacion_proveedor",
+                status_code=status,
+            ) from exc
+        es_cuota = status == 429 or type(exc).__name__ == "RateLimitError"
         transitorio = (
             status in (408, 429)
             or (status is not None and status >= 500)
@@ -213,7 +235,13 @@ class LLMClient:
             or type(exc).__name__ in ("APIConnectionError", "APITimeoutError", "RateLimitError")
         )
         if not transitorio or attempt + 1 == self.config.attempts:
-            raise LLMUnavailableError("El proveedor no respondió") from exc
+            categoria = "cuota_429" if es_cuota else "indisponible"
+            mensaje = (
+                "Cuota o límite de solicitudes (429) alcanzado en el proveedor"
+                if es_cuota
+                else "El proveedor no respondió"
+            )
+            raise LLMUnavailableError(mensaje, categoria=categoria, status_code=status) from exc
         pausa = min(0.05 * (2**attempt), 0.5)
         if status == 429:
             headers = getattr(getattr(exc, "response", None), "headers", None) or {}

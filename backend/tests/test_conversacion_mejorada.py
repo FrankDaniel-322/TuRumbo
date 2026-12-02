@@ -424,8 +424,8 @@ def test_filtros_conservan_seguridad_y_permiten_expresiones_legitimas():
 
 def test_naturalidad_sin_repeticion_en_respaldo_offline():
     banco = banco_sintetico()
-    _, ent, calls = crear_flujo(banco, [ConnectionError()] * 8)
-    sesion = SesionConversacion(banco, ent, permitir_llm_sintetico=True)
+    _, ent, _ = crear_flujo(banco, [])
+    sesion = SesionConversacion(banco, ent, permitir_llm_sintetico=False)
     frases, transiciones = [], []
     for idx in range(1, 9):
         st = sesion.vista()

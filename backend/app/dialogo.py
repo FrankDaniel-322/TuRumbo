@@ -11,10 +11,17 @@ from uuid import uuid4
 from pydantic import Field, model_validator
 
 from app.aclaraciones import SesionAclaracion, limite_configurado
-from app.agentes.entrevistador import APOYO, _es_endpoint_ollama_local
+from app.agentes.entrevistador import (
+    APOYO,
+    _PATRON_PREGUNTA_CONCEPTUAL,
+    _PATRON_YA_RESPONDIO,
+    _detectar_duda_local,
+    _es_endpoint_ollama_local,
+)
 from app.catalogo_manantial import RUTA_CARRERAS, cargar_catalogo, mapa_etiquetas_por_area
 from app.modelos import AREA_A_SLUG_BLOQUE_B, PATRON_ID_PREGUNTA, SLUGS_AREA_BLOQUE_B, Modelo, Solicitud
 from app.seguridad import necesita_apoyo, validar_texto
+from app.vocabulario import normalizar
 
 MAX_PAUSAS_POR_PREGUNTA = 2
 NotaBloqueC = Literal["AD", "A", "B", "C", "No sé", "no_se"]
@@ -306,6 +313,7 @@ class SesionConversacion:
         self._texto_reformulado: str | None = None
         self._esperando_misma_pregunta = False
         self._ultima_intencion = None
+        self._entradas_retenidas: dict[str, dict[str, str]] = {}
         self._indice = 0
         self._estado = "entrevistando"
         self._reaccion = "Hola, soy Rumbo. Vamos a explorar lo que te interesa, a tu ritmo."
@@ -334,6 +342,10 @@ class SesionConversacion:
                 "alternativas": [{"id": o.id, "texto": o.texto} for o in p.alternativas],
                 "permite_texto_libre": p.permite_texto_libre,
             }
+            if self._esperando_misma_pregunta and self._texto_reformulado:
+                pregunta["es_reformulacion_abierta"] = True
+            if p.id in self._entradas_retenidas:
+                pregunta["entrada_retenida"] = True
             if self._banco.es_adaptativo:
                 pregunta["bloque"] = p.bloque
                 pregunta["tipo_respuesta"] = p.tipo_respuesta
@@ -381,6 +393,7 @@ class SesionConversacion:
                 "intereses_no_reconocidos": list(self._intereses_no_reconocidos),
                 "cambios_opinion": deepcopy(self._cambios_opinion),
                 "pausas_pregunta": dict(self._pausas_pregunta),
+                "entradas_retenidas": {k: v["categoria_error"] for k, v in self._entradas_retenidas.items()},
                 "ultimo_turno": deepcopy(self._historial[-1]) if self._historial else None,
             }
 
@@ -598,6 +611,7 @@ class SesionConversacion:
 
             total = self._banco.total_preguntas
             if respuesta.omitir:
+                self._entradas_retenidas.pop(p.id, None)
                 self._historial.append(
                     {
                         "pregunta_id": p.id,
@@ -664,25 +678,132 @@ class SesionConversacion:
                 return self._vista()
             validar_texto(texto)
 
+            reintento_pendiente = (
+                self._usar_llm
+                and not respuesta.opciones
+                and p.id in self._entradas_retenidas
+                and normalizar(texto)
+                in ("reintentar", "reintenta", "volver a intentar", "intentar de nuevo", "reintentar interpretacion")
+            )
+            if reintento_pendiente:
+                texto = self._entradas_retenidas[p.id]["texto_libre"]
+                respuesta = RespuestaChat(
+                    turno_id=respuesta.turno_id,
+                    pregunta_id=p.id,
+                    texto_libre=texto,
+                )
+
+            ya_respondio_en_pausa = (
+                self._esperando_misma_pregunta
+                and not respuesta.opciones
+                and bool(_PATRON_YA_RESPONDIO.search(texto))
+                and "?" not in texto
+                and "¿" not in texto
+                and not _PATRON_PREGUNTA_CONCEPTUAL.search(texto)
+                and not _detectar_duda_local(texto)
+            )
+            solo_ya_respondio = ya_respondio_en_pausa and len(texto.split()) <= 5
+
             siguiente = self._recorrido[self._indice + 1] if self._indice + 1 < len(self._recorrido) else None
             contexto = self._contexto_compacto_llm(p, respuesta, siguiente)
-            autorizar_llamada = self._usar_llm and (bool(texto) or self._llm_en_alternativas)
-            voz = self._entrevistador.conversar(
-                contexto,
-                autorizar_envio=autorizar_llamada,
-                prompt_sistema=prompt_sistema,
-                etiquetas_contexto=self._etiquetas_banco,
-            )
+            autorizar_llamada = self._usar_llm and (bool(texto) or self._llm_en_alternativas) and not solo_ya_respondio
+            if solo_ya_respondio:
+                voz = {
+                    "intencion": "responder",
+                    "frase": "Entendido, conservo lo que ya compartiste y seguimos con la siguiente parte.",
+                    "respuesta_duda": "",
+                    "transicion": (
+                        "Pasemos al siguiente escenario."
+                        if siguiente is not None
+                        else "Ya estamos listos para revisar tus alternativas."
+                    ),
+                    "reformulacion": "",
+                    "profundizar": False,
+                    "etiquetas": [],
+                    "retirar_etiquetas": [],
+                    "actividades_declaradas": [],
+                    "no_reconocidos": [],
+                    "evidencia_etiquetas": {},
+                    "requiere_conservar_turno": False,
+                    "redaccion_id": "base",
+                    "alerta_bienestar": False,
+                    "fallo_tecnico": False,
+                    "categoria_error": None,
+                    "traza": {
+                        "origen": "determinista",
+                        "validacion_ok": True,
+                        "motivo_respaldo": None,
+                        "fallo_tecnico": False,
+                        "categoria_error": None,
+                        "latencia_ms": 0.0,
+                        "tokens": 0,
+                        "intencion_detectada": "responder",
+                        "requiere_conservar_turno": False,
+                        "actividades_declaradas": [],
+                        "etiquetas_validadas": [],
+                        "intereses_no_reconocidos": [],
+                    },
+                }
+            else:
+                voz = self._entrevistador.conversar(
+                    contexto,
+                    autorizar_envio=autorizar_llamada,
+                    prompt_sistema=prompt_sistema,
+                    etiquetas_contexto=self._etiquetas_banco,
+                    evidencias_vigentes=self._evidencias_actividades,
+                )
             traza = dict(voz.get("traza") or {})
             traza.setdefault("pregunta_id", p.id)
             if voz["alerta_bienestar"]:
+                self._entradas_retenidas.pop(p.id, None)
                 self._estado, self._reaccion, self._transicion, self._duda_resuelta = "apoyo", APOYO, "", ""
                 traza["decision_avance"] = "apoyo"
                 self._ultima_traza = traza
                 self._trazas_laboratorio.append(traza)
                 return self._vista()
 
+            pausas = self._pausas_pregunta.get(p.id, 0)
             solo_botones = bool(respuesta.opciones) and not texto.strip()
+            fallo_libre_sin_opciones = (
+                self._usar_llm
+                and bool(voz.get("fallo_tecnico"))
+                and not respuesta.opciones
+                and bool(texto.strip())
+                and voz.get("intencion") not in ("solicitar_explicacion", "desvio", "omitir")
+                and not (self._esperando_misma_pregunta and pausas >= MAX_PAUSAS_POR_PREGUNTA)
+            )
+            if fallo_libre_sin_opciones:
+                cat_err = str(voz.get("categoria_error") or "indisponible")
+                self._entradas_retenidas[p.id] = {
+                    "texto_libre": texto,
+                    "categoria_error": cat_err,
+                }
+                self._turno_seq += 1
+                self._duda_resuelta = ""
+                self._esperando_misma_pregunta = True
+                self._ultima_intencion = "error_tecnico"
+                if cat_err == "cuota_429":
+                    self._reaccion = (
+                        "No pude analizar tu respuesta ahora por límite temporal de consultas; la dejé guardada."
+                    )
+                elif cat_err == "autenticacion":
+                    self._reaccion = (
+                        "No pude consultar el servicio de interpretación por configuración de acceso; tu texto quedó guardado."
+                    )
+                else:
+                    self._reaccion = (
+                        "Hubo un problema técnico momentáneo al interpretar tu respuesta; la dejé guardada para no perderla."
+                    )
+                self._transicion = (
+                    "Puedes escribir 'reintentar', reformular con otras palabras, elegir una opción o usar /omitir."
+                )
+                traza["decision_avance"] = "conservar_turno_error_tecnico"
+                traza["entrada_retenida"] = True
+                self._ultima_traza = traza
+                self._trazas_laboratorio.append(traza)
+                return self._vista()
+
+            self._entradas_retenidas.pop(p.id, None)
             if solo_botones:
                 intencion = "responder"
                 duda = ""
@@ -704,6 +825,14 @@ class SesionConversacion:
                 etiquetas_turno = list(
                     dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
                 )
+                if respuesta.opciones and voz.get("fallo_tecnico"):
+                    traza["opcion_guardada_sin_llm"] = True
+                    voz["frase"] = "Anoté la alternativa que elegiste y conservé tu comentario."
+                    intencion = "responder"
+                    duda = ""
+                elif ya_respondio_en_pausa:
+                    intencion = "responder"
+                    duda = ""
                 ev_mapa = voz.get("evidencia_etiquetas") or {}
                 for tag in etiquetas_turno:
                     fuentes = ev_mapa.get(tag) or [a for a in actividades_decl if a and a not in no_reconocidos]
@@ -720,10 +849,11 @@ class SesionConversacion:
             conservar_turno = (
                 (
                     intencion in ("solicitar_explicacion", "desvio", "respuesta_parcial")
-                    or bool(voz.get("requiere_conservar_turno"))
+                    or (intencion == "incertidumbre" and bool(voz.get("requiere_conservar_turno")))
                     or bool(voz.get("profundizar"))
                 )
                 and not respuesta.opciones
+                and not ya_respondio_en_pausa
                 and pausas < MAX_PAUSAS_POR_PREGUNTA
             )
 

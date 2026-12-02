@@ -827,3 +827,116 @@ def test_conversacion_y_familia_respaldo_enriquecidos_banco_definitivo():
     assert "Recuerda: Rumbo orienta" in pub["familia"]
     assert len(pub["familia"]) <= 1500
 
+
+def test_politica_avance_retiro_semantico_ya_respondi_y_taxonomia_errores_http():
+    from app.chat_interactivo import BANCO_EVALUACION, crear_catalogo_evaluacion_sintetico
+
+    banco = BancoPreguntas.cargar(BANCO_EVALUACION)
+    catalogo = crear_catalogo_evaluacion_sintetico()
+    vocab = Vocabulario(
+        {"dibujo y diseño", "cocina y alimentos", "deporte y movimiento"},
+        set(),
+        alias_aprobados={"animacion": "dibujo y diseño", "animación": "dibujo y diseño"},
+    )
+    etiquetas_banco = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
+    vocab_total = Vocabulario(vocab.intereses | etiquetas_banco, vocab.fortalezas, alias_aprobados=vocab.alias_aprobados)
+
+    class ErrHttp(Exception):
+        def __init__(self, status_code: int):
+            super().__init__(f"http {status_code}")
+            self.status_code = status_code
+
+    # Taxonomía HTTP: 429 (cuota_429), 401 (autenticacion permanente), 400 (validacion_proveedor permanente)
+    for code, esperado_cat, perm in ((429, "cuota_429", False), (401, "autenticacion", True), (400, "validacion_proveedor", True)):
+        cli_err = LLMClient(LLMConfig("openai/gpt-oss-120b", "k", "https://api.groq.com/openai/v1", attempts=1), _TransporteStub([ErrHttp(code)]))
+        with pytest.raises(Exception) as exc_info:
+            cli_err.chat_json("sys", "usr")
+        assert getattr(exc_info.value, "categoria", None) == esperado_cat
+        assert getattr(exc_info.value, "permanente", None) is perm
+
+    respuestas = [
+        # Turno 1: "responder" claro aunque el LLM intente marcar profundizar=True -> politica fuerza avance sin frenar
+        json.dumps(
+            {
+                "intencion": "responder",
+                "actividades_declaradas": ["animación"],
+                "etiquetas": ["dibujo y diseño"],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": True,
+                "profundizar": True,
+                "frase": "Genial que te guste la animación.",
+                "respuesta_duda": "",
+                "transicion": "Sigamos adelante.",
+                "reformulacion": "¿Por qué te llama la animación?",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            ensure_ascii=False,
+        ),
+        # Turno 2: retiro semántico sin nombrar "dibujo y diseño" ni llenar retirar_etiquetas en LLM
+        json.dumps(
+            {
+                "intencion": "cambiar_opinion",
+                "actividades_declaradas": ["cocinar"],
+                "etiquetas": ["cocina y alimentos"],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": False,
+                "profundizar": False,
+                "frase": "Perfecto, ajustamos tus intereses.",
+                "respuesta_duda": "",
+                "transicion": "Continuemos.",
+                "reformulacion": "",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            ensure_ascii=False,
+        ),
+        # Turno 3: pausa legitima por incertidumbre, luego estudiante dice "ya te respondí" -> avanza
+        json.dumps(
+            {
+                "intencion": "incertidumbre",
+                "actividades_declaradas": [],
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": True,
+                "profundizar": False,
+                "frase": "Tómate tu tiempo para pensarlo.",
+                "respuesta_duda": "",
+                "transicion": "Te planteo otra forma de verlo.",
+                "reformulacion": "¿Qué actividad cotidiana te entretiene sin aburrirte?",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            ensure_ascii=False,
+        ),
+    ]
+    cli = LLMClient(LLMConfig("stub", "k"), _TransporteStub(respuestas))
+    flujo = crear_orientacion_externa_sintetica(
+        catalogo,
+        vocabulario=vocab_total,
+        opciones=banco.mapa_opciones(),
+        llm_cliente=cli,
+        autorizar_redaccion=True,
+    )
+    ses = SesionConversacion(banco, flujo.entrevistador, permitir_llm_sintetico=True, catalogo=catalogo)
+
+    v0 = ses.vista()
+    v1 = ses.responder({"turno_id": v0["turno_id"], "pregunta_id": "e1", "texto_libre": "me gusta hacer animación"})
+    assert v1["siguiente_pregunta"]["id"] == "e2"
+    assert v1["progreso"]["respondidas"] == 1
+    assert "dibujo y diseño" in ses.inspeccion_laboratorio()["intereses_vigentes"]
+
+    v2 = ses.responder({"turno_id": v1["turno_id"], "pregunta_id": "e2", "texto_libre": "mejor quita animación, prefiero cocinar"})
+    assert v2["siguiente_pregunta"]["id"] == "e3"
+    insp2 = ses.inspeccion_laboratorio()
+    assert "dibujo y diseño" not in insp2["intereses_vigentes"]
+    assert "cocina y alimentos" in insp2["intereses_vigentes"]
+
+    v3 = ses.responder({"turno_id": v2["turno_id"], "pregunta_id": "e3", "texto_libre": "no sé"})
+    assert v3["siguiente_pregunta"]["id"] == "e3"
+    assert v3["siguiente_pregunta"]["es_reformulacion_abierta"] is True
+
+    v4 = ses.responder({"turno_id": v3["turno_id"], "pregunta_id": "e3", "texto_libre": "ya te respondí"})
+    assert v4["siguiente_pregunta"]["id"] == "e4"
+    assert v4["progreso"]["respondidas"] == 3
+

@@ -224,7 +224,17 @@ def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
     assert "robótica" in ent_eval["vocabulario"].intereses
     ent_eval["cliente"].close()
 
-    # Verificar reformulacion dinamica, respuesta_parcial + profundizar, y resolucion semantica por alias
+    # Verificar banco teen-friendly (sin jerga técnica), alias limpios y no atribución de habilidades
+    texto_todo = " ".join(
+        [p.texto for p in banco_eval.todas_las_preguntas()]
+        + [o.texto for p in banco_eval.todas_las_preguntas() for o in p.alternativas]
+    ).lower()
+    for jerga in ("hipótesis", "prototipos", "automatización", "circuitos", "identidad visual", "maqueta"):
+        assert jerga not in texto_todo
+    for p in banco_eval.todas_las_preguntas():
+        if p.tipo_respuesta == "situacion":
+            assert any(not o.etiquetas and o.id == "no_encaja" for o in p.alternativas)
+
     respuestas_stub = [
         json.dumps(
             {
@@ -237,7 +247,7 @@ def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
                 "frase": "Es una buena pista inicial para explorar.",
                 "respuesta_duda": "",
                 "transicion": "Aterricemos esa idea.",
-                "reformulacion": "Cuéntame si con computadoras prefieres diseñar pantallas o programar cómo funcionan.",
+                "reformulacion": "Cuéntame si con computadoras prefieres diseñar cosas visuales o entender cómo funcionan.",
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             },
@@ -246,12 +256,12 @@ def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
         json.dumps(
             {
                 "intencion": "responder",
-                "actividades_declaradas": ["armar robots", "cohetes"],
+                "actividades_declaradas": ["me gustan los robots", "escucho música", "todavía no sé programar"],
                 "etiquetas": [],
                 "retirar_etiquetas": [],
                 "requiere_conservar_turno": False,
                 "profundizar": False,
-                "frase": "Excelente, conectamos eso con prototipos.",
+                "frase": "Qué bueno saber lo que disfrutas explorar.",
                 "respuesta_duda": "",
                 "transicion": "Sigamos adelante.",
                 "reformulacion": "",
@@ -271,15 +281,20 @@ def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
     assert v1["ultima_intencion"] == "respuesta_parcial"
     assert v1["esperando_respuesta_misma_pregunta"] is True
     assert v1["siguiente_pregunta"]["id"] == "e1"
+    assert v1["siguiente_pregunta"]["es_reformulacion_abierta"] is True
     assert v1["siguiente_pregunta"]["texto"] != v0["siguiente_pregunta"]["texto"]
     assert "Cuéntame" in v1["siguiente_pregunta"]["texto"]
 
-    v2 = ses.responder({"turno_id": v1["turno_id"], "pregunta_id": "e1", "texto_libre": "me gusta armar robots y cohetes"})
+    v2 = ses.responder({"turno_id": v1["turno_id"], "pregunta_id": "e1", "texto_libre": "me gustan los robots y escucho música, todavía no sé programar"})
     assert v2["siguiente_pregunta"]["id"] == "e2"
     insp = ses.inspeccion_laboratorio()
     assert "robótica" in insp["intereses_vigentes"]
-    assert "construir prototipos" in insp["intereses_vigentes"]
-    assert "armar circuitos" in insp["intereses_vigentes"]
+    assert "música y sonido" in insp["intereses_vigentes"]
+    assert "programación" not in insp["intereses_vigentes"]
+    assert "construir prototipos" not in insp["intereses_vigentes"]
+    assert "armar circuitos" not in insp["intereses_vigentes"]
+    assert "componer música" not in insp["intereses_vigentes"]
+    assert all("no sé programar" not in ev.lower() for evs in ses._evidencias_actividades.values() for ev in evs)
 
     # Confirmar bloqueo PII en reformulacion (sin bloquear 'cuéntame' legítimo)
     from app.llm import LLMResponseError
@@ -303,3 +318,80 @@ def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
             redacciones_permitidas={"base"},
             validador_base=ent._validar,
         )
+
+
+def test_parseo_opciones_naturales_desacoplado_de_fallo_llm_y_precedencia_groq(monkeypatch):
+    from pathlib import Path
+    from app.chat_interactivo import BANCO_EVALUACION, _parsear_entrada_pregunta
+    from app.llm import LLMClient, LLMConfig
+    from app.dialogo import BancoPreguntas, SesionConversacion
+    from app.agentes.entrevistador import Entrevistador
+    from test_llm import FakeCompletions
+
+    ent_sim = construir_entorno_laboratorio(modo="simulado", banco_path=BANCO_EVALUACION)
+    vista0 = ent_sim["sesion"].vista()
+    c1 = _parsear_entrada_pregunta("Ayudarlo con su presupuesto, la opción 2", vista0)
+    assert c1["opciones"] == [vista0["siguiente_pregunta"]["alternativas"][1]["id"]]
+    assert c1["texto_libre"] == "Ayudarlo con su presupuesto"
+
+    c2 = _parsear_entrada_pregunta("Ayaa, la opción 2", vista0)
+    assert c2["opciones"] == [vista0["siguiente_pregunta"]["alternativas"][1]["id"]]
+    assert c2["texto_libre"] is None
+
+    c3 = _parsear_entrada_pregunta("ninguna de las 4 opciones me convence, no quiero la opción 2", vista0)
+    assert "opciones" not in c3
+    assert "ninguna" in c3["texto_libre"].lower()
+
+    # Aunque el LLM falle por cuota al analizar el texto adicional, la opción elegida NO se pierde
+    class FailingChat:
+        def create(self, **kwargs):
+            raise ConnectionError("429 simulado")
+
+    banco = BancoPreguntas.cargar(BANCO_EVALUACION)
+    vocab = ent_sim["vocabulario"]
+    ent = Entrevistador(
+        LLMClient(LLMConfig("stub", "k", attempts=1), type("T", (), {"chat": FailingChat()})()),
+        vocab.intereses,
+        vocabulario=vocab,
+    )
+    ses = SesionConversacion(banco, ent, permitir_llm_sintetico=True, catalogo=ent_sim["catalogo"])
+    v0 = ses.vista()
+    carga = _parsear_entrada_pregunta("Ayudarlo con su presupuesto, la opción 2", v0)
+    v1 = ses.responder(carga)
+    assert v1["siguiente_pregunta"]["id"] == "e2"
+    assert v1["progreso"]["respondidas"] == 1
+    assert ses.inspeccion_laboratorio()["ultima_traza"]["opcion_guardada_sin_llm"] is True
+    assert ses.inspeccion_laboratorio()["intereses_vigentes"]
+    ent_sim["cliente"].close()
+
+    # Precedencia: --groq debe imponerse a variables residuales de consola (ej. Qwen)
+    monkeypatch.setattr("app.chat_interactivo.RUTA_ENV", Path("no-existe.env"))
+    monkeypatch.setenv("GROQ_API_KEY", "dummy-groq")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "dummy-or")
+    monkeypatch.setenv("LLM_EXTERNAL_APPROVED", "true")
+    monkeypatch.setenv("LLM_APPROVED_MODELS", json.dumps({"groq": ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]}))
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("LLM_EXPLICADOR_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setenv("LLM_VERIFICADOR_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setenv("LLM_EXPLICADOR_PROVIDER", "openrouter")
+
+    ent_groq = construir_entorno_laboratorio(
+        modo="api_real",
+        banco_path=BANCO_EVALUACION,
+        autorizar_api_real=True,
+        preset_groq=True,
+    )
+    assert ent_groq["modelos"] == {
+        "entrevistador": "openai/gpt-oss-120b",
+        "analista": "openai/gpt-oss-20b",
+        "explicador": "openai/gpt-oss-120b",
+        "verificador": "openai/gpt-oss-20b",
+    }
+    diag = ent_groq["diagnostico_config"]
+    assert "preset_groq" in diag["precedencia"]
+    assert diag["agentes"]["explicador"]["origen"] == "preset_groq"
+    assert "dummy-groq" not in json.dumps(diag)
+    assert "dummy-or" not in json.dumps(diag)
+    ent_groq["cliente"].close()
+    for cli in ent_groq["clientes_agentes"]:
+        cli.close()

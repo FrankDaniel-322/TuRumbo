@@ -134,3 +134,37 @@ def test_respaldo_no_se_contabiliza_como_generacion_correcta_llm():
 def test_verificador_legado_sigue_sirviendo_como_linea_base_determinista():
     caso_fiel = casos_alucinacion_sinteticos()[-1]
     assert verificador_legado_aislado(caso_fiel["carreras"], caso_fiel["textos"]) is True
+
+
+def test_verificador_estructural_rechaza_habilidades_no_declaradas_en_explicacion_y_familia():
+    repo = crear_catalogo_sintetico_evaluacion()
+    perfil = Perfil(
+        intereses=["crear prototipos"],
+        fortalezas=[],
+        evidencias={
+            "crear prototipos": ["Le gustan los robots aunque nunca armó circuitos"],
+            "cambio_opinion:dibujar": ["Retirado en e2"],
+        },
+    )
+    carreras = Buscador(repo).buscar(perfil)
+    textos_mal_exp = Explicador.respaldo(perfil, carreras, repositorio=repo)
+    textos_mal_exp.explicaciones[0] = Razon(
+        carrera_id=carreras[0].carrera_id,
+        por_que_tu="Tus habilidades manuales y de prototipado hacen que encajes en esta opción.",
+        siguiente_paso=textos_mal_exp.explicaciones[0].siguiente_paso,
+        evidencia_ids=textos_mal_exp.explicaciones[0].evidencia_ids,
+    )
+    rev1 = Verificador(llm=None, autorizar_envio=False).verificar(perfil, carreras, textos_mal_exp, repositorio=repo)
+    assert not rev1.aprobado
+
+    textos_mal_fam = Explicador.respaldo(perfil, carreras, repositorio=repo)
+    textos_mal_fam.familia = (
+        "Síntesis vocacional: destacan tus talentos naturales y habilidades técnicas para armar sistemas."
+    )
+    rev2 = Verificador(llm=None, autorizar_envio=False).verificar(perfil, carreras, textos_mal_fam, repositorio=repo)
+    assert not rev2.aprobado
+
+    textos_retirado_fam = Explicador.respaldo(perfil, carreras, repositorio=repo)
+    textos_retirado_fam.familia += " También sobresale tu interés en dibujar."
+    rev3 = Verificador(llm=None, autorizar_envio=False).verificar(perfil, carreras, textos_retirado_fam, repositorio=repo)
+    assert not rev3.aprobado
