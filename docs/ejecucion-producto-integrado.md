@@ -115,7 +115,7 @@ disponible con los perfiles locales; se deshabilita en la demo independiente.
 
 ## Resultado de la validación integrada
 
-Bases verificadas:
+Bases de la validación inicial (resultados históricos de `94bda77`):
 
 - Backend: `9336cccf98c57040d48f38f4fcfa66004dd6e777`.
 - Frontend: `e363d5f9f37b80245dfcde0503c4c90b80f79db1`.
@@ -156,8 +156,12 @@ resultados `LAB-*`. No se publican salidas de los perfiles de Manantial ni CSV.
 
 ### Límites y pendientes del equipo
 
-- La API `/api/tutor` devuelve los diez perfiles locales; aún no existe una
-  pantalla de tutor en este frontend. Su presentación queda pendiente del equipo.
+- La pantalla del tutor de `370359f` ya consume `/api/tutor`: carga, error,
+  reintento, vacío y diez perfiles locales verificados. En modo sintético muestra
+  indisponibilidad sin reemplazarlos por datos de Manantial ni mocks.
+- La actualización del frontend conserva el backend `9336ccc`. Las mejoras
+  conversacionales posteriores y el laboratorio de desarrollo requieren una
+  sincronización independiente. Consultar el [QA del cierre](qa-cierre-frontend.md).
 - Juan debe completar la revisión visual y UX de la entrega.
 - La cuota Groq puede producir respaldos durante ráfagas; no habilitar estudiantes
   reales ni sustituir el banco sintético por el definitivo en ese modo.

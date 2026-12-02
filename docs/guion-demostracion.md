@@ -70,10 +70,14 @@ como respaldo y explicar la diferencia con claridad.
 
 ## 4. Cierre y pendientes (30 segundos)
 
-Mostrar los resultados de pruebas del README. La API de tutor está implementada;
-Mario está completando su pantalla y el acabado visual. David valida pertinencia
-y Juan revisa UX. El PR permanece en borrador y la fusión a `main` requiere el
-cierre del equipo y autorización.
+Abrir **Panel tutor** en el modo local: carga diez perfiles ficticios con tres
+opciones por perfil, sin mostrar notas, presupuesto ni el perfil interno. No
+exportar ni publicar esas salidas derivadas. En modo sintético el tutor permanece
+no disponible y permite reintentar; no se sustituye por mocks.
+
+Mostrar los resultados de pruebas del README. Quedan la validación de pertinencia,
+la revisión de UX y el cierre conversacional del backend. El PR permanece en
+borrador y la fusión a `main` requiere cierre del equipo y autorización.
 
 Opcional, sin LLM: en una sesión nueva local, enviar un correo ficticio como
 `ejemplo@ejemplo.test`; comprobar el 422 seguro y la recuperación de la sesión.

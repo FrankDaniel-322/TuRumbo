@@ -22,7 +22,8 @@ recoge alternativas o texto libre y permite omitir respuestas.
   perfil y repite la búsqueda. El estudiante puede omitirlas.
 - Manejo de dudas, cambios de opinión, estados de carga, errores y flujo de apoyo.
 - Mascota, tarjetas comparables y vista para familia conectadas a respuestas reales.
-- API de tutor implementada; su pantalla y el pulido visual están pendientes de cierre.
+- Panel de tutor conectado a `GET /api/tutor`, con carga, error, reintento y estado vacío.
+  En el catálogo sintético permanece sin datos de Manantial ni fallback a mocks.
 
 La base funcional aprobada es `94bda77` en `feature/integracion-final`. El PR hacia
 `main` se mantiene como borrador durante la revisión final del equipo.
@@ -179,6 +180,13 @@ Resultados de la base funcional aprobada `94bda77`:
 | Aclaraciones | Tres respuestas consecutivas, sin repeticiones y con límite respetado |
 | Navegador | Manantial local y Groq sintético completos, sin mocks; apoyo, recuperación de error, aclaraciones y vista familiar |
 
+Regresión del cierre frontend `370359f`: **55 pruebas de API, tutor y arranque
+aprobadas** con los CSV exclusivamente locales; build y lint correctos. En el
+navegador se verificaron el tutor a 390 y 1280 px, carga/error/vacío/reintento,
+los recorridos de 11 y ocho preguntas, bloqueo de doble envío y vista familiar.
+La demo sintética mantuvo su etiqueta y no utilizó mocks. Estas comprobaciones
+no consumieron inferencia externa. Véase el [informe de QA](docs/qa-cierre-frontend.md).
+
 Son resultados funcionales del prototipo, no una medida de precisión vocacional
 ni una garantía de latencia. Para repetir las comprobaciones sin proveedores:
 
@@ -213,16 +221,17 @@ detalla el alcance de las comprobaciones.
 
 ## Limitaciones y cierre pendiente
 
-La pantalla de tutor y el acabado visual están a cargo de Mario; su API ya
-funciona. David está validando la pertinencia de las recomendaciones y Juan,
-la experiencia de usuario. Queda una sincronización final y regresión antes
-de considerar la fusión a `main`.
+El cierre del frontend `370359f` está integrado y comprobado desde el navegador,
+incluido el panel de tutor. Continúan la validación de pertinencia, la revisión
+de UX y la sincronización del cierre conversacional del backend. El laboratorio
+de desarrollo y los nuevos resultados derivados del catálogo no se incorporan
+sin completar su revisión de privacidad. Queda pendiente la autorización para fusionar a `main`.
 
 Las cuotas y fallos del proveedor pueden activar respaldo determinista. Las
 sesiones no sobreviven al reinicio del backend y el catálogo cubre únicamente
 las fuentes autorizadas del reto. El uso externo con estudiantes reales no
-está habilitado. El trabajo futuro contempla completar la interfaz de tutor,
-evaluar pertinencia con acompañamiento educativo y ampliar fuentes solo con
+está habilitado. El trabajo futuro contempla evaluar pertinencia con
+acompañamiento educativo y ampliar fuentes solo con
 verificación y permisos.
 
 ## Documentación técnica
