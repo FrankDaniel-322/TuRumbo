@@ -112,3 +112,55 @@ disponible con los perfiles locales; se deshabilita en la demo independiente.
 - Diferenciar catálogo sintético, mocks offline y catálogo Manantial en la interfaz.
 - Verificar errores 409/410/422/503 y evitar reintentos automáticos de POST.
 - Ejecutar `backend/scripts/auditar_secretos.py` antes de publicar cada avance.
+
+## Resultado de la validación integrada
+
+Bases verificadas:
+
+- Backend: `9336cccf98c57040d48f38f4fcfa66004dd6e777`.
+- Frontend: `e363d5f9f37b80245dfcde0503c4c90b80f79db1`.
+- Entorno comprobado: Python 3.11, Node 20.20.0, npm 10.8.2.
+
+Comprobaciones aprobadas:
+
+- `npm ci`, `npm run build`, `npm run lint` y `pip check`.
+- Suite sin archivos privados en el worktree: **417 aprobadas, 186 omitidas**.
+- Suite leyendo los CSV autorizados desde su carpeta local original, sin copiarlos:
+  **593 aprobadas, 10 omitidas**. Las omisiones corresponden a casos locales sin
+  la ambigüedad que requiere su prueba. Se añadieron cuatro regresiones de arranque.
+- **26 comprobaciones HTTP locales**: salud, CORS, 11 preguntas, bloque B dinámico,
+  notas, presupuesto cero, orientación, omisión de aclaración, 409/410/422, apoyo,
+  panel de tutor y exactitud contra el catálogo para los diez perfiles locales.
+- Respuestas válidas a **tres aclaraciones consecutivas**, con límite respetado,
+  sin preguntas repetidas y resultados verificados.
+- Navegador, recorrido A: 11 preguntas del banco definitivo, duda conceptual sin
+  avanzar, notas y “No sé”, presupuesto cero, preferencia y orientación final.
+  Error 422 seguro, recuperación de sesión y apoyo comprobados en otra sesión.
+- Navegador, recorrido B: banco independiente de ocho preguntas, texto inventado,
+  cambio de opinión, omisiones, orientación final, aclaración respondida y otra
+  omitida, y vista para familia. Se utilizó Groq real y ningún mock del frontend.
+- Una orientación HTTP sintética observada respondió `origen: llm`, verificada,
+  con tres caminos `LAB-*`, en aproximadamente 2.8 segundos. Es una observación
+  funcional individual; no representa un benchmark ni una garantía de latencia.
+- Sin errores de consola observados en los recorridos positivos A y B.
+
+En A, todos los agentes operan en modo determinista. En B, el Entrevistador
+interpreta y redacta con Groq; Analista consolida el perfil, Buscador calcula el
+ranking, y Explicador/Verificador utilizan los clientes configurados. Las
+omisiones, validaciones, aclaraciones y plantillas de respaldo siguen siendo
+locales. La suite conserva los escenarios de correcciones limitadas, rechazo de
+alucinaciones y respaldo. No se creó un nuevo orquestador.
+
+El frontend muestra explícitamente “Catálogo sintético independiente” para los
+resultados `LAB-*`. No se publican salidas de los perfiles de Manantial ni CSV.
+
+### Límites y pendientes del equipo
+
+- La API `/api/tutor` devuelve los diez perfiles locales; aún no existe una
+  pantalla de tutor en este frontend. Su presentación queda pendiente del equipo.
+- Juan debe completar la revisión visual y UX de la entrega.
+- La cuota Groq puede producir respaldos durante ráfagas; no habilitar estudiantes
+  reales ni sustituir el banco sintético por el definitivo en ese modo.
+- La comprobación del navegador sobre Ollama no forma parte de estos dos recorridos.
+- La integración corresponde a los SHA indicados. Si los integrantes siguen
+  publicando cambios, volver a sincronizar y verificar antes de fusionar a `main`.

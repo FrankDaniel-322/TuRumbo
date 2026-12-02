@@ -35,6 +35,7 @@ export default function Resultados({
 
   const caminoActual = caminos[indiceActivo] || caminos[0] || null;
   const esSimulacion = datos.es_simulacion === true;
+  const esCatalogoSintetico = caminos.length > 0 && caminos.every((camino) => camino.carrera_id?.startsWith("LAB-"));
   const verificado = !esSimulacion && datos.verificado === true;
   const noVerificadoReal = !esSimulacion && !verificado;
   const aclaracion = datos.aclaracion;
@@ -94,9 +95,11 @@ export default function Resultados({
         </div>
       )}
 
-      {datos.es_banco_demo && !esSimulacion && (
+      {(datos.es_banco_demo || esCatalogoSintetico) && !esSimulacion && (
         <div className="aviso-verificacion" role="status">
-          Este recorrido usó el banco provisional de preguntas de demostración.
+          {esCatalogoSintetico
+            ? "Catálogo sintético independiente: estas opciones ficticias no corresponden al catálogo Manantial."
+            : "Este recorrido usó el banco provisional de preguntas de demostración."}
         </div>
       )}
 
