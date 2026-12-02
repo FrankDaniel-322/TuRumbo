@@ -1,58 +1,49 @@
 # Integración de API de TuRumbo
 
-La integración del frontend está concentrada en `src/services/`. No se realizan
-llamadas directas a proveedores de modelos ni se guardan claves de API aquí.
+La integración HTTP vive en `src/services/`; los componentes no llaman a la API
+directamente ni guardan credenciales. El recorrido conversacional sigue el
+contrato de `origin/feature/integracion-ia-backend`.
 
-## Modos de operación
+## Modo real
 
-### Modo mock
+Configura el entorno local con:
 
-Se activa con `VITE_USE_MOCKS=true` o cuando no se configura
-`VITE_API_BASE_URL`. El flujo usa fixtures locales para orientación, reacciones,
-conversaciones, aclaraciones, perfiles de demostración y salud. Las orientaciones
-quedan identificadas como simulación.
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_USE_MOCKS=false
+VITE_HYBRID_FALLBACK=false
+```
 
-### Modo real (FastAPI)
+La comprobación de salud usa `GET /api/salud`. La entrevista inicia mediante
+`POST /api/conversaciones`; el backend decide el banco y la siguiente pregunta.
+Cada turno se envía a `POST /api/conversaciones/{id}/respuestas`, incluyendo
+`turno_id`, `pregunta_id` y las opciones, texto libre, notas o la marca de
+omisión que correspondan.
 
-Configura `VITE_API_BASE_URL=http://localhost:8000` y
-`VITE_USE_MOCKS=false`. El alias legado `VITE_API_URL` se usa solo si la variable
-base nueva está vacía. La URL base se normaliza sin barras finales.
+La UI usa `siguiente_pregunta`, `turno_id`, `progreso.total` y
+`estado_conversacion` recibidos del servidor. Si
+`esperando_respuesta_misma_pregunta` es `true`, conserva la pregunta activa y
+espera una respuesta nueva. Al recibir `lista_para_orientar`, llama a
+`POST /api/conversaciones/{id}/orientar`. Las respuestas de aclaración se envían
+a `POST /api/conversaciones/{id}/aclaraciones`.
 
-Los endpoints v1 listos son:
+Las recomendaciones, explicaciones y aclaraciones se muestran solo si vienen
+en la respuesta real. La interfaz no calcula porcentajes de compatibilidad ni
+añade instituciones, salarios o costos que el servicio no haya devuelto.
 
-- `POST /api/orientar`
-- `POST /api/reaccion`
+## Errores y tiempos de espera
 
-La aclaración opcional se solicita solo al configurar explícitamente
-`VITE_OFRECER_ACLARACION=true`; por defecto permanece desactivada en modo real.
-Este query parameter está pendiente de acuerdo A/C y el frontend no repite
-automáticamente un `POST` ante errores.
+- `409`: consulta `GET /api/conversaciones/{id}` para sincronizar el turno.
+- `410`: la sesión expiró; se puede iniciar una nueva conversación.
+- `422`: permite revisar y corregir la respuesta sin avanzar el turno.
+- `503` o timeout: informa que el servicio no está disponible y permite reintentar.
 
-### Modo híbrido
+Los `POST` no se reintentan automáticamente. Se deduplican solo mientras la
+misma operación sigue en vuelo.
 
-Con URL real y `VITE_HYBRID_FALLBACK=true` (valor predeterminado), el frontend
-usa los fixtures únicamente si un endpoint pendiente responde `404`, `405` o
-`501`. Configura `VITE_HYBRID_FALLBACK=false` para desactivar ese respaldo. El
-resultado de fixture se marca como simulación; una respuesta real que use el
-banco provisional de demo se identifica por separado y no como desconectada.
+## Modo de desarrollo con mocks
 
-## Endpoints pendientes cubiertos por fixtures
-
-El contrato publicado todavía deja estos endpoints propuestos, no desplegados:
-
-- `GET /health`
-- `GET /api/demo/{id}`
-- `POST /api/orientar?ofrecer_aclaracion=true`
-- `POST /api/orientaciones/{id}/aclaraciones`
-- `POST /api/conversaciones`
-- `POST /api/conversaciones/{id}/respuestas`
-
-Sus fixtures cubren el ciclo de conversación demo de ocho preguntas, respuestas
-de apoyo, orientaciones sintéticas, la secuencia de hasta tres aclaraciones y
-sus cierres (`sin_ambiguedades`, `limite` y `omitida`). Los fixtures respetan la
-marca `demostracion_independiente_v1`; no deben presentarse como datos reales.
-
-El cliente central aplica timeouts según endpoint, deduplica solicitudes
-idénticas en vuelo y nunca reintenta automáticamente peticiones `POST`. Las
-solicitudes se normalizan antes de enviarse para retirar campos de interfaz y
-valores que no pertenecen al contrato público.
+Los fixtures locales se usan únicamente al configurar explícitamente
+`VITE_USE_MOCKS=true`. Las respuestas quedan marcadas como simulación. El modo
+híbrido no está habilitado por defecto; no se cambia a un cuestionario local
+cuando falla la API real.

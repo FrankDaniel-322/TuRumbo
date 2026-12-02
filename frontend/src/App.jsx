@@ -3,12 +3,14 @@ import preguntasData from "./data/preguntas.json";
 import {
   cargarDemoPerfil,
   continuarAclaracion,
+  continuarAclaracionConversacion,
   detectarAlertaLocal,
   enviarReaccion,
   iniciarConversacion,
-  normalizarRespuestaOrientacion,
+  obtenerEstadoConversacion,
   OFRECER_ACLARACION,
   obtenerSimulacionLocal,
+  orientarConversacion,
   responderTurnoConversacion,
   solicitarOrientacion,
   USA_MOCKS,
@@ -21,11 +23,6 @@ import Resultados from "./pantallas/Resultados";
 import Apoyo from "./pantallas/Apoyo";
 import "./styles.css";
 
-const CURSOS_INICIALES = (preguntasData.cursos || []).reduce((acc, curso) => {
-  acc[curso] = "A";
-  return acc;
-}, {});
-
 function obtenerPresupuestoInicial() {
   const primero = (preguntasData.presupuesto || preguntasData.presupuestos || [])[0];
   if (typeof primero === "string") return primero;
@@ -36,7 +33,7 @@ function crearRespuestasIniciales() {
   return {
     escenarios: [],
     fortalezas: [],
-    notas: { ...CURSOS_INICIALES },
+    notas: {},
     grado: "5",
     ciudad: "Lima",
     se_mudaria: false,
@@ -223,20 +220,6 @@ export default function App() {
     setPaso("apoyo");
   };
 
-  const iniciarEntrevistaV1 = () => {
-    const primero = (preguntasData.escenarios || [])[0];
-    const inicial = primero ? [primero.id] : [];
-    setRespuestas(crearRespuestasIniciales());
-    setOrdenEscenarios(inicial);
-    setConversacion(null);
-    setErrorOrientacion(null);
-    setUltimaPeticion(null);
-    setHistorialPasos(
-      primero ? ["bienvenida", `esc_${primero.id}`] : ["bienvenida", "fortalezas"]
-    );
-    setPaso(primero ? `esc_${primero.id}` : "fortalezas");
-  };
-
   const iniciarEntrevista = async () => {
     if (!adquirirOperacion("solicitud")) return;
     setCargando(true);
@@ -248,8 +231,7 @@ export default function App() {
       const data = await iniciarConversacion();
       const conversacionId = data?.conversacion_id || data?.id;
       if (esModoConversacionV1(data)) {
-        iniciarEntrevistaV1();
-        return;
+        throw new Error("El servidor devolvió un flujo de conversación incompatible.");
       }
       if (data?.estado === "apoyo" || data?.estado_conversacion === "apoyo") {
         irAPantallaApoyo(data.mensaje || "");
@@ -262,7 +244,8 @@ export default function App() {
         id: conversacionId,
         turno_id: data.turno_id,
         pregunta: data.siguiente_pregunta,
-        progreso: data.progreso || { respondidas: 0, total: 8 },
+        progreso: data.progreso || { respondidas: 0, total: 1 },
+        banco: data.banco || null,
         historial: [],
         reaccion_rumbo: data.reaccion_rumbo || "",
         transicion: data.transicion || "",
@@ -274,10 +257,6 @@ export default function App() {
       setHistorialPasos(["bienvenida", "conversacion"]);
       setPaso("conversacion");
     } catch (error) {
-      if (error?.endpointUnavailable || error?.code === "NETWORK" || error?.code === "TIMEOUT") {
-        iniciarEntrevistaV1();
-        return;
-      }
       setErrorOrientacion({
         tipo: "conversacion",
         tipoError: error?.tipoError,
@@ -394,6 +373,73 @@ export default function App() {
     }
   };
 
+  const cargarOrientacionConversacion = async (conversacionId, banco = null) => {
+    setUltimaPeticion({
+      tipo: "orientar_conversacion",
+      conversacionId,
+      banco,
+    });
+    const data = await orientarConversacion(conversacionId);
+    if (data?.estado === "apoyo") {
+      irAPantallaApoyo(data.mensaje || data.reaccion_rumbo || "", false);
+      return;
+    }
+    if (data?.estado === "error") {
+      const error = new Error(data.mensaje || "No se pudo completar la orientación.");
+      error.code = data.codigo;
+      throw error;
+    }
+    if (!Array.isArray(data?.caminos) || data.caminos.length === 0) {
+      throw new Error("El servidor no devolvió recomendaciones verificadas.");
+    }
+    setResultado({
+      ...data,
+      conversacion_id: conversacionId,
+      es_simulacion: USA_MOCKS || data.origen_mock === true,
+      es_banco_demo: banco?.demostracion === true || data.banco?.demostracion === true,
+    });
+    setResultadoSeq((numero) => numero + 1);
+    setConversacion(null);
+    setPaso("resultados");
+  };
+
+  const sincronizarConversacion = async (conversacionId, banco = null) => {
+    const estado = await obtenerEstadoConversacion(conversacionId);
+    if (estado?.estado_conversacion === "apoyo") {
+      irAPantallaApoyo(estado.mensaje || estado.reaccion_rumbo || "", false);
+      return;
+    }
+    if (estado?.estado_conversacion === "lista_para_orientar") {
+      try {
+        await cargarOrientacionConversacion(
+          conversacionId,
+          estado.banco || banco
+        );
+      } catch (error) {
+        error.operacion = "orientar_conversacion";
+        throw error;
+      }
+      return;
+    }
+    if (!estado?.siguiente_pregunta) {
+      throw new Error("La sesión no tiene un turno activo para sincronizar.");
+    }
+    setConversacion((actual) => ({
+      ...actual,
+      id: conversacionId,
+      turno_id: estado.turno_id,
+      pregunta: estado.siguiente_pregunta,
+      progreso: estado.progreso || actual.progreso,
+      banco: estado.banco || actual.banco || banco,
+      reaccion_rumbo: estado.reaccion_rumbo || "",
+      duda_resuelta: estado.duda_resuelta || "",
+      transicion: estado.transicion || "",
+      vistaIndice: null,
+    }));
+    setErrorOrientacion(null);
+    setPaso("conversacion");
+  };
+
   const handleReintentarUltima = async () => {
     if (!adquirirOperacion("reintentar")) return;
     const origen = errorOrientacion || ultimaPeticion;
@@ -404,7 +450,41 @@ export default function App() {
         return;
       }
       if (origen.tipo === "conversacion") {
+        if (origen.conversacionId) {
+          try {
+            await sincronizarConversacion(origen.conversacionId, origen.banco);
+          } catch (error) {
+            if (error?.status === 410) {
+              await iniciarEntrevista();
+              return;
+            }
+            setErrorOrientacion({
+              tipo: error?.operacion || "conversacion",
+              conversacionId: origen.conversacionId,
+              banco: origen.banco,
+              tipoError: error?.tipoError,
+              mensaje: error?.message || "No se pudo sincronizar la conversación.",
+            });
+            setPaso("error_api");
+          }
+          return;
+        }
         await iniciarEntrevista();
+        return;
+      }
+      if (origen.tipo === "orientar_conversacion" && origen.conversacionId) {
+        try {
+          await cargarOrientacionConversacion(origen.conversacionId, origen.banco);
+        } catch (error) {
+          setErrorOrientacion({
+            tipo: "orientar_conversacion",
+            conversacionId: origen.conversacionId,
+            banco: origen.banco,
+            tipoError: error?.tipoError,
+            mensaje: error?.message || "No se pudo completar la orientación.",
+          });
+          setPaso("error_api");
+        }
         return;
       }
       if (origen.payload) {
@@ -535,7 +615,9 @@ export default function App() {
   const handleEnviarTurnoConversacion = async (
     preguntaId,
     opciones,
-    textoLibre
+    textoLibre,
+    notas,
+    omitir = false
   ) => {
     if (!conversacion || conversacion.vistaIndice != null) return;
     if (detectarAlertaLocal(textoLibre)) {
@@ -543,17 +625,18 @@ export default function App() {
       return;
     }
 
+    let orientando = false;
     try {
       const respuesta = await responderTurnoConversacion(conversacion.id, {
         turno_id: conversacion.turno_id,
         pregunta_id: preguntaId,
         opciones,
         texto_libre: textoLibre,
+        notas,
+        omitir,
       });
       if (esModoConversacionV1(respuesta)) {
-        const error = new Error("El backend está usando el cuestionario v1.");
-        error.endpointUnavailable = true;
-        throw error;
+        throw new Error("El servidor devolvió un flujo de conversación incompatible.");
       }
       if (
         respuesta?.estado === "apoyo" ||
@@ -569,23 +652,23 @@ export default function App() {
         .map((opcion) => opcion.texto);
       const textoRespuesta = [
         ...nombresOpciones,
+        ...Object.entries(notas || {}).map(([curso, nota]) => `${curso}: ${nota}`),
         ...(textoLibre ? [textoLibre] : []),
+        ...(omitir ? ["Omitida"] : []),
       ].join(" · ");
       const turnoHistorial = {
         pregunta_id: preguntaId,
         pregunta: conversacion.pregunta.texto,
         pregunta_data: conversacion.pregunta,
         opciones: [...opciones],
+        notas: notas || null,
         texto_libre: textoLibre,
         respuesta: textoRespuesta,
         reaccion_rumbo: respuesta.reaccion_rumbo || "",
         duda_resuelta: respuesta.duda_resuelta || "",
         transicion: respuesta.transicion || "",
       };
-      const mismoTurno =
-        respuesta.esperando_respuesta_misma_pregunta === true ||
-        respuesta.estado_conversacion === "esperando_respuesta_misma_pregunta" ||
-        Boolean(respuesta.duda_resuelta);
+      const mismoTurno = respuesta.esperando_respuesta_misma_pregunta === true;
 
       if (mismoTurno) {
         setRespuestas((anterior) => ({
@@ -600,6 +683,7 @@ export default function App() {
           progreso: respuesta.progreso || actual.progreso,
           reaccion_rumbo: respuesta.reaccion_rumbo || "",
           duda_resuelta: respuesta.duda_resuelta || "",
+          transicion: respuesta.transicion || "",
           atuendo: respuesta.atuendo ?? actual.atuendo,
           pose: respuesta.pose ?? actual.pose,
           vistaIndice: null,
@@ -608,36 +692,25 @@ export default function App() {
       }
 
       const historialNuevo = [...conversacion.historial, turnoHistorial];
-      const resultadoConversacion =
-        (respuesta.resultado || Array.isArray(respuesta.caminos))
-        ? normalizarRespuestaOrientacion(respuesta)
-        : null;
-      if (resultadoConversacion?.estado === "apoyo") {
-        irAPantallaApoyo(resultadoConversacion.mensaje || "");
-        return;
-      }
-      if (resultadoConversacion?.estado === "error") {
-        const error = new Error(
-          resultadoConversacion.mensaje || "No se pudo completar la orientación."
+      if (respuesta.estado_conversacion === "lista_para_orientar") {
+        orientando = true;
+        setConversacion((actual) => ({
+          ...actual,
+          historial: historialNuevo,
+          progreso: respuesta.progreso || actual.progreso,
+          reaccion_rumbo: respuesta.reaccion_rumbo || "",
+          transicion: respuesta.transicion || "",
+        }));
+        await cargarOrientacionConversacion(
+          conversacion.id,
+          respuesta.banco || conversacion.banco
         );
-        error.code = resultadoConversacion.codigo;
-        throw error;
-      }
-      if (resultadoConversacion?.caminos?.length) {
-        setResultado({
-          ...resultadoConversacion,
-          es_simulacion: USA_MOCKS || respuesta.origen_mock === true,
-          es_banco_demo: respuesta.banco?.demostracion === true,
-        });
-        setResultadoSeq((numero) => numero + 1);
-        setConversacion(null);
-        setPaso("resultados");
         return;
       }
 
       if (!respuesta.siguiente_pregunta) {
         throw new Error(
-          "El servidor finalizó la conversación sin enviar resultados verificados."
+          "El servidor no indicó el siguiente turno ni que la conversación esté lista para orientar."
         );
       }
 
@@ -655,57 +728,24 @@ export default function App() {
         vistaIndice: null,
       }));
     } catch (error) {
-      if (error?.endpointUnavailable && conversacion) {
-        const ultimoTurno = {
-          pregunta_id: preguntaId,
-          pregunta: conversacion.pregunta.texto,
-          respuesta: [
-            ...(conversacion.pregunta.alternativas || [])
-              .filter((opcion) => opciones.includes(opcion.id))
-              .map((opcion) => opcion.texto),
-            ...(textoLibre ? [textoLibre] : []),
-          ].join(" · "),
-        };
-        const turnosCompletados = [
-          ...conversacion.historial.filter((turno) => !turno.duda_resuelta),
-          ultimoTurno,
-        ];
-        const idsDisponibles = new Set(
-          (preguntasData.escenarios || []).map((escenario) => escenario.id)
-        );
-        const respuestasPorId = new Map();
-        for (const turno of turnosCompletados) {
-          if (!idsDisponibles.has(turno.pregunta_id) || !turno.respuesta) continue;
-          const anterior = respuestasPorId.get(turno.pregunta_id);
-          respuestasPorId.set(
-            turno.pregunta_id,
-            [anterior, turno.respuesta].filter(Boolean).join(" · ")
-          );
+      let errorActual = error;
+      if (error?.status === 409 && conversacion) {
+        try {
+          await sincronizarConversacion(conversacion.id, conversacion.banco);
+          return;
+        } catch (errorSincronizacion) {
+          errorActual = errorSincronizacion;
+          orientando = errorSincronizacion?.operacion === "orientar_conversacion";
         }
-        const orden = (preguntasData.escenarios || []).map((escenario) => escenario.id);
-        const respuestasEscenarios = [...respuestasPorId.entries()].map(
-          ([id, texto]) => ({ id, opciones: [], texto_libre: texto, etiquetas_extra: [] })
-        );
-        const siguienteId = orden.find((id) => !respuestasPorId.has(id));
-        const pasosCompletados = [...respuestasPorId.keys()].map((id) => `esc_${id}`);
-        const siguientePaso = siguienteId ? `esc_${siguienteId}` : "fortalezas";
-        setRespuestas((anterior) => ({
-          ...anterior,
-          escenarios: respuestasEscenarios,
-        }));
-        setOrdenEscenarios(orden);
-        setConversacion(null);
-        setErrorOrientacion(null);
-        setHistorialPasos(["bienvenida", ...pasosCompletados, siguientePaso]);
-        setPaso(siguientePaso);
-        return;
       }
       setErrorOrientacion({
-        tipo: "conversacion",
-        tipoError: error?.tipoError,
+        tipo: orientando ? "orientar_conversacion" : "conversacion",
+        conversacionId: conversacion.id,
+        banco: conversacion.banco,
+        tipoError: errorActual?.tipoError,
         mensaje:
-          error?.message ||
-          "No se pudo continuar la conversación. Puedes volver atrás y usar el cuestionario.",
+          errorActual?.message ||
+          "No se pudo continuar la conversación. Revisa tu respuesta e inténtalo nuevamente.",
       });
       setPaso("error_api");
     }
@@ -714,7 +754,7 @@ export default function App() {
   const handleContinuarAclaracion = async (payload) => {
     if (!adquirirOperacion("aclaracion")) return;
     try {
-      if (!resultado?.continuacion_id) {
+      if (!resultado?.conversacion_id && !resultado?.continuacion_id) {
         setResultado((anterior) => {
           if (!anterior?.aclaracion) return anterior;
           return {
@@ -731,7 +771,9 @@ export default function App() {
         });
         return;
       }
-      const data = await continuarAclaracion(resultado.continuacion_id, payload);
+      const data = resultado.conversacion_id
+        ? await continuarAclaracionConversacion(resultado.conversacion_id, payload)
+        : await continuarAclaracion(resultado.continuacion_id, payload);
       if (data?.estado === "apoyo") {
         irAPantallaApoyo(data.mensaje || "");
         return;
@@ -806,7 +848,10 @@ export default function App() {
     escenarioActual = {
       id: pregunta.id,
       texto: pregunta.texto,
-      max: 2,
+      tipo_respuesta: pregunta.tipo_respuesta,
+      cursos: pregunta.cursos || [],
+      escala: pregunta.escala || [],
+      max: pregunta.tipo_respuesta === "opcion_unica" ? 1 : 2,
       permite_texto_libre: pregunta.permite_texto_libre,
       opciones: (pregunta.alternativas || []).map((alternativa) => ({
         id: alternativa.id,
@@ -867,7 +912,11 @@ export default function App() {
     no_disponible: ["Servicio no disponible", "No pudimos preparar tu orientación"],
     timeout: ["La solicitud tardó demasiado", "No pudimos completar la orientación a tiempo"],
     red: ["Sin conexión con el servidor", "No pudimos conectar con TuRumbo"],
+    conflicto: ["Turno actualizado", "Sincronizamos la conversación con el servidor"],
+    expirada: ["La sesión expiró", "Inicia una nueva conversación para continuar"],
+    configuracion: ["Falta configurar la API", "Revisa VITE_API_BASE_URL o activa el modo de desarrollo"],
   };
+  const totalConversacion = Math.max(Number(conversacion?.progreso?.total) || 1, 1);
   const textosError =
     etiquetasError[errorOrientacion?.tipoError] ||
     ["Sin conexión con el servidor", "No pudimos obtener tu orientación en este momento"];
@@ -905,18 +954,18 @@ export default function App() {
 
       {tipoPaso && (
         <Pregunta
-          key={paso}
+          key={`${paso}-${escenarioActual?.id || ""}-${turnoVista?.pregunta_id || ""}`}
           tipoPaso={tipoPaso}
           escenario={escenarioActual}
           numeroPaso={Math.min(
             numeroPasoVisible,
             modoConversacion
-              ? conversacion.progreso?.total || 8
+              ? totalConversacion
               : totalPasosEntrevista
           )}
           totalPasos={
             modoConversacion
-              ? conversacion.progreso?.total || 8
+              ? totalConversacion
               : totalPasosEntrevista
           }
           conteo={conteoPrevio}
@@ -953,8 +1002,9 @@ export default function App() {
           <h2>{textosError[1]}</h2>
           <p className="subtitulo">{errorOrientacion.mensaje}</p>
           <p className="instruccion">
-            Puedes volver a intentarlo o abrir un ejemplo simulado offline (se mostrará
-            claramente marcado como simulación).
+            {USA_MOCKS
+              ? "Puedes volver a intentarlo o abrir un ejemplo simulado offline, claramente marcado como simulación."
+              : "Puedes volver a intentarlo o regresar a tu respuesta para revisarla."}
           </p>
           <div className="acciones-principales">
             <button
@@ -962,15 +1012,19 @@ export default function App() {
               className="btn btn-primario"
               onClick={handleReintentarUltima}
             >
-              Reintentar
+              {errorOrientacion.tipoError === "expirada"
+                ? "Iniciar una nueva conversación"
+                : "Reintentar"}
             </button>
-            <button
-              type="button"
-              className="btn btn-secundario"
-              onClick={handleUsarSimulacion}
-            >
-              Ver ejemplo simulado (offline)
-            </button>
+            {USA_MOCKS && (
+              <button
+                type="button"
+                className="btn btn-secundario"
+                onClick={handleUsarSimulacion}
+              >
+                Ver ejemplo simulado (offline)
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secundario"
