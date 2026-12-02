@@ -108,6 +108,14 @@ deterministas y solo imprime conteos. Consulta el
 [contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP y
 la conexión con frontend siguen pendientes; Studio conserva sus demos sintéticas.
 
+Las credenciales se centralizan en `backend/.env`, excluido de Git. Hay comandos
+para comprobar su presencia y auditar archivos, índice e historial sin mostrar
+valores ni llamar proveedores. Groq y OpenRouter disponen de selección separada
+de claves; las llamadas externas siguen bloqueadas por defecto. Consulta
+[configuración local y comprobaciones de entrega](docs/credenciales-locales.md).
+La [aclaración opcional posterior a resultados](docs/propuesta-aclaracion-opcional.md)
+es una propuesta pendiente de coordinación; el contrato actual se conserva.
+
 El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
 
 Desde la raíz, con Python 3.11:
