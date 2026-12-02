@@ -37,7 +37,7 @@ export default function Resultados({
   const esSimulacion = datos.es_simulacion === true;
   const esCatalogoSintetico =
     caminos.length > 0 &&
-    caminos.every((camino) => camino.carrera_id?.startsWith("LAB-"));
+    caminos.every((camino) => camino.carrera_id?.match(/^(LAB-|SYN-)/));
   const verificado = !esSimulacion && datos.verificado === true;
   const noVerificadoReal = !esSimulacion && !verificado;
   const aclaracion = datos.aclaracion;

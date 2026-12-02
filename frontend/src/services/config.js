@@ -15,7 +15,7 @@ export const TIMEOUTS = {
   orientar: 60000,
   aclaraciones: 35000,
   reaccion: 15000,
-  conversaciones: 15000,
+  conversaciones: 90000,
   demo: 15000,
-  health: 8000,
+  health: 90000,
 };

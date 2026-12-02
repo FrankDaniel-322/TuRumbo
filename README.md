@@ -124,7 +124,7 @@ Abrir dos terminales en la raíz del repositorio:
 
 Abrir [la aplicación](http://127.0.0.1:5173) y
 [Swagger](http://127.0.0.1:8000/docs). La demo tiene ocho preguntas y carreras
-ficticias `LAB-*`, identificadas como **catálogo sintético independiente**.
+ficticias `SYN-*`, identificadas como **catálogo sintético independiente**.
 Utiliza el mismo grafo y Buscador; no representa recomendaciones de Manantial.
 
 ## Modos de ejecución y cambio de modo
@@ -150,9 +150,9 @@ credencial **solo con un editor local**. Con la autorización correspondiente:
 ```
 
 Ese comando configura Groq por agente, mantiene bloqueado el modo de estudiantes
-reales y deshabilita las trazas. No habilita llamadas a OpenAI ni OpenRouter.
-Los modelos usados son `openai/gpt-oss-120b` para Entrevistador/Analista y
-`qwen/qwen3.8-27b` para Explicador/Verificador, servidos por Groq. El Analista
+reales y deshabilita las trazas. No habilita OpenAI; permite respaldo OpenRouter ERNIE gratuito si existe su clave.
+Los modelos usados son `openai/gpt-oss-120b` para Entrevistador/Explicador y
+`openai/gpt-oss-20b` para Analista/Verificador, servidos por Groq. El Analista
 solo necesita interpretación LLM cuando el flujo requiere procesar texto libre;
 la consolidación estructurada sigue en Python.
 
@@ -244,3 +244,16 @@ verificación y permisos.
 
 Proyecto de **HACK[CIS] UNI 2026**, track IA y Educación patrocinado por Manantial.
 **Equipo: Debí tirar más tokens.**
+
+## Despliegue definitivo
+
+Render y Vercel apuntan exclusivamente a `main`. Consultar [despliegue Linux](docs/despliegue.md).
+El modo Groq utiliza banco-evaluacion-sintetico.json, catalogo SYN independiente,
+GPT-OSS 120B para Entrevistador/Explicador y 20B para Analista/Verificador,
+razonamiento bajo y respaldo ERNIE 5.5 Flash gratuito en OpenRouter.
+Manantial y el banco oficial permanecen exclusivamente locales.
+
+Regresion final: 642 pruebas aprobadas/10 omitidas con datos locales;
+463 aprobadas/189 omitidas sin archivos privados. Build y lint correctos.
+Navegador: reformulacion con el mismo ID y recorrido SYN completo verificados
+sin nuevas llamadas externas.

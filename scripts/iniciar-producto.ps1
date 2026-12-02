@@ -29,17 +29,20 @@ $env:TURUMBO_DATOS_DIR = if ($DirectorioDatos) { $DirectorioDatos } else { Join-
 $env:TURUMBO_ENV_FILE = if ($ArchivoEnv) { $ArchivoEnv } else { Join-Path $raizProducto 'backend\.env' }
 $env:TURUMBO_CATALOGO_SINTETICO = if ($Modo -eq 'sintetico') { 'true' } else { 'false' }
 $env:TURUMBO_MODO_IA = if ($Modo -eq 'groq') { 'externo_sintetico' } else { 'determinista' }
-$env:TURUMBO_BANCO_PREGUNTAS = Join-Path $raizProducto $(if ($Modo -eq 'determinista') { 'backend\fixtures\banco-turumbo.json' } else { 'backend\fixtures\banco-demo.json' })
+$env:TURUMBO_BANCO_PREGUNTAS = Join-Path $raizProducto $(if ($Modo -eq 'determinista') { 'backend\fixtures\banco-turumbo.json' } else { 'backend\fixtures\banco-evaluacion-sintetico.json' })
 $env:LLM_OPERATION_MODE = 'pruebas_sinteticas'
 $env:LLM_STUDENT_PRODUCTION_APPROVED = 'false'
 $env:LLM_EXTERNAL_APPROVED = if ($Modo -eq 'groq') { 'true' } else { 'false' }
 if ($Modo -eq 'groq') {
     $env:LLM_PROVIDER = 'groq'
-    $env:LLM_APPROVED_MODELS = '{"groq":["openai/gpt-oss-120b","qwen/qwen3.8-27b"]}'
-    $env:LLM_MAX_OUTPUT_TOKENS = '900'
+    $env:LLM_FALLBACK_PROVIDER = 'openrouter'
+    $env:LLM_FALLBACK_MODEL = 'baidu/ernie-5.5-flash-preview:free'
+    $env:LLM_MODEL_CAPABILITIES = '{"openai/gpt-oss-120b":{"reasoning_effort":"low"},"openai/gpt-oss-20b":{"reasoning_effort":"low"}}'
+    $env:LLM_APPROVED_MODELS = '{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b"]}'
+    $env:LLM_MAX_OUTPUT_TOKENS = '1500'
     foreach ($agente in 'ENTREVISTADOR','ANALISTA','EXPLICADOR','VERIFICADOR') {
         [Environment]::SetEnvironmentVariable("LLM_${agente}_PROVIDER", 'groq', 'Process')
-        $modeloAgente = if ($agente -in 'ENTREVISTADOR','ANALISTA') { 'openai/gpt-oss-120b' } else { 'qwen/qwen3.8-27b' }
+        $modeloAgente = if ($agente -in 'ENTREVISTADOR','EXPLICADOR') { 'openai/gpt-oss-120b' } else { 'openai/gpt-oss-20b' }
         [Environment]::SetEnvironmentVariable("LLM_${agente}_MODEL", $modeloAgente, 'Process')
         [Environment]::SetEnvironmentVariable("LLM_${agente}_FALLBACK_PROVIDER", '', 'Process')
     }

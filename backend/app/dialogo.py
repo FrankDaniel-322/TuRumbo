@@ -363,6 +363,11 @@ class SesionConversacion:
         with self._lock:
             return deepcopy(self._vista())
 
+    def resultado_vigente(self):
+        """Resultado público ya calculado (tras orientar/aclarar) o None si aún se está entrevistando."""
+        with self._lock:
+            return deepcopy(self._aclaracion.resultado_publico()) if self._aclaracion is not None else None
+
     def inspeccion_laboratorio(self):
         """Solo para el laboratorio local (--inspeccionar); nunca exponer al frontend público."""
         with self._lock:

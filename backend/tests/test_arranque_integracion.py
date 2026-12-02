@@ -40,7 +40,7 @@ def test_demo_independiente_completa_sin_csv_credenciales_ni_llamadas(monkeypatc
         assert salida.status_code == 200
         resultado = salida.json()['resultado']
         assert resultado['verificado'] is True
-        assert all(c['carrera_id'].startswith('LAB-') for c in resultado['caminos'])
+        assert all(c['carrera_id'].startswith('SYN-') for c in resultado['caminos'])
         assert 'perfil' not in resultado
         assert cliente.get('/api/demo/P01').status_code == 503
         assert cliente.get('/api/tutor').status_code == 503
@@ -86,10 +86,16 @@ def test_nube_ignora_directorio_restringido_y_utiliza_env_solo_en_backend(monkey
     llamadas = {}
     def entorno_seguro(ruta):
         llamadas['env'] = ruta
-        return {'LLM_EXTERNAL_APPROVED': 'true'}
+        return {'LLM_EXTERNAL_APPROVED': 'true', 'OPENROUTER_API_KEY': 'credencial-ficticia-no-utilizable'}
     def externo(catalogo, **kwargs):
         llamadas['ids'] = list(catalogo.snapshot())
         llamadas['opciones'] = kwargs['opciones']
+        assert kwargs['env']['LLM_ENTREVISTADOR_MODEL'] == 'openai/gpt-oss-120b'
+        assert kwargs['env']['LLM_ANALISTA_MODEL'] == 'openai/gpt-oss-20b'
+        assert kwargs['env']['LLM_FALLBACK_PROVIDER'] == 'openrouter'
+        assert kwargs['env']['LLM_FALLBACK_MODEL'] == 'baidu/ernie-5.5-flash-preview:free'
+        assert kwargs['vocabulario'].alias_aprobados
+        assert 'low' in kwargs['env']['LLM_MODEL_CAPABILITIES']
         return local
     def prohibido(*args, **kwargs):
         raise AssertionError('No abrir CSV ni perfiles en modo nube')
@@ -99,6 +105,6 @@ def test_nube_ignora_directorio_restringido_y_utiliza_env_solo_en_backend(monkey
     monkeypatch.setattr(arranque, '_cargar_perfiles', prohibido)
     app = arranque.crear_api()
     assert llamadas['env'] == ruta_env
-    assert all(cid.startswith('LAB-') for cid in llamadas['ids'])
+    assert all(cid.startswith('SYN-') for cid in llamadas['ids'])
     assert app.state.perfiles == {}
     assert app.state.banco.demostracion is True

@@ -14,7 +14,14 @@ const PERFILES_DEMO = [
   { id: "P10", etiqueta: "P10", titulo: "Perfil exploratorio / indecisión" },
 ];
 
-export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
+export default function Bienvenida({
+  onIniciar,
+  onContinuar,
+  onDemo,
+  cargandoDemo,
+  puedeContinuar,
+  mensajeSesionExpirada,
+}) {
   const heroRef = useRef(null);
   const bloquesLandingRef = useRef([]);
   const bloqueDemoRef = useRef(null);
@@ -141,14 +148,31 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
             Responde unas preguntas sobre tus intereses, fortalezas y preferencias
             para descubrir opciones que encajen contigo.
           </p>
-          <button
-            type="button"
-            className="btn-hero-naranja"
-            onClick={onIniciar}
-            disabled={cargandoDemo}
-          >
-            Iniciar TuRumbo
-          </button>
+          {mensajeSesionExpirada && (
+            <p className="aviso-sesion-expirada" role="status">
+              {mensajeSesionExpirada}
+            </p>
+          )}
+          <div className="acciones-bienvenida">
+            <button
+              type="button"
+              className="btn-hero-naranja"
+              onClick={onIniciar}
+              disabled={cargandoDemo}
+            >
+              Iniciar TuRumbo
+            </button>
+            {puedeContinuar && (
+              <button
+                type="button"
+                className="btn-hero-secundario"
+                onClick={onContinuar}
+                disabled={cargandoDemo}
+              >
+                Continuar progreso
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="bienvenida-personaje" aria-hidden="true">

@@ -129,9 +129,28 @@ function elegirSiguienteEscenario(escenariosCatalogo, respondidosIds, conteoActu
 
 const PASOS_FIJOS_FINALES = ["fortalezas", "cursos", "realidad", "preocupaciones"];
 const TOTAL_ESCENARIOS_A_MOSTRAR = Math.min((preguntasData.escenarios || []).length, 6);
+const CONVERSACION_STORAGE_KEY = "turumbo_conversacion_id";
+
+function crearConversacionFrontend(data, conversacionId) {
+  return {
+    id: conversacionId,
+    turno_id: data.turno_id,
+    pregunta: data.siguiente_pregunta,
+    progreso: data.progreso || { respondidas: 0, total: 1 },
+    banco: data.banco || null,
+    historial: [],
+    reaccion_rumbo: data.reaccion_rumbo || "",
+    duda_resuelta: data.duda_resuelta || "",
+    transicion: data.transicion || "",
+    atuendo: data.atuendo ?? null,
+    pose: data.pose ?? null,
+    vistaIndice: null,
+  };
+}
 
 export default function App() {
-  const [paso, setPaso] = useState("bienvenida");
+  const [paso, setPasoInterno] = useState("bienvenida");
+  const [progresoNavegacionId, setProgresoNavegacionId] = useState(0);
   const [historialPasos, setHistorialPasos] = useState(["bienvenida"]);
   const [ordenEscenarios, setOrdenEscenarios] = useState([]);
   const [pasoAnteriorAntesApoyo, setPasoAnteriorAntesApoyo] = useState("bienvenida");
@@ -145,6 +164,10 @@ export default function App() {
   const [errorOrientacion, setErrorOrientacion] = useState(null);
   const [ultimaPeticion, setUltimaPeticion] = useState(null);
   const [conversacion, setConversacion] = useState(null);
+  const [conversacionGuardada, setConversacionGuardada] = useState(
+    () => window.localStorage.getItem(CONVERSACION_STORAGE_KEY)
+  );
+  const [mensajeSesionExpirada, setMensajeSesionExpirada] = useState("");
   const operacionesUiRef = useRef(new Set());
 
   const adquirirOperacion = (clave) => {
@@ -156,6 +179,29 @@ export default function App() {
 
   const totalPasosEntrevista = TOTAL_ESCENARIOS_A_MOSTRAR + PASOS_FIJOS_FINALES.length;
 
+  const dispararProgresoNavegacion = () => {
+    setProgresoNavegacionId((actual) => actual + 1);
+  };
+
+  const setPaso = (nuevoPaso) => {
+    setPasoInterno(nuevoPaso);
+    dispararProgresoNavegacion();
+  };
+
+  const manejarSesionExpirada = () => {
+    window.localStorage.removeItem(CONVERSACION_STORAGE_KEY);
+    setConversacionGuardada(null);
+    setMensajeSesionExpirada(
+      "La sesión anterior expiró. Puedes iniciar una nueva conversación."
+    );
+    setConversacion(null);
+    setResultado(null);
+    setErrorOrientacion(null);
+    setUltimaPeticion(null);
+    setHistorialPasos(["bienvenida"]);
+    setPaso("bienvenida");
+  };
+
   const navegarA = (nuevoPaso) => {
     setPaso(nuevoPaso);
     setHistorialPasos((prev) =>
@@ -166,6 +212,7 @@ export default function App() {
   const handleAtras = () => {
     if (paso === "conversacion" && conversacion) {
       if (conversacion.vistaIndice != null && conversacion.vistaIndice > 0) {
+        dispararProgresoNavegacion();
         setConversacion((actual) => ({
           ...actual,
           vistaIndice: actual.vistaIndice - 1,
@@ -173,6 +220,7 @@ export default function App() {
         return;
       }
       if (conversacion.vistaIndice == null && conversacion.historial.length > 0) {
+        dispararProgresoNavegacion();
         setConversacion((actual) => ({
           ...actual,
           vistaIndice: actual.historial.length - 1,
@@ -192,6 +240,7 @@ export default function App() {
 
   const handleAvanzarHistorialConversacion = () => {
     if (!conversacion || conversacion.vistaIndice == null) return;
+    dispararProgresoNavegacion();
     setConversacion((actual) => ({
       ...actual,
       vistaIndice:
@@ -225,6 +274,9 @@ export default function App() {
 
   const iniciarEntrevista = async () => {
     if (!adquirirOperacion("solicitud")) return;
+    window.localStorage.removeItem(CONVERSACION_STORAGE_KEY);
+    setConversacionGuardada(null);
+    setMensajeSesionExpirada("");
     setCargando(true);
     setTipoCarga("iniciando");
     setPaso("cargando");
@@ -245,19 +297,9 @@ export default function App() {
       if (!conversacionId || !data?.siguiente_pregunta) {
         throw new Error("El servidor no devolvió un turno inicial válido.");
       }
-      setConversacion({
-        id: conversacionId,
-        turno_id: data.turno_id,
-        pregunta: data.siguiente_pregunta,
-        progreso: data.progreso || { respondidas: 0, total: 1 },
-        banco: data.banco || null,
-        historial: [],
-        reaccion_rumbo: data.reaccion_rumbo || "",
-        transicion: data.transicion || "",
-        atuendo: data.atuendo ?? null,
-        pose: data.pose ?? null,
-        vistaIndice: null,
-      });
+      window.localStorage.setItem(CONVERSACION_STORAGE_KEY, conversacionId);
+      setConversacionGuardada(conversacionId);
+      setConversacion(crearConversacionFrontend(data, conversacionId));
       setOrdenEscenarios([]);
       setHistorialPasos(["bienvenida", "conversacion"]);
       setPaso("conversacion");
@@ -269,6 +311,105 @@ export default function App() {
           error?.message || "No se pudo iniciar la conversación con Rumbo.",
       });
       setPaso("error_api");
+    } finally {
+      setCargando(false);
+      setTipoCarga(null);
+      liberarOperacion("solicitud");
+    }
+  };
+
+  const continuarConversacionGuardada = async () => {
+    const conversacionId = conversacionGuardada;
+    if (!conversacionId || !adquirirOperacion("solicitud")) return;
+
+    setMensajeSesionExpirada("");
+    setCargando(true);
+    setTipoCarga("continuando");
+    setPaso("cargando");
+    setConversacion(null);
+    setErrorOrientacion(null);
+    setUltimaPeticion({ tipo: "conversacion", conversacionId });
+    try {
+      const estado = await obtenerEstadoConversacion(conversacionId);
+      if (esModoConversacionV1(estado)) {
+        throw new Error("El servidor devolvió un flujo de conversación incompatible.");
+      }
+
+      switch (estado?.estado_conversacion) {
+        case "entrevistando":
+          if (!estado.siguiente_pregunta || !estado.turno_id) {
+            throw new Error("La sesión no devolvió una pregunta activa válida.");
+          }
+          setConversacion(crearConversacionFrontend(estado, conversacionId));
+          setHistorialPasos(["bienvenida", "conversacion"]);
+          setPaso("conversacion");
+          break;
+        case "lista_para_orientar":
+          setTipoCarga("orientando");
+          try {
+            await cargarOrientacionConversacion(conversacionId, estado.banco);
+          } catch (error) {
+            error.operacion = "orientar_conversacion";
+            throw error;
+          }
+          break;
+        case "aclarando":
+          if (!estado.resultado || typeof estado.resultado !== "object") {
+            throw new Error("La sesión no devolvió los resultados de la orientación.");
+          }
+          setResultado({
+            ...estado.resultado,
+            conversacion_id: conversacionId,
+            es_simulacion:
+              USA_MOCKS || estado.resultado.origen_mock === true,
+          });
+          setConversacion(null);
+          setResultadoSeq((numero) => numero + 1);
+          setPaso("resultados");
+          break;
+        case "finalizada":
+          if (estado.resultado?.estado === "apoyo") {
+            irAPantallaApoyo(
+              estado.resultado.mensaje || estado.mensaje || "",
+              false
+            );
+            break;
+          }
+          if (!estado.resultado || typeof estado.resultado !== "object") {
+            throw new Error("La sesión no devolvió los resultados de la orientación.");
+          }
+          setResultado({
+            ...estado.resultado,
+            conversacion_id: conversacionId,
+            es_simulacion:
+              USA_MOCKS || estado.resultado.origen_mock === true,
+          });
+          setConversacion(null);
+          setResultadoSeq((numero) => numero + 1);
+          setPaso("resultados");
+          break;
+        case "apoyo":
+          irAPantallaApoyo(
+            estado.resultado?.mensaje || estado.mensaje || "",
+            false
+          );
+          break;
+        default:
+          throw new Error("El servidor devolvió un estado de conversación desconocido.");
+      }
+    } catch (error) {
+      if (error?.status === 410) {
+        manejarSesionExpirada();
+      } else {
+        setErrorOrientacion({
+          tipo: error?.operacion || "conversacion",
+          conversacionId,
+          tipoError: error?.tipoError,
+          mensaje:
+            error?.message || "No se pudo recuperar la conversación guardada.",
+        });
+        setPaso("error_api");
+      }
     } finally {
       setCargando(false);
       setTipoCarga(null);
@@ -470,7 +611,7 @@ export default function App() {
             await sincronizarConversacion(origen.conversacionId, origen.banco);
           } catch (error) {
             if (error?.status === 410) {
-              await iniciarEntrevista();
+              manejarSesionExpirada();
               return;
             }
             setErrorOrientacion({
@@ -491,6 +632,10 @@ export default function App() {
         try {
           await cargarOrientacionConversacion(origen.conversacionId, origen.banco);
         } catch (error) {
+          if (error?.status === 410) {
+            manejarSesionExpirada();
+            return;
+          }
           setErrorOrientacion({
             tipo: "orientar_conversacion",
             conversacionId: origen.conversacionId,
@@ -755,6 +900,10 @@ export default function App() {
           orientando = errorSincronizacion?.operacion === "orientar_conversacion";
         }
       }
+      if (errorActual?.status === 410) {
+        manejarSesionExpirada();
+        return;
+      }
       setErrorOrientacion({
         tipo: orientando ? "orientar_conversacion" : "conversacion",
         conversacionId: conversacion.id,
@@ -791,9 +940,17 @@ export default function App() {
         });
         return;
       }
-      const data = resultado.conversacion_id
-        ? await continuarAclaracionConversacion(resultado.conversacion_id, payload)
-        : await continuarAclaracion(resultado.continuacion_id, payload);
+      let data;
+      try {
+        data = resultado.conversacion_id
+          ? await continuarAclaracionConversacion(resultado.conversacion_id, payload)
+          : await continuarAclaracion(resultado.continuacion_id, payload);
+      } catch (error) {
+        if (error?.status === 410 && resultado.conversacion_id) {
+          manejarSesionExpirada();
+        }
+        throw error;
+      }
       if (data?.estado === "apoyo") {
         irAPantallaApoyo(data.mensaje || "");
         return;
@@ -847,6 +1004,7 @@ export default function App() {
     setConversacion(null);
     setTipoCarga(null);
     setEstadoCargaTurno(null);
+    setMensajeSesionExpirada("");
     setPaso("bienvenida");
   };
 
@@ -866,7 +1024,9 @@ export default function App() {
     const idxOrden = ordenEscenarios.indexOf(escId);
     numeroPasoVisible = idxOrden >= 0 ? idxOrden + 1 : 1;
   } else if (modoConversacion) {
-    const pregunta = turnoVista?.pregunta_data || conversacion.pregunta;
+    const pregunta = turnoVista?.pregunta_data?.id === conversacion.pregunta?.id
+      ? conversacion.pregunta
+      : (turnoVista?.pregunta_data || conversacion.pregunta);
     escenarioActual = {
       id: pregunta.id,
       texto: pregunta.texto,
@@ -953,6 +1113,15 @@ export default function App() {
             : ""
       }`}
     >
+      {progresoNavegacionId > 0 && (
+        <div
+          key={progresoNavegacionId}
+          className="barra-progreso-navegacion"
+          aria-hidden="true"
+        >
+          <span />
+        </div>
+      )}
       <header className="topbar">
         <button type="button" className="marca-btn" onClick={handleReiniciar}>
           TuRumbo
@@ -977,8 +1146,11 @@ export default function App() {
       {paso === "bienvenida" && (
         <Bienvenida
           onIniciar={iniciarEntrevista}
+          onContinuar={continuarConversacionGuardada}
           onDemo={handleDemo}
           cargandoDemo={cargando}
+          puedeContinuar={Boolean(conversacionGuardada)}
+          mensajeSesionExpirada={mensajeSesionExpirada}
         />
       )}
 

@@ -186,11 +186,22 @@ export async function iniciarConversacion() {
 }
 
 export async function obtenerEstadoConversacion(conversacionId) {
-  return solicitar(
+  const estado = await solicitar(
     `/api/conversaciones/${encodeURIComponent(conversacionId)}`,
     {},
     { permitirFallback: true, reintentos: 1 }
   );
+  if (!estado?.resultado || typeof estado.resultado !== "object") return estado;
+
+  return {
+    ...estado,
+    resultado: normalizarRespuestaOrientacion({
+      conversacion_id: estado.conversacion_id || conversacionId,
+      resultado: estado.resultado,
+      aclaracion: estado.aclaracion,
+      origen_mock: estado.origen_mock,
+    }),
+  };
 }
 
 export async function responderTurnoConversacion(conversacionId, payload) {
