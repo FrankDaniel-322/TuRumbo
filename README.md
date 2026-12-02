@@ -108,7 +108,7 @@ deterministas y solo imprime conteos. Consulta el
 [contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP y
 la conexión con frontend siguen pendientes; Studio conserva sus demos sintéticas.
 
-El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración local y las pruebas utilizan datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`). La API HTTP, el `Buscador` real y el frontend siguen pendientes de integración.
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
 
 Desde la raíz, con Python 3.11:
 
