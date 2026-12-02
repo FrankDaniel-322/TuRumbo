@@ -359,6 +359,7 @@ export default function App() {
           }
           setResultado({
             ...estado.resultado,
+            aclaracion: estado.aclaracion,
             conversacion_id: conversacionId,
             es_simulacion:
               USA_MOCKS || estado.resultado.origen_mock === true,

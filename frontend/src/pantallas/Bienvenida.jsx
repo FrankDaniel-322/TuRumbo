@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import rumboSaluda from "../assets/mascota/rumbo_saluda.png";
-import pasoUno from "../assets/landing/1-Photoroom.png";
 import pasoDos from "../assets/landing/2-Photoroom.png";
 import pasoTres from "../assets/landing/3-Photoroom.png";
 import pasoCuatro from "../assets/landing/4-Photoroom.png";
 
-const IMAGENES_LANDING = [pasoUno, pasoDos, pasoTres, pasoCuatro];
+const IMAGENES_LANDING = [pasoDos, pasoTres, pasoCuatro];
 
 const PERFILES_DEMO = [
   { id: "P01", etiqueta: "P01", titulo: "Perfil tecnológico / lógico" },
@@ -226,7 +225,7 @@ export default function Bienvenida({
             >
               <img
                 src={imagen}
-                alt={`Información sobre TuRumbo, parte ${indice + 1} de 4`}
+                alt={`Información sobre TuRumbo, parte ${indice + 1} de ${IMAGENES_LANDING.length}`}
               />
               {indice === IMAGENES_LANDING.length - 1 && (
                 <div className="bienvenida-cierre-marca">
