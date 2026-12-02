@@ -24,9 +24,11 @@ export default function Mascota({
 }) {
   const sprite = resolverSpriteMascota({ atuendo, pose, area });
   const activos = mostrarBadges && !atuendo ? topAccesorios(conteo, 3) : [];
+  const posesAnimadas = ["saluda", "piensa", "celebra", "senala"];
+  const clasePose = posesAnimadas.includes(pose) ? ` mascota-pose-${pose}` : "";
 
   return (
-    <div className="mascota-wrapper">
+    <div className={`mascota-wrapper${clasePose}`}>
       <div
         className="mascota"
         style={{ "--mascota-size": `${size}px` }}

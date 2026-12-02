@@ -280,6 +280,22 @@ export async function solicitarMock(path, options = {}) {
     };
   }
 
+  if (method === "GET" && path === "/api/tutor") {
+    return {
+      perfiles: Object.entries(MOCK_PERFILES_DEMO).map(([perfilId, perfil]) => ({
+        perfil_id: perfilId,
+        caminos: perfil.caminos.slice(0, 3).map((camino, indice) => ({
+          ranking: camino.ranking ?? indice + 1,
+          carrera_id: camino.carrera_id,
+          nombre: camino.nombre,
+          tipo: camino.tipo,
+          opcion_para_explorar: camino.opcion_para_explorar === true,
+        })),
+      })),
+      origen_mock: true,
+    };
+  }
+
   if (method === "POST" && path === "/api/reaccion") {
     if (!/^e[1-8]$/.test(body.pregunta_id || "") || !body.texto_libre?.trim() || body.texto_libre.length > 1000) {
       throw errorMock(422, "ENTRADA_INVALIDA");

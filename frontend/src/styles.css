@@ -95,6 +95,10 @@ body {
   pointer-events: auto;
 }
 
+.app-shell-bienvenida .enlace-tutor {
+  pointer-events: auto;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -1641,5 +1645,348 @@ body {
     background: #fff;
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
     transform: none;
+  }
+}
+
+/* Estados de tutoría, resultados y adaptación a pantallas pequeñas. */
+.app-shell {
+  width: 100%;
+  min-width: 0;
+}
+
+.app-shell:not(.app-shell-bienvenida):not(.app-shell-preguntas) {
+  max-width: 1120px;
+}
+
+.enlace-tutor {
+  padding: 6px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.enlace-tutor:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.enlace-tutor:focus-visible,
+.enlace-apoyo:focus-visible,
+.btn:focus-visible,
+.camino-btn:focus-visible,
+.tab-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.mascota-pose-piensa .mascota-sprite {
+  animation: rumbo-pensando 2.2s ease-in-out infinite;
+}
+
+.mascota-pose-celebra .mascota-sprite {
+  animation: rumbo-celebra 700ms ease both;
+}
+
+.mascota-pose-saluda .mascota-sprite {
+  animation: rumbo-saluda 1.8s ease-in-out infinite;
+  transform-origin: 50% 80%;
+}
+
+@keyframes rumbo-pensando {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes rumbo-celebra {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+@keyframes rumbo-saluda {
+  0%, 100% { transform: rotate(0); }
+  35% { transform: rotate(-1.5deg); }
+  70% { transform: rotate(1.5deg); }
+}
+
+.estado-tutor {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: clamp(24px, 5vw, 48px) 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.estado-tutor .spinner {
+  margin-bottom: 0;
+}
+
+.estado-tutor-error {
+  border-color: var(--alerta);
+}
+
+.encabezado-tutor {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.encabezado-tutor h1 {
+  margin: 4px 0 8px;
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.15;
+}
+
+.encabezado-tutor .subtitulo {
+  max-width: 68ch;
+  margin-bottom: 0;
+}
+
+.tutor-perfiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
+}
+
+.tutor-perfil {
+  min-width: 0;
+  padding: clamp(16px, 2.2vw, 22px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgba(30, 22, 64, 0.07);
+}
+
+.tutor-perfil-cabecera {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tutor-perfil-cabecera h2 {
+  margin: 0;
+}
+
+.tutor-perfil-cabecera > span,
+.tutor-ranking {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.tutor-caminos {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutor-caminos li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+
+.tutor-caminos li strong {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.resumen-recomendaciones {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.probador-titulo {
+  margin: 6px 0;
+  font-weight: 750;
+}
+
+.camino-btn {
+  width: 100%;
+  min-width: 0;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.camino-nombre {
+  font-weight: 700;
+}
+
+.camino-area {
+  overflow-wrap: anywhere;
+}
+
+.tarjeta-camino,
+.vista-familia,
+.caja-preocupacion,
+.caja-comparacion,
+.familia-parrafada,
+.familia-cierre {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+
+.familia-caminos {
+  padding-left: 1.3rem;
+  line-height: 1.55;
+}
+
+.familia-caminos li + li {
+  margin-top: 6px;
+}
+
+.estado-envio-turno {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--primary);
+  font-weight: 650;
+}
+
+.estado-envio-turno .spinner {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  margin: 0;
+  border-width: 3px;
+  border-color: rgba(75, 50, 195, 0.2);
+  border-top-color: var(--primary);
+}
+
+.app-shell-bienvenida .bienvenida-personaje img {
+  animation: rumbo-saluda 1.8s ease-in-out infinite;
+  transform-origin: 50% 85%;
+}
+
+@media (min-width: 1280px) {
+  .layout-resultados {
+    grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+    gap: clamp(24px, 3vw, 36px);
+  }
+}
+
+@media (max-width: 480px) {
+  .app-shell:not(.app-shell-bienvenida) {
+    padding: 12px 12px 24px;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+  }
+
+  .topbar .marca-btn {
+    margin-right: auto;
+  }
+
+  .enlace-tutor,
+  .enlace-apoyo {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+
+  .pantalla {
+    padding: 16px;
+    border-radius: 16px;
+  }
+
+  .pantalla h2 {
+    overflow-wrap: anywhere;
+  }
+
+  .encabezado-tutor {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .encabezado-tutor > .btn {
+    width: 100%;
+  }
+
+  .tutor-perfiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabs-resultados {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tab-btn {
+    min-width: 0;
+    padding: 9px 7px;
+    overflow-wrap: anywhere;
+  }
+
+  .tarjeta-cabecera {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .acciones-finales .btn,
+  .acciones-aclaracion .btn {
+    flex: 1 1 100%;
+  }
+
+  .navegacion-pasos {
+    flex-wrap: wrap;
+  }
+
+  .navegacion-pasos .btn {
+    flex: 1 1 130px;
+    min-height: 44px;
+  }
+
+  .estado-envio-turno {
+    align-items: flex-start;
+    font-size: 0.9rem;
+  }
+
+  .curso-fila {
+    min-width: 0;
+  }
+
+  .notas-grupo {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

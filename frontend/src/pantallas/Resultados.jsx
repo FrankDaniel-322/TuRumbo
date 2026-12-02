@@ -35,6 +35,9 @@ export default function Resultados({
 
   const caminoActual = caminos[indiceActivo] || caminos[0] || null;
   const esSimulacion = datos.es_simulacion === true;
+  const esCatalogoSintetico =
+    caminos.length > 0 &&
+    caminos.every((camino) => camino.carrera_id?.startsWith("LAB-"));
   const verificado = !esSimulacion && datos.verificado === true;
   const noVerificadoReal = !esSimulacion && !verificado;
   const aclaracion = datos.aclaracion;
@@ -96,8 +99,25 @@ export default function Resultados({
 
       {datos.es_banco_demo && !esSimulacion && (
         <div className="aviso-verificacion" role="status">
-          Este recorrido usó el banco provisional de preguntas de demostración.
+          {esCatalogoSintetico
+            ? "Catálogo sintético independiente: estas opciones ficticias no corresponden al catálogo Manantial."
+            : "Este recorrido usó el banco provisional de preguntas de demostración."}
         </div>
+      )}
+
+      {esCatalogoSintetico && !esSimulacion && !datos.es_banco_demo && (
+        <div className="aviso-verificacion" role="status">
+          Catálogo sintético independiente: estas opciones ficticias no corresponden
+          al catálogo Manantial.
+        </div>
+      )}
+
+      {caminos.length > 0 && (
+        <p className="resumen-recomendaciones">
+          {caminos.length === 3
+            ? "Estas son tus tres opciones para explorar; no son una decisión definitiva."
+            : `Tienes ${caminos.length} ${caminos.length === 1 ? "opción" : "opciones"} para explorar; no son una decisión definitiva.`}
+        </p>
       )}
 
       <div className="layout-resultados">
@@ -108,12 +128,13 @@ export default function Resultados({
             pose="celebra"
             size={190}
           />
-          <p className="probador-titulo">Probar atuendo por camino:</p>
-          <div className="selector-caminos">
+          <p className="probador-titulo">Explora tus recomendaciones</p>
+          <div className="selector-caminos" aria-label="Recomendaciones disponibles">
             {caminos.map((cam, idx) => (
               <button
                 key={cam.carrera_id || idx}
                 type="button"
+                aria-label={`Recomendación ${cam.ranking ?? idx + 1}: ${cam.nombre || cam.carrera || "opción para explorar"}`}
                 className={`camino-btn ${idx === indiceActivo ? "activo" : ""}`}
                 onClick={() => {
                   setIndiceActivo(idx);
@@ -125,7 +146,9 @@ export default function Resultados({
                     Orden informado #{cam.ranking}
                   </span>
                 )}
-                {cam.carrera && <span className="camino-nombre">{cam.carrera}</span>}
+                {(cam.nombre || cam.carrera) && (
+                  <span className="camino-nombre">{cam.nombre || cam.carrera}</span>
+                )}
                 {cam.tipo && <span className="camino-area">{cam.tipo}</span>}
               </button>
             ))}
