@@ -53,7 +53,7 @@ $env:TURUMBO_CORS_ORIGENES = "http://localhost:5173,http://127.0.0.1:5173"
 | Método y ruta | Entrada | Respuesta 200 |
 |---|---|---|
 | `POST /api/conversaciones` | — | Inicia sesión con el banco activo (`banco-turumbo.json`, 11 preguntas adaptativas por defecto); devuelve `{"conversacion_id": str, "estado_conversacion": "entrevistando", "siguiente_pregunta": ..., "turno_id": str, "progreso": {"respondidas": 0, "total": 11}, "area_adaptativa": null, "banco": ...}`. |
-| `GET /api/conversaciones/{conversacion_id}` | — | Estado público actual y pregunta activa de la sesión. |
+| `GET /api/conversaciones/{conversacion_id}` | — | Estado público actual y pregunta activa de la sesión, más `resultado` (`null` mientras se entrevista; el resultado vigente tras orientar/aclarar). Base del botón **Continuar**. |
 | `POST /api/conversaciones/{conversacion_id}/respuestas` | `{"turno_id": str, "pregunta_id": str, "opciones": ["A"], "texto_libre": "...", "notas": {"Matemática": "AD", "Inglés": "No sé"}, "omitir": false}`. | Vista actualizada (`reaccion_rumbo`, `duda_resuelta`, `transicion`, `ultima_intencion`, `esperando_respuesta_misma_pregunta`, `siguiente_pregunta`, `turno_id`, `progreso`, `area_adaptativa`, `estado_conversacion`). |
 | `POST /api/conversaciones/{conversacion_id}/orientar` | Query opcional `?habilitar_aclaraciones=true` (default `true`). | Tras completar el cuestionario (`11` preguntas en `banco-turumbo.json` u `8` en `banco-demo.json`), devuelve `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica | ApoyoPublico>}`. |
 | `POST /api/conversaciones/{conversacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | Actualiza resultados con la aclaración o cierra si se omite: `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica>}`. |
@@ -103,3 +103,17 @@ Los errores tienen la forma `{"estado": "error", "codigo": "...", "mensaje": "..
 - **Empleabilidad e ingresos:** no se incluyen (no disponibles en fuentes autorizadas).
 - **Costos totales estimados, niveles de empate, cobertura y avisos del Buscador:** se mantienen internos hasta acordar su presentación en UI.
 - **Acuerdo pendiente de umbral de etiquetas y campo `atuendo`:** se mantiene el umbral vigente (`1` aparición) y `atuendo` permanece pendiente hasta subir los assets visuales de Rumbo.
+
+## Botón "Continuar" (guía para el frontend)
+
+El frontend guarda `conversacion_id` en `localStorage` al iniciar. Al abrir la app, si existe, muestra **Continuar** junto a **Iniciar** y llama a `GET /api/conversaciones/{id}`:
+
+| Respuesta | Qué hacer |
+|---|---|
+| 200, `estado_conversacion: "entrevistando"` | Ir a la pregunta `siguiente_pregunta` con su `turno_id` (progreso en `progreso`). |
+| 200, `"lista_para_orientar"` | Llamar a `POST .../orientar`. |
+| 200, `"aclarando"` | Mostrar `resultado` y la aclaración pendiente (`aclaracion`). |
+| 200, `"finalizada"` o `"apoyo"` | Mostrar `resultado` directamente. |
+| 410 `SESION_CADUCADA` | Borrar el `conversacion_id` guardado y ocultar **Continuar**. |
+
+Las conversaciones viven solo en memoria del backend (nunca en disco, por privacidad de los estudiantes) y se mantienen `TURUMBO_SESION_TTL_MIN` minutos sin actividad (120 por defecto). Si el backend se reinicia, la sesión se pierde y el GET devuelve 410.

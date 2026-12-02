@@ -386,7 +386,11 @@ def crear_app(
     app.state.perfiles = perfiles
     app.state.banco = banco
     app.state.modo_ia = modo_activo
-    app.state.sesiones_chat = _AlmacenSesiones()
+    try:  # tiempo que una conversación queda retomable con "Continuar" (minutos; 120 por defecto)
+        ttl_chat = max(1.0, float(os.getenv("TURUMBO_SESION_TTL_MIN", "120"))) * 60
+    except ValueError:
+        ttl_chat = 120 * 60.0
+    app.state.sesiones_chat = _AlmacenSesiones(ttl_segundos=ttl_chat)
     app.state.sesiones_aclaracion = _AlmacenSesiones()
     app.add_middleware(
         CORSMiddleware,
@@ -586,7 +590,8 @@ def crear_app(
         if sesion is None:
             return _error(410, SESION_CADUCADA)
         vista = await asyncio.to_thread(sesion.vista)
-        return {"conversacion_id": conversacion_id, **vista}
+        resultado = await asyncio.to_thread(sesion.resultado_vigente)
+        return {"conversacion_id": conversacion_id, **vista, "resultado": resultado}
 
     @app.post(
         "/api/conversaciones/{conversacion_id}/respuestas",
