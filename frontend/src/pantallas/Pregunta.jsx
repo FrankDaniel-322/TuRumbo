@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Mascota from "../components/Mascota";
 
 const LETRAS = ["A", "B", "C", "D", "E", "F"];
@@ -23,6 +23,7 @@ export default function Pregunta({
   modoConversacion = false,
   conversacion = null,
   onEnviarTurno,
+  estadoCargaTurno = null,
   onAvanzarHistorial,
 }) {
   const respEsc = escenario
@@ -39,9 +40,11 @@ export default function Pregunta({
 
   const [enviandoReaccion, setEnviandoReaccion] = useState(false);
   const [avanzando, setAvanzando] = useState(false);
+  const [pasoCarga, setPasoCarga] = useState(0);
 
   const turnoVista = conversacion?.turnoVista || null;
   const soloLectura = modoConversacion && Boolean(turnoVista);
+  const bloqueado = soloLectura || Boolean(estadoCargaTurno);
   const opcionesSel = turnoVista?.opciones || respEsc?.opciones || [];
   const textoLibre = turnoVista?.texto_libre ?? respEsc?.texto_libre ?? "";
   const fortalezasSel = respuestas.fortalezas || [];
@@ -71,8 +74,16 @@ export default function Pregunta({
   const porcentaje = Math.round((numeroPaso / Math.max(totalPasos, 1)) * 100);
   const maxSel = escenario?.max ?? escenario?.max_seleccion ?? 2;
 
+  useEffect(() => {
+    if (!estadoCargaTurno) return undefined;
+    const timer = window.setInterval(() => {
+      setPasoCarga((actual) => Math.min(actual + 1, 2));
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, [estadoCargaTurno]);
+
   const toggleOpcion = (opcionId) => {
-    if (!escenario || soloLectura) return;
+    if (!escenario || bloqueado) return;
     let siguientes;
     if (opcionesSel.includes(opcionId)) {
       siguientes = opcionesSel.filter((id) => id !== opcionId);
@@ -99,7 +110,7 @@ export default function Pregunta({
   };
 
   const handleTextoLibreChange = (valor) => {
-    if (!escenario || soloLectura) return;
+    if (!escenario || bloqueado) return;
     const textoTrim = valor.trim();
     const mismoTextoReaccionado =
       Boolean(textoTrim) && textoTrim === (respEsc?.texto_reaccionado || "");
@@ -130,7 +141,7 @@ export default function Pregunta({
   const handlePedirReaccion = async () => {
     if (
       !escenario ||
-      soloLectura ||
+      bloqueado ||
       !textoLibre.trim() ||
       enviandoReaccion ||
       avanzando
@@ -160,6 +171,7 @@ export default function Pregunta({
   };
 
   const cambiarNota = (curso, nota) => {
+    if (bloqueado) return;
     const siguientes = { ...notasSel, [curso]: nota };
     onGuardarNotas(siguientes, false);
   };
@@ -169,7 +181,7 @@ export default function Pregunta({
   };
 
   const handleSiguiente = async () => {
-    if (avanzando || enviandoReaccion) return;
+    if (avanzando || enviandoReaccion || estadoCargaTurno) return;
 
     if (tipoPaso === "escenario" && escenario) {
       if (soloLectura) {
@@ -238,7 +250,7 @@ export default function Pregunta({
   };
 
   const handleOmitir = async () => {
-    if (avanzando || enviandoReaccion) return;
+    if (avanzando || enviandoReaccion || estadoCargaTurno) return;
     setAvanzando(true);
     try {
       await onEnviarTurno(escenario.id, [], "", undefined, true);
@@ -256,6 +268,17 @@ export default function Pregunta({
     conversacion?.duda_resuelta ||
     conversacion?.reaccion_rumbo ||
     "";
+  const mensajesCarga = estadoCargaTurno === "orientando"
+    ? [
+        "Rumbo está conectando tus respuestas con opciones para explorar…",
+        "Estamos preparando las recomendaciones finales…",
+        "La orientación puede tardar un momento; conservamos tus respuestas.",
+      ]
+    : [
+        "Rumbo está revisando tu respuesta…",
+        "Estamos preparando la siguiente pregunta…",
+        "La respuesta puede tardar un momento; no hace falta enviarla otra vez.",
+      ];
 
   return (
     <section className="pantalla entrevista">
@@ -343,7 +366,7 @@ export default function Pregunta({
                               type="button"
                               aria-pressed={actual === nota}
                               className={`nota-btn ${actual === nota ? "activa" : ""}`}
-                              disabled={soloLectura}
+                              disabled={bloqueado}
                               onClick={() => cambiarNota(curso, nota)}
                             >
                               {nota}
@@ -364,7 +387,7 @@ export default function Pregunta({
                         key={op.id || idx}
                         type="button"
                         aria-pressed={activa}
-                        disabled={soloLectura}
+                        disabled={bloqueado}
                         className={`opcion-card ${activa ? "seleccionada" : ""}`}
                         onClick={() => toggleOpcion(op.id)}
                       >
@@ -385,14 +408,14 @@ export default function Pregunta({
                     type="text"
                     maxLength={1000}
                     value={textoLibre}
-                    readOnly={soloLectura}
+                    readOnly={bloqueado}
                     onChange={(e) => handleTextoLibreChange(e.target.value)}
                     placeholder="Si ninguna opción encaja exacto, cuéntalo aquí..."
                   />
                   <button
                     type="button"
                     className="btn btn-secundario"
-                    disabled={!textoLibre.trim() || enviandoReaccion || avanzando}
+                    disabled={!textoLibre.trim() || enviandoReaccion || avanzando || Boolean(estadoCargaTurno)}
                     onClick={handlePedirReaccion}
                   >
                     {enviandoReaccion
@@ -579,11 +602,17 @@ export default function Pregunta({
 
         </div>
       </div>
+      {estadoCargaTurno && (
+        <p className="estado-envio-turno" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          {mensajesCarga[pasoCarga]}
+        </p>
+      )}
       <div className="navegacion-pasos">
         <button
           type="button"
           className="btn btn-secundario"
-          disabled={avanzando}
+          disabled={avanzando || Boolean(estadoCargaTurno)}
           onClick={onAtras}
         >
           Atrás
@@ -594,6 +623,7 @@ export default function Pregunta({
           disabled={
             avanzando ||
             enviandoReaccion ||
+            Boolean(estadoCargaTurno) ||
             (modoConversacion &&
               !soloLectura &&
               tipoPaso === "escenario" &&
@@ -617,7 +647,7 @@ export default function Pregunta({
           <button
             type="button"
             className="btn btn-secundario"
-            disabled={avanzando || enviandoReaccion}
+            disabled={avanzando || enviandoReaccion || Boolean(estadoCargaTurno)}
             onClick={handleOmitir}
           >
             Omitir pregunta

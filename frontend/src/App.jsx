@@ -20,6 +20,7 @@ import Bienvenida from "./pantallas/Bienvenida";
 import Pregunta from "./pantallas/Pregunta";
 import Cargando from "./pantallas/Cargando";
 import Resultados from "./pantallas/Resultados";
+import Tutor from "./pantallas/Tutor";
 import Apoyo from "./pantallas/Apoyo";
 import "./styles.css";
 
@@ -139,6 +140,8 @@ export default function App() {
   const [resultado, setResultado] = useState(null);
   const [resultadoSeq, setResultadoSeq] = useState(0);
   const [cargando, setCargando] = useState(false);
+  const [tipoCarga, setTipoCarga] = useState(null);
+  const [estadoCargaTurno, setEstadoCargaTurno] = useState(null);
   const [errorOrientacion, setErrorOrientacion] = useState(null);
   const [ultimaPeticion, setUltimaPeticion] = useState(null);
   const [conversacion, setConversacion] = useState(null);
@@ -223,6 +226,8 @@ export default function App() {
   const iniciarEntrevista = async () => {
     if (!adquirirOperacion("solicitud")) return;
     setCargando(true);
+    setTipoCarga("iniciando");
+    setPaso("cargando");
     setConversacion(null);
     setErrorOrientacion(null);
     setUltimaPeticion(null);
@@ -266,6 +271,7 @@ export default function App() {
       setPaso("error_api");
     } finally {
       setCargando(false);
+      setTipoCarga(null);
       liberarOperacion("solicitud");
     }
   };
@@ -299,6 +305,7 @@ export default function App() {
     setErrorOrientacion(null);
     setPaso("cargando");
     setCargando(true);
+    setTipoCarga("orientando");
     try {
       const payloadLimpio = {
         escenarios: (payloadRespuestas.escenarios || []).map(
@@ -339,6 +346,7 @@ export default function App() {
       setPaso("error_api");
     } finally {
       setCargando(false);
+      setTipoCarga(null);
       liberarOperacion("solicitud");
     }
   };
@@ -349,6 +357,7 @@ export default function App() {
     setUltimaPeticion({ tipo: "demo", perfilId });
     setPaso("cargando");
     setCargando(true);
+    setTipoCarga("demo");
     try {
       const data = await cargarDemoPerfil(perfilId);
       if (data?.estado === "apoyo" || data?.alerta_bienestar === true) {
@@ -369,6 +378,7 @@ export default function App() {
       setPaso("error_api");
     } finally {
       setCargando(false);
+      setTipoCarga(null);
       liberarOperacion("solicitud");
     }
   };
@@ -379,28 +389,33 @@ export default function App() {
       conversacionId,
       banco,
     });
-    const data = await orientarConversacion(conversacionId);
-    if (data?.estado === "apoyo") {
-      irAPantallaApoyo(data.mensaje || data.reaccion_rumbo || "", false);
-      return;
+    setEstadoCargaTurno("orientando");
+    try {
+      const data = await orientarConversacion(conversacionId);
+      if (data?.estado === "apoyo") {
+        irAPantallaApoyo(data.mensaje || data.reaccion_rumbo || "", false);
+        return;
+      }
+      if (data?.estado === "error") {
+        const error = new Error(data.mensaje || "No se pudo completar la orientación.");
+        error.code = data.codigo;
+        throw error;
+      }
+      if (!Array.isArray(data?.caminos) || data.caminos.length === 0) {
+        throw new Error("El servidor no devolvió recomendaciones verificadas.");
+      }
+      setResultado({
+        ...data,
+        conversacion_id: conversacionId,
+        es_simulacion: USA_MOCKS || data.origen_mock === true,
+        es_banco_demo: banco?.demostracion === true || data.banco?.demostracion === true,
+      });
+      setResultadoSeq((numero) => numero + 1);
+      setConversacion(null);
+      setPaso("resultados");
+    } finally {
+      setEstadoCargaTurno(null);
     }
-    if (data?.estado === "error") {
-      const error = new Error(data.mensaje || "No se pudo completar la orientación.");
-      error.code = data.codigo;
-      throw error;
-    }
-    if (!Array.isArray(data?.caminos) || data.caminos.length === 0) {
-      throw new Error("El servidor no devolvió recomendaciones verificadas.");
-    }
-    setResultado({
-      ...data,
-      conversacion_id: conversacionId,
-      es_simulacion: USA_MOCKS || data.origen_mock === true,
-      es_banco_demo: banco?.demostracion === true || data.banco?.demostracion === true,
-    });
-    setResultadoSeq((numero) => numero + 1);
-    setConversacion(null);
-    setPaso("resultados");
   };
 
   const sincronizarConversacion = async (conversacionId, banco = null) => {
@@ -624,8 +639,10 @@ export default function App() {
       irAPantallaApoyo();
       return;
     }
+    if (!adquirirOperacion("turno-conversacion")) return;
 
     let orientando = false;
+    setEstadoCargaTurno("turno");
     try {
       const respuesta = await responderTurnoConversacion(conversacion.id, {
         turno_id: conversacion.turno_id,
@@ -748,6 +765,9 @@ export default function App() {
           "No se pudo continuar la conversación. Revisa tu respuesta e inténtalo nuevamente.",
       });
       setPaso("error_api");
+    } finally {
+      setEstadoCargaTurno(null);
+      liberarOperacion("turno-conversacion");
     }
   };
 
@@ -825,6 +845,8 @@ export default function App() {
     setMensajeApoyo("");
     setResultado(null);
     setConversacion(null);
+    setTipoCarga(null);
+    setEstadoCargaTurno(null);
     setPaso("bienvenida");
   };
 
@@ -937,6 +959,14 @@ export default function App() {
         </button>
         <button
           type="button"
+          className="enlace-tutor"
+          onClick={() => setPaso("tutor")}
+          disabled={cargando || Boolean(estadoCargaTurno)}
+        >
+          Panel tutor
+        </button>
+        <button
+          type="button"
           className="enlace-apoyo"
           onClick={() => irAPantallaApoyo("", false)}
         >
@@ -954,7 +984,7 @@ export default function App() {
 
       {tipoPaso && (
         <Pregunta
-          key={`${paso}-${escenarioActual?.id || ""}-${turnoVista?.pregunta_id || ""}`}
+          key={`${paso}-${escenarioActual?.id || ""}-${turnoVista?.pregunta_id || ""}-${estadoCargaTurno || ""}`}
           tipoPaso={tipoPaso}
           escenario={escenarioActual}
           numeroPaso={Math.min(
@@ -988,13 +1018,18 @@ export default function App() {
               : null
           }
           onEnviarTurno={handleEnviarTurnoConversacion}
+          estadoCargaTurno={estadoCargaTurno}
           onAvanzarHistorial={handleAvanzarHistorialConversacion}
           onAtras={handleAtras}
           catalogo={preguntasData}
         />
       )}
 
-      {paso === "cargando" && <Cargando />}
+      {paso === "cargando" && <Cargando tipo={tipoCarga} />}
+
+      {paso === "tutor" && (
+        <Tutor onVolver={() => setPaso("bienvenida")} />
+      )}
 
       {paso === "error_api" && errorOrientacion && (
         <section className="pantalla error-api-card" role="alert">

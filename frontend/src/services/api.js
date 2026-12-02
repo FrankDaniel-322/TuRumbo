@@ -173,6 +173,10 @@ export async function cargarDemoPerfil(perfilId) {
   return normalizarRespuestaOrientacion(data);
 }
 
+export async function cargarPanelTutor() {
+  return solicitar("/api/tutor", {}, { reintentos: 1 });
+}
+
 export async function iniciarConversacion() {
   return solicitar(
     "/api/conversaciones",
