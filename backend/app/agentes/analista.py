@@ -95,8 +95,16 @@ class Analista:
                 )
         presupuesto = r.presupuesto_mensual_soles
         if presupuesto is None and r.presupuesto_rango:
-            limites = {"0-300": 300, "300-600": 600, "600-1000": 1000, "1000-1500": 1500}
-            presupuesto = limites.get(r.presupuesto_rango)  # 'no-se' y rango abierto: desconocido
+            limites = {
+                "0": 0.0,
+                "0-300": 300.0,
+                "0-500": 500.0,
+                "300-600": 600.0,
+                "500-1000": 1000.0,
+                "600-1000": 1000.0,
+                "1000-1500": 1500.0,
+            }
+            presupuesto = limites.get(r.presupuesto_rango)  # '1000+', '1500+' y 'no-se': desconocido (None)
         return Perfil(
             intereses=intereses,
             fortalezas=fortalezas,

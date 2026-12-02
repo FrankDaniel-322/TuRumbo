@@ -8,7 +8,7 @@ from app.agentes.entrevistador import Entrevistador
 from app.catalogo_manantial import RUTA_CARRERAS, RUTA_PERFILES
 from app.dialogo import BancoPreguntas
 from app.integracion import InterpreteLocal
-from app.main import RUTA_BANCO_POR_DEFECTO, _cargar_banco, crear_app
+from app.main import RUTA_BANCO_DEMO, _cargar_banco, crear_app
 from app.vocabulario import Vocabulario
 from test_api import FlujoFalso, cliente, resultado_verificado
 from test_integracion_backend import construir_sintetico
@@ -16,7 +16,7 @@ from test_integracion_backend import construir_sintetico
 
 def cliente_conversacional():
     flujo = construir_sintetico()
-    banco = BancoPreguntas.cargar(RUTA_BANCO_POR_DEFECTO)
+    banco = BancoPreguntas.cargar(RUTA_BANCO_DEMO)
     flujo.analista.opciones = banco.mapa_opciones()
     vocab = Vocabulario(set(flujo.analista.vocabulario.intereses) | {"crear prototipos", "explorar materiales"})
     flujo.analista.vocabulario = vocab
@@ -183,7 +183,7 @@ def test_orientar_con_aclaracion_opcional_y_cors_vite():
 
 
 def test_banco_definitivo_intercambiable_por_variable_de_entorno(tmp_path, monkeypatch):
-    banco = json.loads(RUTA_BANCO_POR_DEFECTO.read_text(encoding="utf-8"))
+    banco = json.loads(RUTA_BANCO_DEMO.read_text(encoding="utf-8"))
     banco["version"] = "banco-personalizado-v2"
     banco["preguntas"][0]["alternativas"][0]["id"] = "alt_custom"
     ruta = tmp_path / "banco-personalizado.json"
@@ -202,9 +202,10 @@ reales = pytest.mark.skipif(
 
 
 @reales
-def test_api_real_con_banco_demo_conversaciones_y_orientar_entrevista():
+def test_api_real_con_banco_demo_conversaciones_y_orientar_entrevista(monkeypatch):
     from app.main import crear_app as fabrica_app
 
+    monkeypatch.setenv("TURUMBO_BANCO_PREGUNTAS", str(RUTA_BANCO_DEMO))
     with TestClient(fabrica_app()) as c:
         # 1. /api/orientar acepta escenario con opción real de banco-demo.json
         r_dir = c.post("/api/orientar", json={"escenarios": [{"id": "e1", "opciones": ["crear"]}]})

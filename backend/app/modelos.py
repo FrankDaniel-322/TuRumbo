@@ -2,20 +2,34 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
+SLUGS_AREA_BLOQUE_B: dict[str, str] = {
+    "arte_diseno": "Arte y diseño",
+    "tecnologia": "Tecnología",
+    "ingenieria": "Ingeniería",
+    "salud": "Salud",
+    "negocios": "Negocios",
+    "sociales_comunicacion": "Sociales y comunicación",
+    "industria": "Industria",
+    "servicios": "Servicios",
+}
+AREA_A_SLUG_BLOQUE_B: dict[str, str] = {v: k for k, v in SLUGS_AREA_BLOQUE_B.items()}
+_GRUPO_SLUGS_B = "|".join(SLUGS_AREA_BLOQUE_B)
+PATRON_ID_PREGUNTA = rf"^(?:e[1-8]|a[1-5]|b[12]_(?:{_GRUPO_SLUGS_B})|c[1-4])$"
+
 
 class Modelo(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
 class Escenario(Modelo):
-    id: str = Field(pattern=r"^e[1-8]$")
+    id: str = Field(pattern=PATRON_ID_PREGUNTA)
     opciones: list[str] = Field(default_factory=list, max_length=8)
     texto_libre: str | None = Field(default=None, max_length=1000)
     etiquetas_extra: list[str] = Field(default_factory=list, max_length=10)
 
 
 class Solicitud(Modelo):
-    escenarios: list[Escenario] = Field(default_factory=list, max_length=8)
+    escenarios: list[Escenario] = Field(default_factory=list, max_length=11)
     intereses: list[str] = Field(default_factory=list, max_length=50)
     fortalezas: list[str] = Field(default_factory=list, max_length=50)
     notas: dict[str, Literal['AD', 'A', 'B', 'C']] = Field(default_factory=dict)

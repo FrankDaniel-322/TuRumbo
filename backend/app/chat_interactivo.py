@@ -330,8 +330,10 @@ def construir_entorno_laboratorio(
     sesion = SesionConversacion(
         banco,
         entrevistador,
-        permitir_llm_sintetico=autorizar_llm,
+        permitir_llm_sintetico=(modo != "modelo_local" and autorizar_llm),
+        permitir_llm_local=(modo == "modelo_local"),
         llm_en_alternativas=False,
+        catalogo=catalogo,
     )
     return {
         "modo": modo,
@@ -351,6 +353,16 @@ def _parsear_entrada_pregunta(texto: str, vista: dict) -> dict:
     crudo = texto.strip()
     if crudo in ("/omitir", "omitir"):
         return {"turno_id": vista["turno_id"], "pregunta_id": pregunta["id"], "omitir": True}
+
+    if pregunta.get("tipo_respuesta") == "notas_cursos":
+        notas: dict[str, str] = {}
+        for trozo in re.split(r"[,;\n]+", crudo):
+            if ":" in trozo:
+                curso, val = [x.strip() for x in trozo.split(":", 1)]
+                if curso and val:
+                    notas[curso] = val
+        if notas:
+            return {"turno_id": vista["turno_id"], "pregunta_id": pregunta["id"], "notas": notas}
 
     parte_op = crudo
     parte_libre = ""
@@ -515,13 +527,7 @@ class ControladorChatInteractivo:
         flujo = self.entorno["flujo"]
         salida = ses.orientar(flujo, habilitar_aclaraciones=True, diagnosticar=diagnostico_laboratorio)
         # Reconstruye el paquete de grounding para inspección sin repetir llamadas al LLM.
-        solicitud_local = {
-            "escenarios": [
-                {"id": r["pregunta_id"], "opciones": [], "texto_libre": None}
-                for r in ses._historial
-            ],
-            "intereses": list(ses._intereses_vigentes) + list(getattr(ses, "_intereses_no_reconocidos", [])),
-        }
+        solicitud_local = ses._construir_solicitud(reinterpretar_texto=False)
         perfil = flujo.analista.analizar(solicitud_local)
         if ses._cambios_opinion:
             for c in ses._cambios_opinion:

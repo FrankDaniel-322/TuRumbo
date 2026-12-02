@@ -21,6 +21,10 @@
           "maxItems": 5,
           "title": "Etiquetas",
           "type": "array"
+        },
+        "valor_solicitud": {
+          "default": null,
+          "title": "Valor Solicitud"
         }
       },
       "required": [
@@ -34,7 +38,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "pattern": "^e[1-8]$",
+          "pattern": "^(?:e[1-8]|a[1-5]|b[12]_(?:arte_diseno|tecnologia|ingenieria|salud|negocios|sociales_comunicacion|industria|servicios)|c[1-4])$",
           "title": "Id",
           "type": "string"
         },
@@ -49,7 +53,6 @@
             "$ref": "#/$defs/OpcionBase"
           },
           "maxItems": 8,
-          "minItems": 1,
           "title": "Alternativas",
           "type": "array"
         },
@@ -65,12 +68,84 @@
           "default": true,
           "title": "Permite Texto Libre",
           "type": "boolean"
+        },
+        "bloque": {
+          "anyOf": [
+            {
+              "enum": [
+                "A",
+                "B",
+                "C"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bloque"
+        },
+        "area": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Area"
+        },
+        "tipo_respuesta": {
+          "default": "situacion",
+          "enum": [
+            "situacion",
+            "notas_cursos",
+            "opcion_unica"
+          ],
+          "title": "Tipo Respuesta",
+          "type": "string"
+        },
+        "campo_solicitud": {
+          "anyOf": [
+            {
+              "enum": [
+                "notas",
+                "presupuesto",
+                "preferencia",
+                "preocupacion"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Campo Solicitud"
+        },
+        "cursos": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Cursos",
+          "type": "array"
+        },
+        "escala": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "title": "Escala",
+          "type": "array"
         }
       },
       "required": [
         "id",
-        "texto",
-        "alternativas"
+        "texto"
       ],
       "title": "PreguntaBase",
       "type": "object"
@@ -114,16 +189,44 @@
       "items": {
         "$ref": "#/$defs/PreguntaBase"
       },
-      "maxItems": 8,
-      "minItems": 8,
       "title": "Preguntas",
       "type": "array"
+    },
+    "bloque_a": {
+      "items": {
+        "$ref": "#/$defs/PreguntaBase"
+      },
+      "title": "Bloque A",
+      "type": "array"
+    },
+    "bloque_b": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/PreguntaBase"
+        },
+        "type": "array"
+      },
+      "title": "Bloque B",
+      "type": "object"
+    },
+    "bloque_c": {
+      "items": {
+        "$ref": "#/$defs/PreguntaBase"
+      },
+      "title": "Bloque C",
+      "type": "array"
+    },
+    "mensajes_bloque": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Mensajes Bloque",
+      "type": "object"
     }
   },
   "required": [
     "version",
-    "demostracion",
-    "preguntas"
+    "demostracion"
   ],
   "title": "BancoPreguntas",
   "type": "object"

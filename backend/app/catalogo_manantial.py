@@ -87,3 +87,16 @@ def vocabulario_manantial(catalogo: CatalogoCSV) -> Vocabulario:
     for datos in catalogo.snapshot().values():
         intereses.update(lista(datos["intereses_afines"]))
     return Vocabulario(intereses, set(FORTALEZAS), ALIAS_APROBADOS)
+
+
+def mapa_etiquetas_por_area(catalogo) -> dict[str, dict[str, int]]:
+    """Devuelve {etiqueta_interes: {area: cantidad_carreras}} a partir del catálogo autorizado."""
+    mapa: dict[str, dict[str, int]] = {}
+    for _, datos in sorted(catalogo.snapshot().items()):
+        area = str(datos.get("area") or "").strip()
+        if not area:
+            continue
+        for etiqueta in lista(datos.get("intereses_afines", "")):
+            conteos = mapa.setdefault(etiqueta, {})
+            conteos[area] = conteos.get(area, 0) + 1
+    return mapa

@@ -104,12 +104,17 @@ class Verificador:
             for otro_id in ids_recomendados - {camino.carrera_id}:
                 if re.search(rf'\b{re.escape(normalizar(otro_id))}\b', texto_completo_norm):
                     errores.append('Atribución cruzada: se menciona otra carrera en esta explicación')
+            nombre_propio = normalizar(camino.hechos.nombre)
+            texto_sin_propio = (
+                re.sub(rf'\b{re.escape(nombre_propio)}\b', ' ', texto_completo_norm)
+                if nombre_propio
+                else texto_completo_norm
+            )
             for otro in paquete.caminos:
                 if otro.carrera_id == camino.carrera_id:
                     continue
                 nombre_otro = normalizar(otro.hechos.nombre)
-                nombre_propio = normalizar(camino.hechos.nombre)
-                if nombre_otro and nombre_otro != nombre_propio and re.search(rf'\b{re.escape(nombre_otro)}\b', texto_completo_norm):
+                if nombre_otro and nombre_otro != nombre_propio and re.search(rf'\b{re.escape(nombre_otro)}\b', texto_sin_propio):
                     errores.append('Datos o nombre de otra carrera atribuidos a esta opción')
                 tipo_otro = normalizar(otro.hechos.tipo)
                 tipo_propio = normalizar(camino.hechos.tipo)

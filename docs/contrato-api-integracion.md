@@ -8,18 +8,17 @@ pública, validada con Pydantic, en `contrato_publico.py`.
 ## POST /api/orientar
 
 Entrada: objeto `Solicitud`. Todos los campos son opcionales: `escenarios`
-(hasta ocho, IDs e1–e8, opciones, texto libre hasta 1000 caracteres), `intereses`,
+(hasta once elementos: IDs `a1`–`a5`, `b1_<area>`/`b2_<area>`, `c1`–`c4`, y compatible con legado `e1`–`e8`, opciones y texto libre hasta 1000 caracteres), `intereses`,
 `fortalezas`, `notas` (curso → AD/A/B/C), `grado`, `ciudad`, `preferencia`,
 `presupuesto_rango`, `presupuesto_mensual_soles`, `preocupacion`.
 Los campos desconocidos se rechazan. Las opciones fijas deben venir del
-diccionario acordado con Frontend; no se adivinan y `etiquetas_extra` se ignora.
+diccionario acordado con Frontend (`banco.mapa_opciones()`); no se adivinan y `etiquetas_extra` se ignora.
 La fábrica acepta ese diccionario por inyección. Los alias de intereses no
-se completan sin aprobación; consumo de medios no implica creación.
+se completan sin aprobación; consumo de medios no implica creación. Mientras no exista otro acuerdo, cada etiqueta declarada una o más veces cuenta como interés en el motor.
 
 El presupuesto es el **máximo mensual educativo declarado**, nunca ingresos
 familiares. `0` es válido y conocido; omitido o `null` significa desconocido.
-Rangos cerrados: `0-300`, `300-600`, `600-1000`, `1000-1500` producen su límite
-superior. `no-se` y `1500+` producen máximo desconocido (`None`): no se inventa
+Rangos cerrados: `0` (`0`), `0-300` (`300`), `0-500` (`500`), `300-600` (`600`), `500-1000` (`1000`), `600-1000` (`1000`), `1000-1500` (`1500`). `no-se`, `1000+` y `1500+` producen máximo desconocido (`None`): no se inventa
 un tope ni se asigna cero. En esta versión el valor numérico explícito tiene
 prioridad sobre el rango, incluso si es cero. Frontend debe enviar uno de los
 dos para evitar ambigüedad. La asequibilidad es un criterio de orientación,
@@ -49,14 +48,11 @@ totales estimados hasta acordar su presentación y supuesto de meses pagados.
 
 ## POST /api/reaccion
 
-Entrada: `ReaccionSolicitud`, con `pregunta_id` e1–e8 y `texto_libre` de 1–1000
+Entrada: `ReaccionSolicitud`, con `pregunta_id` (`a1`–`a5`, `b1_<area>`, `b2_<area>`, `c1`–`c4` o `e1`–`e8`) y `texto_libre` de 1–1000
 caracteres. Respuesta normal HTTP 200: `estado: reaccion`, `frase`, `etiquetas`
 validadas y `alerta_bienestar: false`.
 
-La integración local sin LLM devuelve una frase neutral y lista vacía: no
-afirma interpretar semánticamente texto libre. Las respuestas estructuradas y
-los perfiles CSV sí se procesan con el Buscador real. Un intérprete LLM futuro
-requiere autorización de datos y proveedor; esta fábrica no lo crea.
+El modo `determinista` por defecto devuelve una frase neutral sin inferencia externa; el modo explícito `TURUMBO_MODO_IA=ollama_local` ejecuta inferencia real en loopback sobre `qwen3:4b-instruct-2507-q4_K_M` con respaldo determinista ante error de transporte, informando el origen en `X-TuRumbo-IA-Modo` y `X-TuRumbo-IA-Origen`. Los proveedores externos solo se habilitan sobre fixtures sintéticas autorizadas sin CSV de Manantial.
 
 ## Apoyo y errores para ambos endpoints
 

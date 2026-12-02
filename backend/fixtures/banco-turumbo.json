@@ -1,0 +1,717 @@
+{
+  "version": "turumbo_definitivo_v1",
+  "demostracion": false,
+  "mensajes_bloque": {
+    "A": "No hay respuestas malas, solo las tuyas.",
+    "B": "Cada respuesta tuya abre preguntas pensadas para explorar tu área con más calma.",
+    "C": "Ya casi terminamos; veamos ahora tu contexto real para afinar las opciones."
+  },
+  "bloque_a": [
+    {
+      "id": "a1",
+      "bloque": "A",
+      "texto": "Se fue el wifi en tu casa toda la tarde. ¿Qué haces?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Me pongo a dibujar o a crear algo.",
+          "etiquetas": ["dibujar", "creatividad", "diseño"]
+        },
+        {
+          "id": "B",
+          "texto": "Desarmo algo para ver cómo funciona o lo arreglo.",
+          "etiquetas": ["armar cosas", "reparar equipos", "máquinas"]
+        },
+        {
+          "id": "C",
+          "texto": "Busco a alguien de mi familia o amigos para conversar o ayudar en algo.",
+          "etiquetas": ["ayudar a personas", "escuchar"]
+        },
+        {
+          "id": "D",
+          "texto": "Me pongo a ordenar mis cosas o a planear la semana.",
+          "etiquetas": ["organizar", "orden"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "a2",
+      "bloque": "A",
+      "texto": "En un trabajo grupal del colegio, tú normalmente...",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Hago la presentación y que se vea bonita.",
+          "etiquetas": ["diseño", "creatividad"]
+        },
+        {
+          "id": "B",
+          "texto": "Organizo al grupo y reparto las tareas.",
+          "etiquetas": ["liderar", "organizar"]
+        },
+        {
+          "id": "C",
+          "texto": "Busco la información y reviso los datos.",
+          "etiquetas": ["investigar", "analizar", "datos"]
+        },
+        {
+          "id": "D",
+          "texto": "Expongo y explico al salón.",
+          "etiquetas": ["contar historias", "debatir", "enseñar"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "a3",
+      "bloque": "A",
+      "texto": "Te regalan S/ 100 para hacer algo que te guste. ¿En qué los usas?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "En materiales para un proyecto o en una app para crear.",
+          "etiquetas": ["creatividad", "crear aplicaciones"]
+        },
+        {
+          "id": "B",
+          "texto": "En algo para vender y ganar más.",
+          "etiquetas": ["emprender", "negocios"]
+        },
+        {
+          "id": "C",
+          "texto": "En ingredientes para cocinar algo para mi familia.",
+          "etiquetas": ["cocinar", "atender personas"]
+        },
+        {
+          "id": "D",
+          "texto": "En entradas para un viaje o paseo.",
+          "etiquetas": ["viajar", "naturaleza"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "a4",
+      "bloque": "A",
+      "texto": "¿Qué tipo de video miras hasta el final?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Tutoriales de tecnología, programación o videojuegos.",
+          "etiquetas": ["tecnología", "programar"]
+        },
+        {
+          "id": "B",
+          "texto": "Videos de salud, deporte o el cuerpo humano.",
+          "etiquetas": ["salud", "deporte", "alimentación"]
+        },
+        {
+          "id": "C",
+          "texto": "Construcciones, autos o máquinas gigantes.",
+          "etiquetas": ["construcción", "autos", "máquinas"]
+        },
+        {
+          "id": "D",
+          "texto": "Noticias, debates o historias de personas.",
+          "etiquetas": ["medios", "sociedad", "justicia"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "a5",
+      "bloque": "A",
+      "texto": "Si pudieras resolver un problema de tu ciudad, ¿cuál sería?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Que la gente tenga mejor atención de salud.",
+          "etiquetas": ["salud", "ayudar a personas"]
+        },
+        {
+          "id": "B",
+          "texto": "Que haya menos basura y más áreas verdes.",
+          "etiquetas": ["medio ambiente", "naturaleza", "trabajo de campo"]
+        },
+        {
+          "id": "C",
+          "texto": "Que los negocios del barrio vendan más.",
+          "etiquetas": ["negocios", "redes sociales", "emprender"]
+        },
+        {
+          "id": "D",
+          "texto": "Que los trámites y servicios funcionen por internet.",
+          "etiquetas": ["tecnología", "mejorar procesos", "resolver problemas"]
+        }
+      ],
+      "permite_texto_libre": true
+    }
+  ],
+  "bloque_b": {
+    "Arte y diseño": [
+      {
+        "id": "b1_arte_diseno",
+        "bloque": "B",
+        "area": "Arte y diseño",
+        "texto": "Cuando creas algo, ¿qué te gusta más?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Que se vea bonito y original.",
+            "etiquetas": ["diseño", "dibujar"]
+          },
+          {
+            "id": "B",
+            "texto": "Que mucha gente lo vea y lo comparta.",
+            "etiquetas": ["redes sociales", "creatividad"]
+          },
+          {
+            "id": "C",
+            "texto": "Que sirva para algo real, como una casa o un espacio.",
+            "etiquetas": ["construcción", "diseño"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_arte_diseno",
+        "bloque": "B",
+        "area": "Arte y diseño",
+        "texto": "¿Con qué te imaginas trabajando?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Con un lápiz, una tablet o programas de diseño.",
+            "etiquetas": ["dibujar", "diseño"]
+          },
+          {
+            "id": "B",
+            "texto": "Con marcas y campañas en redes.",
+            "etiquetas": ["redes sociales", "negocios"]
+          },
+          {
+            "id": "C",
+            "texto": "Con planos y maquetas.",
+            "etiquetas": ["construcción", "diseño"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Tecnología": [
+      {
+        "id": "b1_tecnologia",
+        "bloque": "B",
+        "area": "Tecnología",
+        "texto": "Si tu celular falla, ¿qué haces?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Busco cómo arreglarlo yo mismo.",
+            "etiquetas": ["reparar equipos", "resolver problemas"]
+          },
+          {
+            "id": "B",
+            "texto": "Me pregunto cómo está programado por dentro.",
+            "etiquetas": ["programar", "crear aplicaciones"]
+          },
+          {
+            "id": "C",
+            "texto": "Me preocupa que alguien entre a mis datos.",
+            "etiquetas": ["seguridad digital", "redes"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_tecnologia",
+        "bloque": "B",
+        "area": "Tecnología",
+        "texto": "¿Qué te gustaría crear?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Una app o un videojuego.",
+            "etiquetas": ["crear aplicaciones", "programar"]
+          },
+          {
+            "id": "B",
+            "texto": "Un sistema que analice muchos datos.",
+            "etiquetas": ["datos", "analizar"]
+          },
+          {
+            "id": "C",
+            "texto": "Una página web para un negocio.",
+            "etiquetas": ["diseño", "tecnología"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Ingeniería": [
+      {
+        "id": "b1_ingenieria",
+        "bloque": "B",
+        "area": "Ingeniería",
+        "texto": "¿Qué te llama más la atención?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Cómo se construye un puente o un edificio.",
+            "etiquetas": ["construcción", "trabajo de campo"]
+          },
+          {
+            "id": "B",
+            "texto": "Cómo hacer que una fábrica produzca mejor.",
+            "etiquetas": ["mejorar procesos", "organizar"]
+          },
+          {
+            "id": "C",
+            "texto": "Cómo cuidar el agua y el medio ambiente.",
+            "etiquetas": ["medio ambiente", "naturaleza"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_ingenieria",
+        "bloque": "B",
+        "area": "Ingeniería",
+        "texto": "¿Dónde te imaginas trabajando?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Al aire libre, en obra o en campo.",
+            "etiquetas": ["trabajo de campo", "naturaleza"]
+          },
+          {
+            "id": "B",
+            "texto": "En una planta o fábrica.",
+            "etiquetas": ["máquinas", "mejorar procesos"]
+          },
+          {
+            "id": "C",
+            "texto": "Diseñando circuitos o equipos.",
+            "etiquetas": ["circuitos", "diseño"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Salud": [
+      {
+        "id": "b1_salud",
+        "bloque": "B",
+        "area": "Salud",
+        "texto": "Un amigo se siente mal. ¿Qué haces?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Le pregunto qué le pasa y lo escucho.",
+            "etiquetas": ["escuchar", "ayudar a personas"]
+          },
+          {
+            "id": "B",
+            "texto": "Le digo qué comer o cómo cuidarse.",
+            "etiquetas": ["alimentación", "salud"]
+          },
+          {
+            "id": "C",
+            "texto": "Busco qué puede tener y cómo curarlo.",
+            "etiquetas": ["investigar", "salud"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_salud",
+        "bloque": "B",
+        "area": "Salud",
+        "texto": "¿Qué parte de la salud te interesa más?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "La mente y las emociones.",
+            "etiquetas": ["escuchar", "ayudar a personas"]
+          },
+          {
+            "id": "B",
+            "texto": "El cuerpo, el deporte y la alimentación.",
+            "etiquetas": ["deporte", "alimentación"]
+          },
+          {
+            "id": "C",
+            "texto": "Los tratamientos y el trabajo con las manos.",
+            "etiquetas": ["trabajo manual de precisión", "salud"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Negocios": [
+      {
+        "id": "b1_negocios",
+        "bloque": "B",
+        "area": "Negocios",
+        "texto": "Si tuvieras un negocio, ¿qué harías tú?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Llevar las cuentas y los números.",
+            "etiquetas": ["números", "orden"]
+          },
+          {
+            "id": "B",
+            "texto": "Venderlo y hacerlo conocido.",
+            "etiquetas": ["redes sociales", "negocios"]
+          },
+          {
+            "id": "C",
+            "texto": "Dirigir al equipo y tomar decisiones.",
+            "etiquetas": ["liderar", "organizar"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_negocios",
+        "bloque": "B",
+        "area": "Negocios",
+        "texto": "¿Qué te gustaría más?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Trabajar con otros países e idiomas.",
+            "etiquetas": ["idiomas", "viajar"]
+          },
+          {
+            "id": "B",
+            "texto": "Analizar cómo crece la economía.",
+            "etiquetas": ["analizar", "sociedad"]
+          },
+          {
+            "id": "C",
+            "texto": "Crear mi propia empresa.",
+            "etiquetas": ["emprender", "negocios"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Sociales y comunicación": [
+      {
+        "id": "b1_sociales_comunicacion",
+        "bloque": "B",
+        "area": "Sociales y comunicación",
+        "texto": "¿Qué te sale mejor?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Explicar cosas a otros.",
+            "etiquetas": ["enseñar", "contar historias"]
+          },
+          {
+            "id": "B",
+            "texto": "Defender una idea en un debate.",
+            "etiquetas": ["debatir", "justicia"]
+          },
+          {
+            "id": "C",
+            "texto": "Contar historias o hacer videos.",
+            "etiquetas": ["medios", "contar historias"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_sociales_comunicacion",
+        "bloque": "B",
+        "area": "Sociales y comunicación",
+        "texto": "¿Qué te gustaría cambiar?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Que haya más justicia.",
+            "etiquetas": ["justicia", "sociedad"]
+          },
+          {
+            "id": "B",
+            "texto": "Que todos aprendan mejor.",
+            "etiquetas": ["enseñar", "comunidad"]
+          },
+          {
+            "id": "C",
+            "texto": "Que la gente esté mejor informada.",
+            "etiquetas": ["medios", "leer"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Industria": [
+      {
+        "id": "b1_industria",
+        "bloque": "B",
+        "area": "Industria",
+        "texto": "¿Qué te gusta arreglar?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Autos y motos.",
+            "etiquetas": ["autos", "máquinas"]
+          },
+          {
+            "id": "B",
+            "texto": "Instalaciones eléctricas.",
+            "etiquetas": ["instalaciones", "reparar equipos"]
+          },
+          {
+            "id": "C",
+            "texto": "Robots o máquinas automáticas.",
+            "etiquetas": ["robótica", "máquinas"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_industria",
+        "bloque": "B",
+        "area": "Industria",
+        "texto": "¿Cómo prefieres trabajar?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Con herramientas, a mano y con precisión.",
+            "etiquetas": ["trabajo manual de precisión", "armar cosas"]
+          },
+          {
+            "id": "B",
+            "texto": "Programando máquinas.",
+            "etiquetas": ["robótica", "programar"]
+          },
+          {
+            "id": "C",
+            "texto": "Revisando que todo funcione bien.",
+            "etiquetas": ["reparar equipos", "instalaciones"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ],
+    "Servicios": [
+      {
+        "id": "b1_servicios",
+        "bloque": "B",
+        "area": "Servicios",
+        "texto": "¿Qué disfrutas más?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "Cocinar y que a otros les guste.",
+            "etiquetas": ["cocinar", "creatividad"]
+          },
+          {
+            "id": "B",
+            "texto": "Atender y hacer sentir bien a la gente.",
+            "etiquetas": ["atender personas", "ayudar a personas"]
+          },
+          {
+            "id": "C",
+            "texto": "Conocer lugares y culturas.",
+            "etiquetas": ["viajar", "idiomas"]
+          }
+        ],
+        "permite_texto_libre": true
+      },
+      {
+        "id": "b2_servicios",
+        "bloque": "B",
+        "area": "Servicios",
+        "texto": "¿Dónde te ves trabajando?",
+        "alternativas": [
+          {
+            "id": "A",
+            "texto": "En una cocina o restaurante.",
+            "etiquetas": ["cocinar", "emprender"]
+          },
+          {
+            "id": "B",
+            "texto": "En un hotel o una agencia de viajes.",
+            "etiquetas": ["viajar", "atender personas"]
+          },
+          {
+            "id": "C",
+            "texto": "Con mi propio negocio de comida o turismo.",
+            "etiquetas": ["emprender", "negocios"]
+          }
+        ],
+        "permite_texto_libre": true
+      }
+    ]
+  },
+  "bloque_c": [
+    {
+      "id": "c1",
+      "bloque": "C",
+      "tipo_respuesta": "notas_cursos",
+      "campo_solicitud": "notas",
+      "texto": "¿Cómo te va en estos cursos?",
+      "cursos": [
+        "Matemática",
+        "Comunicación",
+        "Ciencia y Tecnología",
+        "Ciencias Sociales",
+        "Inglés",
+        "Arte y Cultura",
+        "Educación para el Trabajo"
+      ],
+      "escala": ["AD", "A", "B", "C", "No sé"],
+      "alternativas": [],
+      "permite_texto_libre": false
+    },
+    {
+      "id": "c2",
+      "bloque": "C",
+      "tipo_respuesta": "opcion_unica",
+      "campo_solicitud": "presupuesto",
+      "texto": "¿Cuánto podría pagar tu familia al mes por estudiar?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Nada: necesito opción pública o beca (S/ 0)",
+          "etiquetas": [],
+          "valor_solicitud": {
+            "presupuesto_mensual_soles": 0,
+            "presupuesto_rango": "0"
+          }
+        },
+        {
+          "id": "B",
+          "texto": "Hasta S/ 500",
+          "etiquetas": [],
+          "valor_solicitud": {
+            "presupuesto_rango": "0-500"
+          }
+        },
+        {
+          "id": "C",
+          "texto": "Entre S/ 500 y S/ 1,000",
+          "etiquetas": [],
+          "valor_solicitud": {
+            "presupuesto_rango": "500-1000"
+          }
+        },
+        {
+          "id": "D",
+          "texto": "Más de S/ 1,000",
+          "etiquetas": [],
+          "valor_solicitud": {
+            "presupuesto_rango": "1000+"
+          }
+        },
+        {
+          "id": "E",
+          "texto": "No lo sé todavía (no penaliza)",
+          "etiquetas": [],
+          "valor_solicitud": {
+            "presupuesto_rango": "no-se"
+          }
+        }
+      ],
+      "permite_texto_libre": false
+    },
+    {
+      "id": "c3",
+      "bloque": "C",
+      "tipo_respuesta": "opcion_unica",
+      "campo_solicitud": "preferencia",
+      "texto": "¿Qué prefieres después del colegio?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Universidad",
+          "etiquetas": [],
+          "valor_solicitud": "universidad"
+        },
+        {
+          "id": "B",
+          "texto": "Programa técnico, más corto",
+          "etiquetas": [],
+          "valor_solicitud": "programa técnico"
+        },
+        {
+          "id": "C",
+          "texto": "Trabajar y estudiar a la vez",
+          "etiquetas": [],
+          "valor_solicitud": "trabajar y estudiar a la vez"
+        },
+        {
+          "id": "D",
+          "texto": "Estudiar cerca de casa",
+          "etiquetas": [],
+          "valor_solicitud": "estudiar cerca de casa"
+        },
+        {
+          "id": "E",
+          "texto": "Todavía no sé",
+          "etiquetas": [],
+          "valor_solicitud": "todavía no sabe"
+        }
+      ],
+      "permite_texto_libre": false
+    },
+    {
+      "id": "c4",
+      "bloque": "C",
+      "tipo_respuesta": "opcion_unica",
+      "campo_solicitud": "preocupacion",
+      "texto": "¿Qué es lo que más te preocupa al elegir?",
+      "alternativas": [
+        {
+          "id": "A",
+          "texto": "Que sea muy caro",
+          "etiquetas": [],
+          "valor_solicitud": "Que sea muy caro"
+        },
+        {
+          "id": "B",
+          "texto": "Que dure demasiado",
+          "etiquetas": [],
+          "valor_solicitud": "Que dure demasiado"
+        },
+        {
+          "id": "C",
+          "texto": "Lo que piensen en casa",
+          "etiquetas": [],
+          "valor_solicitud": "Lo que piensen en casa"
+        },
+        {
+          "id": "D",
+          "texto": "No encontrar trabajo",
+          "etiquetas": [],
+          "valor_solicitud": "No encontrar trabajo"
+        },
+        {
+          "id": "E",
+          "texto": "Tener que mudarme de ciudad",
+          "etiquetas": [],
+          "valor_solicitud": "Tener que mudarme de ciudad"
+        },
+        {
+          "id": "F",
+          "texto": "Mis notas",
+          "etiquetas": [],
+          "valor_solicitud": "Mis notas"
+        },
+        {
+          "id": "G",
+          "texto": "No saber qué elegir",
+          "etiquetas": [],
+          "valor_solicitud": "No saber qué elegir"
+        }
+      ],
+      "permite_texto_libre": false
+    }
+  ]
+}

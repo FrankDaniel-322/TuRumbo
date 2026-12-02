@@ -3,8 +3,10 @@
 import json
 import re
 from pathlib import Path
+from app.agentes.entrevistador import _es_endpoint_ollama_local
 from app.evidencias import coincidencias_declaradas
 from app.grounding import construir_grounding
+from app.llm import LLMResponseError, LLMUnavailableError
 from app.modelos import Razon, Textos
 from app.preocupaciones import respuesta_preocupacion
 from app.seguridad import validar_texto
@@ -39,7 +41,6 @@ class Explicador:
                 validar_texto(ev.texto)
             caminos.append({
                 'carrera_id': carrera.carrera_id,
-                'evidencias': carrera.evidencias,
                 'opcion_para_explorar': carrera.opcion_para_explorar,
                 'requiere_abstencion': camino_g.requiere_abstencion,
                 'hechos_carrera': hechos_cualitativos,
@@ -61,21 +62,113 @@ class Explicador:
         }
         return json.dumps(contexto, ensure_ascii=False)
 
+    @staticmethod
+    def _esquema_explicacion(recomendaciones) -> dict:
+        ids = [c.carrera_id for c in recomendaciones]
+        n = len(ids)
+        return {
+            'name': 'respuesta_explicador_rumbo',
+            'strict': True,
+            'schema': {
+                'type': 'object',
+                'additionalProperties': False,
+                'properties': {
+                    'explicaciones': {
+                        'type': 'array',
+                        'minItems': n,
+                        'maxItems': n,
+                        'items': {
+                            'type': 'object',
+                            'additionalProperties': False,
+                            'properties': {
+                                'carrera_id': {'type': 'string', 'enum': ids},
+                                'por_que_tu': {'type': 'string'},
+                                'siguiente_paso': {'type': 'string'},
+                                'evidencia_ids': {'type': 'array', 'items': {'type': 'string'}},
+                            },
+                            'required': ['carrera_id', 'por_que_tu', 'siguiente_paso', 'evidencia_ids'],
+                        },
+                    },
+                    'respuesta_preocupacion': {'type': 'string'},
+                    'familia': {'type': 'string'},
+                },
+                'required': ['explicaciones', 'respuesta_preocupacion', 'familia'],
+            },
+        }
+
+    @staticmethod
+    def _validar_textos(payload: dict, recomendaciones) -> Textos:
+        textos = Textos.model_validate(payload)
+        esperados = [c.carrera_id for c in recomendaciones]
+        if [r.carrera_id for r in textos.explicaciones] != esperados:
+            raise LLMResponseError('Las explicaciones no coinciden con el orden o IDs recomendados')
+        return textos
+
     def explicar(self, perfil, recomendaciones, correcciones=None, *, prompt_sistema=None):
         if self.llm is None or not self.autorizar_envio:
             return self.respaldo(perfil, recomendaciones)
         payload = self._preparar_contexto(perfil, recomendaciones, correcciones)
-        return Textos.model_validate(
-            self.llm.chat_json(PROMPT if prompt_sistema is None else prompt_sistema, payload, validator=Textos.model_validate)
-        )
+        prompt = PROMPT if prompt_sistema is None else prompt_sistema
+        val_error = {'activo': False}
+
+        def validar(data):
+            try:
+                self._validar_textos(data, recomendaciones)
+            except Exception:
+                val_error['activo'] = True
+                raise
+
+        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
+        kwargs = {'validator': validar}
+        if schema is not None:
+            kwargs['response_schema'] = schema
+        try:
+            datos = self.llm.chat_json(prompt, payload, **kwargs)
+        except (LLMResponseError, LLMUnavailableError) as exc:
+            truncado = isinstance(getattr(exc, '__cause__', None), json.JSONDecodeError)
+            rechazo_esquema = (
+                (isinstance(exc, LLMResponseError) and not truncado)
+                or bool(getattr(exc, 'permanente', False))
+            )
+            if schema is not None and not val_error['activo'] and rechazo_esquema:
+                kwargs.pop('response_schema', None)
+                datos = self.llm.chat_json(prompt, payload, **kwargs)
+            else:
+                raise
+        return self._validar_textos(datos, recomendaciones)
 
     async def aexplicar(self, perfil, recomendaciones, correcciones=None, *, prompt_sistema=None):
         if self.llm is None or not self.autorizar_envio:
             return self.respaldo(perfil, recomendaciones)
         payload = self._preparar_contexto(perfil, recomendaciones, correcciones)
-        return Textos.model_validate(
-            await self.llm.achat_json(PROMPT if prompt_sistema is None else prompt_sistema, payload, validator=Textos.model_validate)
-        )
+        prompt = PROMPT if prompt_sistema is None else prompt_sistema
+        val_error = {'activo': False}
+
+        def validar(data):
+            try:
+                self._validar_textos(data, recomendaciones)
+            except Exception:
+                val_error['activo'] = True
+                raise
+
+        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
+        kwargs = {'validator': validar}
+        if schema is not None:
+            kwargs['response_schema'] = schema
+        try:
+            datos = await self.llm.achat_json(prompt, payload, **kwargs)
+        except (LLMResponseError, LLMUnavailableError) as exc:
+            truncado = isinstance(getattr(exc, '__cause__', None), json.JSONDecodeError)
+            rechazo_esquema = (
+                (isinstance(exc, LLMResponseError) and not truncado)
+                or bool(getattr(exc, 'permanente', False))
+            )
+            if schema is not None and not val_error['activo'] and rechazo_esquema:
+                kwargs.pop('response_schema', None)
+                datos = await self.llm.achat_json(prompt, payload, **kwargs)
+            else:
+                raise
+        return self._validar_textos(datos, recomendaciones)
 
     @staticmethod
     def respaldo(perfil, recomendaciones, repositorio=None):

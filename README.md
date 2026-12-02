@@ -121,26 +121,36 @@ cada respuesta válida. El núcleo local y su demo están implementados; el cont
 del Buscador y los handlers de continuación requieren coordinación A/C. El contrato
 actual y el flujo sin aclaraciones se conservan.
 
-El [chat vocacional](docs/chat-vocacional.md) mantiene el contexto de ocho turnos,
-reacciones/transiciones de Rumbo y opciones canónicas. Carga un banco JSON compartido;
-las preguntas actuales son provisionales de demostración, pendientes del banco de
-C/D validado por David. Prueba `python -m app.demo_conversacion` con `PYTHONPATH=backend`.
+El [chat vocacional](docs/chat-vocacional.md) integra ya el banco definitivo de **11 preguntas adaptativas** (`backend/fixtures/banco-turumbo.json`: Bloque A `a1`–`a5`, Bloque B adaptativo `b1_<area>`–`b2_<area>` según el área predominante del catálogo autorizado, y Bloque C `c1`–`c4` de notas, presupuesto, preferencia y preocupación), manteniendo además compatibilidad con el banco demo de ocho turnos (`backend/fixtures/banco-demo.json`).
 La [evaluación por agente](docs/calidad-por-agente.md) separa calidad, seguridad,
 latencia y consumo, con matriz observada y tres configuraciones candidatas.
 El [laboratorio interactivo y grounding verificable](docs/grounding-y-chat-interactivo.md)
 permite probar Rumbo por consola en modo simulado por defecto (`python -m app.chat_interactivo`),
 con Ollama local o API autorizada, y auditar alucinaciones antes/después (`python -m app.evaluar_alucinaciones`).
 
-El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el servidor FastAPI integrado (`backend/app/main.py`) utiliza el Buscador real y expone endpoints REST y conversacionales listos para `frontend/`.
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. El servidor FastAPI (`backend/app/main.py`) usa por defecto inferencia determinista (`TURUMBO_MODO_IA=determinista`) y soporta de forma explícita inferencia local con Ollama en *loopback* (`qwen3:4b-instruct-2507-q4_K_M` con `TURUMBO_MODO_IA=ollama_local`, `LANGSMITH_TRACING=false`), manteniendo bloqueado el envío de datos de Manantial hacia proveedores externos (`groq`, `openrouter`, `openai`).
 
-Desde la raíz, con Python 3.11:
+### Comandos reproducibles desde la raíz (PowerShell, Python 3.11)
 
 ```powershell
+# 1. Instalar dependencias y ejecutar la suite completa de regresión
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
 .\.venv\Scripts\python.exe -m pytest backend/tests -v
+
+# 2. Verificar credenciales locales y auditar secretos (sin imprimir valores)
 $env:PYTHONPATH='backend'
-.\.venv\Scripts\python.exe -m app.demo
+.\.venv\Scripts\python.exe -m app.verificar_configuracion
+.\.venv\Scripts\python.exe backend/scripts/auditar_secretos.py
+
+# 3. Levantar API HTTP en modo determinista (Swagger en http://127.0.0.1:8000/docs)
+$env:LANGSMITH_TRACING='false'
+$env:LANGCHAIN_TRACING_V2='false'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
+
+# 4. Levantar API HTTP con Ollama local (qwen3:4b-instruct-2507-q4_K_M en http://127.0.0.1:11434/v1)
+$env:TURUMBO_MODO_IA='ollama_local'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
 ```
 
 Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
@@ -149,15 +159,10 @@ Para inspección visual del grafo simulado en LangGraph Studio local (con trazad
 .\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
 ```
 
-Consulta [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
+Consulta [guía API para frontend](docs/api-rol-a.md), [contrato público](docs/contrato-api-integracion.md), [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
 [edición individual de prompts en Studio](docs/prompts-studio.md),
-[contrato de integración del Buscador](docs/integracion-buscador.md),
-[contratos propuestos](docs/propuesta-contratos-ia.md) y
-[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas actuales usan
-simulaciones, incluido el transporte HTTP del SDK. Aún no se ha validado generación
-satisfactoria con un proveedor externo real ni se ha habilitado ninguno para
-estudiantes reales. Los CSV del reto permanecen locales hasta confirmar autorización
-de redistribución, como explica [data/README.md](data/README.md).
+[contrato de integración del Buscador](docs/integracion-buscador.md) y
+[evaluación de proveedores](docs/proveedores-ia.md). Las credenciales para proveedores externos en `backend/.env` permanecen excluidas de Git y reservadas exclusivamente para pruebas sintéticas autorizadas (`LLM_EXTERNAL_APPROVED=false` por defecto; prohibido para estudiantes reales y para los CSV de Manantial en `data/`, detallados en [data/README.md](data/README.md)).
 
 ---
 

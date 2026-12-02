@@ -4,12 +4,16 @@
 LangGraph, Buscador y `SesionAclaracion`. No crea otro agente ni un servidor HTTP.
 El flujo actual de orientación y reacción permanece disponible como respaldo.
 
-## Banco compartido de C/D, validado por David
+## Banco definitivo de 11 preguntas (Bloques A/B/C) y banco demo de 8
 
-El banco definitivo está pendiente de C/D y validación de David. El archivo
-`backend/fixtures/banco-demo.json` contiene **ocho preguntas provisionales de
-demostración**, independientes de Manantial. La vista devuelve
-`banco.demostracion=true` y la bienvenida lo indica. No se presentan como aprobadas.
+El banco definitivo ya se encuentra integrado en `backend/fixtures/banco-turumbo.json` (`demostracion: false`, 11 preguntas en total) junto al banco provisional independiente `backend/fixtures/banco-demo.json` (`demostracion: true`, 8 preguntas `e1`–`e8`). El esquema JSON en [banco.schema.json](../backend/fixtures/banco.schema.json) valida ambos formatos:
+
+1. **Formato definitivo adaptativo (`banco-turumbo.json`):**
+   - **Bloque A (`a1`–`a5`):** cinco situaciones cotidianas con alternativas y texto libre (`permite_texto_libre: true`). Sus etiquetas coinciden exactamente con las 49 etiquetas vigentes de Manantial.
+   - **Selección determinista de Bloque B:** al completar `a5`, `seleccionar_area_bloque_b` consulta el catálogo autorizado (`mapa_etiquetas_por_area`) y distribuye cada aparición vigente en proporción exacta (`Fraction(conteo_area, total_carreras_etiqueta)`) entre las 8 áreas. En empate exacto, desempata recorriendo Bloque A desde el turno más reciente (`a5 -> a1`) y tomando la primera área empatada asociada a esa respuesta; si no hubo etiquetas en Bloque A, selecciona de manera reproducible la primera área ordenada alfabéticamente.
+   - **Bloque B (`b1_<slug>`, `b2_<slug>`):** dos preguntas adaptativas del área predominante seleccionada (`arte_diseno`, `tecnologia`, `ingenieria`, `salud`, `negocios`, `sociales_comunicacion`, `industria`, `servicios`).
+   - **Bloque C (`c1`–`c4`):** `c1` captura notas Minedu (`AD`/`A`/`B`/`C`/`No sé`, sin penalizar `"No sé"`), `c2` captura presupuesto (`0` como conocido, `0-500`, `500-1000`, o `1000+`/`no-se` sin tope ni cero artificial), `c3` captura preferencia (`universidad`, `programa técnico`, `trabajar y estudiar a la vez`, `estudiar cerca de casa`, `todavía no sabe`) y `c4` preocupación.
+2. **Formato lineal demo (`banco-demo.json`):** mantiene `e1`–`e8` para pruebas sintéticas independientes (`python -m app.demo_conversacion`).
 
 Cargar otro banco no requiere editar los agentes:
 
@@ -17,15 +21,10 @@ Cargar otro banco no requiere editar los agentes:
 from app.dialogo import BancoPreguntas, SesionConversacion
 
 banco = BancoPreguntas.cargar(ruta_banco_del_equipo)
-sesion = SesionConversacion(banco, entrevistador)
+sesion = SesionConversacion(banco, entrevistador, catalogo=catalogo)
 ```
 
-El esquema está en [banco.schema.json](../backend/fixtures/banco.schema.json).
-Exige exactamente e1–e8 en orden, versión, marca de demostración, alternativas
-con IDs únicos, textos y etiquetas del vocabulario autorizado. Las opciones se
-mapean mediante `banco.mapa_opciones()` al diccionario existente del Analista.
-Los IDs pueden repetirse entre preguntas; la clave canónica es `(pregunta_id, opcion_id)`.
-El banco queda fijado para cada conversación, aunque se actualice el JSON después.
+Los IDs de alternativas pueden repetirse entre preguntas; la clave canónica en `banco.mapa_opciones()` es `(pregunta_id, opcion_id)`. El banco queda fijado para cada conversación, aunque se actualice el JSON después.
 
 Cada pregunta admite variantes opcionales en `redacciones`, además de `base`.
 El LLM adapta reacción/transición y selecciona una redacción del banco según el
@@ -63,12 +62,10 @@ de continuar. Los cambios de opinión aplican `retirar_etiquetas` cronológicame
 para invalidar intereses previos y registrar `cambio_opinion:<tag>` en el perfil
 final enviado al motor de afinidad.
 
-El modo predeterminado **no envía texto a modelos**. `permitir_llm_sintetico=True`
-es una autorización interna para fixtures independientes, nunca un campo del
-navegador. Exige banco marcado como demo; no habilita bancos definitivos para
-inferencia externa. El cliente real además requiere aprobación de proveedor/modelo.
-No se ha habilitado producción para menores, tracing ni envío de CSV/derivados.
-El adaptador HTTP no debe tratar respuestas reales a un banco demo como sintéticas.
+El modo predeterminado **no envía texto a modelos** (`determinista`). Se diferencian explícitamente dos autorizaciones internas (nunca campos del navegador):
+- `permitir_llm_local=True` (modo HTTP `TURUMBO_MODO_IA=ollama_local`): exige endpoint Ollama en *loopback* (`127.0.0.1:11434` / `localhost:11434`, modelo sugerido `qwen3:4b-instruct-2507-q4_K_M`) sin salida a red externa ni `tracing`.
+- `permitir_llm_sintetico=True` (proveedores externos `groq`, `openrouter`, `openai`): exige banco marcado `demostracion=true` y aprobación explícita en configuración; está estrictamente bloqueado para `banco-turumbo.json` y los datos de Manantial.
+- El flujo de respuestas por opciones puras mantiene `llm_en_alternativas=False`; el texto libre invoca al LLM cuando corresponde y cae con respaldo determinista si falla la conexión.
 
 ## Interpretación final y aclaraciones
 

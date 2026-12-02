@@ -12,7 +12,7 @@ PATRONES = (
     ('ciudad', r'\b(ciudad|mudarse|mudanza|lejos|cerca|region|sedes?)\b'),
     ('rendimiento', r'\b(notas?|rendimiento|calificaciones?|aprobar|academico)\b'),
     ('empleabilidad', r'\b(trabajo|empleo|laboral|empleabilidad)\b'),
-    ('indecision', r'\b(indecision|decidir|decidieron|elegir|confusion)\b|\bno se\b'),
+    ('indecision', r'\b(indecision|decidir|decidieron|elegir|confusion)\b|\bno se\b|\bno saber\b'),
 )
 
 

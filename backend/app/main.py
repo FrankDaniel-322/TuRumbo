@@ -6,16 +6,17 @@ docs/chat-vocacional.md y docs/propuesta-aclaracion-opcional.md:
 - POST /api/orientar                                    Solicitud -> OrientacionPublica | ApoyoPublico (o con aclaración si ?ofrecer_aclaracion=true)
 - POST /api/orientaciones/{continuacion_id}/aclaraciones RespuestaAclaracion -> aclaración opcional v1
 - POST /api/reaccion                                    ReaccionSolicitud -> ReaccionPublica | ApoyoPublico
-- POST /api/conversaciones                              inicia SesionConversacion sobre banco configurado
+- POST /api/conversaciones                              inicia SesionConversacion sobre el banco configurado (11 preguntas adaptativas por defecto)
 - GET  /api/conversaciones/{conversacion_id}            vista actual de la conversación
 - POST /api/conversaciones/{conversacion_id}/respuestas  RespuestaChat -> siguiente pregunta/reacción/apoyo
-- POST /api/conversaciones/{conversacion_id}/orientar   orienta tras completar e8 (+ aclaración opcional)
+- POST /api/conversaciones/{conversacion_id}/orientar   orienta tras completar el cuestionario (+ aclaración opcional)
 - POST /api/conversaciones/{conversacion_id}/aclaraciones RespuestaAclaracion -> aclara resultados del chat
 - GET  /api/demo/{id}                                   P01..P10 de los perfiles ficticios de Manantial
 - GET  /api/salud                                       estado del servicio (sin datos)
 
 Reglas del contrato que aplica esta capa:
 - Nunca se devuelve el estado interno del grafo: solo las proyecciones de contrato_publico y vistas públicas.
+- Diferencia explícitamente inferencia determinista, Ollama local en loopback y proveedores externos sintéticos.
 - 422 ENTRADA_INVALIDA: esquema inválido, datos personales, opciones desconocidas o instrucciones maliciosas.
 - 409 CONFLICTO_ESTADO: turno repetido/desactualizado o acción incompatible con el estado de sesión.
 - 410 SESION_CADUCADA: sesión inexistente o expirada en memoria.
@@ -24,10 +25,16 @@ Reglas del contrato que aplica esta capa:
 
 Ejecutar (desde la raíz del repo, con los CSV autorizados en data/):
     uvicorn app.main:app --app-dir backend --reload
+Modo Ollama local explícito:
+    $env:TURUMBO_MODO_IA='ollama_local'
+    uvicorn app.main:app --app-dir backend --port 8000
 Swagger: http://localhost:8000/docs
 """
+from __future__ import annotations
+
 import asyncio
 from collections import OrderedDict
+from contextlib import asynccontextmanager
 import csv
 import inspect
 import logging
@@ -36,27 +43,41 @@ from pathlib import Path
 import secrets
 from threading import Lock
 import time
-from contextlib import asynccontextmanager
 from typing import Annotated, Any, Union
 
-from fastapi import Body, FastAPI, Path as Ruta, Query, Request
+from fastapi import Body, FastAPI, Path as Ruta, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.aclaraciones import RespuestaAclaracion, SesionAclaracion, diagnostico_desde_buscador
 from app.agentes.analista import adaptar_perfil_csv
+from app.agentes.entrevistador import (
+    _es_endpoint_ollama_local,
+    abrir_traza_reaccion,
+    cerrar_traza_reaccion,
+)
 from app.catalogo_manantial import RUTA_PERFILES
-from app.contrato_publico import (ApoyoPublico, ErrorPublico, OrientacionPublica, ReaccionPublica,
-                                  ReaccionSolicitud, error_publico, orientacion_publica, reaccion_publica)
+from app.contrato_publico import (
+    ApoyoPublico,
+    ErrorPublico,
+    OrientacionPublica,
+    ReaccionPublica,
+    ReaccionSolicitud,
+    error_publico,
+    orientacion_publica,
+    reaccion_publica,
+)
 from app.dialogo import BancoPreguntas, RespuestaChat, SesionConversacion
 from app.modelos import Modelo, Solicitud
+from app.proveedores import MODOS_IA_HTTP, OLLAMA_BASE_LOCAL
 from app.workflows.nodos import ErrorOrientacion
 
 log = logging.getLogger("turumbo.api")
 
 ORIGENES_POR_DEFECTO = "http://localhost:5173,http://127.0.0.1:5173"  # Vite
-RUTA_BANCO_POR_DEFECTO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-demo.json"
+RUTA_BANCO_DEMO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-demo.json"
+RUTA_BANCO_POR_DEFECTO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-turumbo.json"
 
 ENTRADA_INVALIDA = "ENTRADA_INVALIDA"
 NO_DISPONIBLE = "ORIENTACION_NO_DISPONIBLE"
@@ -75,24 +96,46 @@ RESPUESTAS_SESION = {
 }
 
 EJEMPLOS_ORIENTAR = {
-    "entrevista": {
-        "summary": "Respuestas de la entrevista",
-        "value": {"escenarios": [{"id": "e1", "opciones": ["crear"]}], "grado": "5",
-                  "presupuesto_rango": "300-600", "preferencia": "carrera técnica",
-                  "preocupacion": "Me preocupa el costo"},
+    "entrevista_turumbo": {
+        "summary": "Entrevista definitiva (bloques A/B/C)",
+        "value": {
+            "escenarios": [
+                {"id": "a1", "opciones": ["A"]},
+                {"id": "a2", "opciones": ["A"]},
+                {"id": "a3", "opciones": ["A"]},
+                {"id": "a4", "opciones": ["D"]},
+                {"id": "a5", "opciones": ["C"]},
+                {"id": "b1_arte_diseno", "opciones": ["B"]},
+                {"id": "b2_arte_diseno", "opciones": ["B"]},
+            ],
+            "notas": {"Matemática": "A", "Arte y Cultura": "AD"},
+            "presupuesto_rango": "0-500",
+            "preferencia": "programa técnico",
+            "preocupacion": "Que sea muy caro",
+        },
     },
     "directo": {
         "summary": "Intereses y notas directos",
-        "value": {"intereses": ["programar"], "fortalezas": ["lógica"],
-                  "notas": {"Matemática": "AD", "Comunicación": "A"},
-                  "presupuesto_mensual_soles": 600, "preferencia": "universidad"},
+        "value": {
+            "intereses": ["programar"],
+            "fortalezas": ["lógica"],
+            "notas": {"Matemática": "AD", "Comunicación": "A"},
+            "presupuesto_mensual_soles": 600,
+            "preferencia": "universidad",
+        },
     },
     "vacio": {"summary": "Sin datos (resultado exploratorio)", "value": {}},
 }
 
 EJEMPLO_REACCION = {
-    "texto_libre": {"summary": "Respuesta con texto libre",
-                    "value": {"pregunta_id": "e3", "texto_libre": "Me gusta arreglar cosas en casa"}},
+    "bloque_a": {
+        "summary": "Respuesta con texto libre en Bloque A",
+        "value": {"pregunta_id": "a1", "texto_libre": "Salgo a jugar fútbol con mis amigos"},
+    },
+    "legado": {
+        "summary": "Compatibilidad con IDs e1-e8",
+        "value": {"pregunta_id": "e3", "texto_libre": "Me gusta arreglar cosas en casa"},
+    },
 }
 
 
@@ -176,33 +219,90 @@ def _cargar_banco(ruta: Path | None = None) -> BancoPreguntas | None:
         return None
 
 
-def _crear_flujo_local(banco: BancoPreguntas | None = None):
-    """Crea el flujo con el Buscador real e inyecta las opciones del banco configurado."""
+def _modo_ia_configurado(modo_ia: str | None = None) -> str:
+    elegido = (modo_ia if modo_ia is not None else os.getenv("TURUMBO_MODO_IA", "determinista")).strip().lower()
+    if elegido not in MODOS_IA_HTTP:
+        raise ValueError("TURUMBO_MODO_IA debe ser determinista, ollama_local o externo_sintetico")
+    return elegido
+
+
+def _crear_flujo_local(banco: BancoPreguntas | None = None, *, modo_ia: str | None = None):
+    """Crea el flujo real diferenciando modo determinista y modo Ollama local loopback."""
     from app.integracion import crear_orientacion_local
+
+    modo = _modo_ia_configurado(modo_ia)
+    if modo == "externo_sintetico":
+        log.error("Modo externo_sintetico bloqueado al usar el catálogo local de Manantial")
+        return None
+    if modo == "ollama_local":
+        os.environ["LANGSMITH_TRACING"] = "false"
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
     banco_activo = banco if banco is not None else _cargar_banco()
     opciones = banco_activo.mapa_opciones() if banco_activo is not None else None
     try:
-        return crear_orientacion_local(opciones=opciones)
+        return crear_orientacion_local(
+            opciones=opciones,
+            modo_ia=modo,
+            modelo_local=os.getenv("TURUMBO_OLLAMA_MODELO") or None,
+            ollama_base_url=os.getenv("TURUMBO_OLLAMA_BASE_URL") or OLLAMA_BASE_LOCAL,
+            autorizar_redaccion_ollama=os.getenv("TURUMBO_OLLAMA_REDACCION", "true").strip().lower() != "false",
+        )
     except FileNotFoundError:
         log.warning("Catálogo no disponible: coloca los CSV autorizados en data/")
         return None
+    except ValueError:
+        log.exception("Configuración inválida de IA local")
+        return None
 
 
-def _llamar_fabrica(fabrica, banco: BancoPreguntas | None):
+def _llamar_fabrica(fabrica, banco: BancoPreguntas | None, modo_ia: str):
     try:
         params = inspect.signature(fabrica).parameters
     except (TypeError, ValueError):
         params = {}
+    kwargs = {}
     if "banco" in params:
-        return fabrica(banco=banco)
-    return fabrica()
+        kwargs["banco"] = banco
+    if "modo_ia" in params:
+        kwargs["modo_ia"] = modo_ia
+    return fabrica(**kwargs)
 
 
 def _error_sesion(exc: ValueError) -> JSONResponse:
     texto = str(exc)
-    if any(clave in texto for clave in ("cerrado", "desactualizado", "repetido", "ya se inició", "No hay una aclaración", "lista para orientar", "faltan respuestas", "finalizada")):
+    if any(
+        clave in texto
+        for clave in (
+            "cerrado",
+            "desactualizado",
+            "repetido",
+            "ya se inició",
+            "No hay una aclaración",
+            "lista para orientar",
+            "faltan respuestas",
+            "finalizada",
+        )
+    ):
         return _error(409, CONFLICTO_ESTADO)
     return _error(422, ENTRADA_INVALIDA)
+
+
+def _origen_desde_resultado_orientacion(resultado: dict, modo_activo: str) -> str:
+    if modo_activo == "determinista":
+        return "determinista"
+    if resultado.get("estado") == "apoyo":
+        return "determinista"
+    if resultado.get("respaldo"):
+        return "respaldo"
+    if int(resultado.get("llamadas", 0) or 0) > 0:
+        return "llm"
+    return "determinista"
+
+
+def _fijar_cabeceras_ia(response: Response, modo_activo: str, origen: str) -> None:
+    response.headers["X-TuRumbo-IA-Modo"] = modo_activo
+    response.headers["X-TuRumbo-IA-Origen"] = origen
 
 
 def crear_app(
@@ -211,51 +311,59 @@ def crear_app(
     perfiles: dict[str, dict] | None = None,
     fabrica=_crear_flujo_local,
     banco: BancoPreguntas | None = None,
+    modo_ia: str | None = None,
 ) -> FastAPI:
     """`flujo` debe ofrecer aorientar(entrada) y areaccionar(pregunta_id, texto_libre).
     Si no se pasa, se crea una vez al arrancar con `fabrica`."""
+    modo_activo = _modo_ia_configurado(modo_ia)
 
     @asynccontextmanager
     async def ciclo(app: FastAPI):
         if app.state.banco is None:
             app.state.banco = _cargar_banco()
         if app.state.flujo is None:
-            app.state.flujo = _llamar_fabrica(fabrica, app.state.banco)
+            app.state.flujo = _llamar_fabrica(fabrica, app.state.banco, app.state.modo_ia)
         if app.state.perfiles is None:
-            app.state.perfiles = _cargar_perfiles(RUTA_PERFILES)
+            app.state.perfiles = {} if app.state.modo_ia == "externo_sintetico" else _cargar_perfiles(RUTA_PERFILES)
         yield
 
     app = FastAPI(
         title="TuRumbo API",
-        version="1.0.0",
+        version="1.1.0",
         description=(
             "Orientación vocacional para estudiantes de 4.º y 5.º de secundaria. "
-            "Las cifras salen del catálogo y se verifican; la IA solo redacta texto. "
-            "Ante señales de riesgo se responde `estado: apoyo` (HTTP 200) y el frontend "
-            "debe mostrar la pantalla de apoyo. Contrato: docs/contrato-api-integracion.md."
+            "Soporta banco adaptativo definitivo de 11 preguntas (Bloques A/B/C) y banco demo de 8 preguntas, "
+            "diferenciando ejecución determinista, Ollama local loopback y pruebas sintéticas externas. "
+            "Ante señales de riesgo se responde `estado: apoyo` (HTTP 200). "
+            "Contrato: docs/contrato-api-integracion.md y docs/api-rol-a.md."
         ),
         lifespan=ciclo,
     )
     app.state.flujo = flujo
     app.state.perfiles = perfiles
     app.state.banco = banco
+    app.state.modo_ia = modo_activo
     app.state.sesiones_chat = _AlmacenSesiones()
     app.state.sesiones_aclaracion = _AlmacenSesiones()
-    app.add_middleware(CORSMiddleware, allow_origins=_origenes(), allow_methods=["GET", "POST", "OPTIONS"],
-                       allow_headers=["Content-Type", "Accept"])
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_origenes(),
+        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
+    )
 
     @app.exception_handler(RequestValidationError)
     async def entrada_invalida(request: Request, exc: RequestValidationError):
-        return _error(422, ENTRADA_INVALIDA)  # sin detalles de Pydantic ni la entrada
+        return _error(422, ENTRADA_INVALIDA)
 
-    async def _ejecutar(llamada, proyectar):
+    async def _ejecutar(llamada, proyectar, response: Response | None = None, origen_resolver=None):
         if app.state.flujo is None:
             return _error(503, NO_DISPONIBLE)
         try:
             resultado = await llamada(app.state.flujo)
         except asyncio.CancelledError:
             raise
-        except ValueError:  # validación, datos personales, inyección, opciones desconocidas
+        except ValueError:
             return _error(422, ENTRADA_INVALIDA)
         except ErrorOrientacion:
             return _error(503, NO_DISPONIBLE)
@@ -263,25 +371,39 @@ def crear_app(
             log.exception("Fallo interno al orientar")
             return _error(503, NO_DISPONIBLE)
         try:
-            return proyectar(resultado)
+            cuerpo = proyectar(resultado)
         except Exception:
             log.exception("Resultado no proyectable al contrato público")
             return _error(503, NO_DISPONIBLE)
+        if response is not None:
+            origen = origen_resolver(resultado) if origen_resolver else app.state.modo_ia
+            _fijar_cabeceras_ia(response, app.state.modo_ia, origen)
+        return cuerpo
 
     def _diagnosticador():
         buscador = getattr(app.state.flujo, "buscador", None)
         return diagnostico_desde_buscador(buscador) if buscador is not None else None
 
-    @app.post("/api/orientar", tags=["orientación"], responses=RESPUESTAS_ERROR,
-              response_model=Union[OrientacionPublica, ApoyoPublico, dict[str, Any]],
-              summary="Procesa la entrevista y devuelve hasta tres caminos verificados")
+    @app.post(
+        "/api/orientar",
+        tags=["orientación"],
+        responses=RESPUESTAS_ERROR,
+        response_model=Union[OrientacionPublica, ApoyoPublico, dict[str, Any]],
+        summary="Procesa la entrevista y devuelve hasta tres caminos verificados",
+    )
     async def orientar(
+        response: Response,
         solicitud: Annotated[Solicitud, Body(openapi_examples=EJEMPLOS_ORIENTAR)],
         ofrecer_aclaracion: Annotated[bool, Query(description="Si es true, abre una sesión opcional de aclaración tras resultados.")] = False,
     ):
         entrada = solicitud.model_dump()
         if not ofrecer_aclaracion:
-            return await _ejecutar(lambda f: f.aorientar(entrada), orientacion_publica)
+            return await _ejecutar(
+                lambda f: f.aorientar(entrada),
+                orientacion_publica,
+                response=response,
+                origen_resolver=lambda r: _origen_desde_resultado_orientacion(r, app.state.modo_ia),
+            )
 
         if app.state.flujo is None:
             return _error(503, NO_DISPONIBLE)
@@ -297,6 +419,7 @@ def crear_app(
             log.exception("Fallo interno al orientar con aclaración")
             return _error(503, NO_DISPONIBLE)
 
+        _fijar_cabeceras_ia(response, app.state.modo_ia, _origen_desde_resultado_orientacion(resultado, app.state.modo_ia))
         if resultado.get("estado") == "apoyo":
             return orientacion_publica(resultado)
         try:
@@ -318,8 +441,12 @@ def crear_app(
             log.exception("No se pudo iniciar la sesión opcional de aclaración")
             return _error(503, NO_DISPONIBLE)
 
-    @app.post("/api/orientaciones/{continuacion_id}/aclaraciones", tags=["aclaraciones"], responses=RESPUESTAS_SESION,
-              summary="Responde u omite una pregunta opcional de aclaración sobre resultados previos")
+    @app.post(
+        "/api/orientaciones/{continuacion_id}/aclaraciones",
+        tags=["aclaraciones"],
+        responses=RESPUESTAS_SESION,
+        summary="Responde u omite una pregunta opcional de aclaración sobre resultados previos",
+    )
     async def aclarar_orientacion(continuacion_id: str, cuerpo: RespuestaAclaracion):
         sesion = app.state.sesiones_aclaracion.obtener(continuacion_id)
         if sesion is None:
@@ -337,23 +464,64 @@ def crear_app(
             log.exception("Fallo interno en aclaración opcional")
             return _error(503, NO_DISPONIBLE)
 
-    @app.post("/api/reaccion", tags=["entrevista"], responses=RESPUESTAS_ERROR,
-              response_model=Union[ReaccionPublica, ApoyoPublico],
-              summary="Reacción corta de la mascota a una respuesta de texto libre")
-    async def reaccion(solicitud: Annotated[ReaccionSolicitud, Body(openapi_examples=EJEMPLO_REACCION)]):
-        return await _ejecutar(lambda f: f.areaccionar(solicitud.pregunta_id, solicitud.texto_libre),
-                               reaccion_publica)
+    @app.post(
+        "/api/reaccion",
+        tags=["entrevista"],
+        responses=RESPUESTAS_ERROR,
+        response_model=Union[ReaccionPublica, ApoyoPublico],
+        summary="Reacción corta de Rumbo a una respuesta de texto libre",
+    )
+    async def reaccion(
+        response: Response,
+        solicitud: Annotated[ReaccionSolicitud, Body(openapi_examples=EJEMPLO_REACCION)],
+    ):
+        slot_traza, token_traza = abrir_traza_reaccion()
 
-    @app.post("/api/conversaciones", tags=["conversación"], responses=RESPUESTAS_ERROR,
-              summary="Inicia una sesión adaptativa de conversación sobre el banco configurado")
-    async def iniciar_conversacion():
+        def _resolver_origen_reaccion(resultado: dict) -> str:
+            if app.state.modo_ia == "determinista":
+                return "determinista"
+            if slot_traza.get("pregunta_id") == solicitud.pregunta_id:
+                return str(slot_traza.get("origen") or "determinista")
+            return "determinista"
+
+        try:
+            return await _ejecutar(
+                lambda f: f.areaccionar(solicitud.pregunta_id, solicitud.texto_libre),
+                reaccion_publica,
+                response=response,
+                origen_resolver=_resolver_origen_reaccion,
+            )
+        finally:
+            cerrar_traza_reaccion(token_traza)
+
+    @app.post(
+        "/api/conversaciones",
+        tags=["conversación"],
+        responses=RESPUESTAS_ERROR,
+        summary="Inicia una sesión adaptativa de conversación sobre el banco configurado",
+    )
+    async def iniciar_conversacion(response: Response):
         flujo_actual = app.state.flujo
         banco_actual = app.state.banco
         if flujo_actual is None or banco_actual is None or getattr(flujo_actual, "entrevistador", None) is None:
             return _error(503, NO_DISPONIBLE)
+        if app.state.modo_ia == "externo_sintetico" and not banco_actual.demostracion:
+            return _error(503, NO_DISPONIBLE)
         try:
-            sesion = SesionConversacion(banco_actual, flujo_actual.entrevistador)
+            llm_ent = getattr(flujo_actual.entrevistador, "llm", None)
+            permitir_local = app.state.modo_ia == "ollama_local" and _es_endpoint_ollama_local(llm_ent)
+            permitir_sint = app.state.modo_ia == "externo_sintetico" and banco_actual.demostracion
+            repositorio = getattr(getattr(flujo_actual, "buscador", None), "repositorio", None)
+            sesion = SesionConversacion(
+                banco_actual,
+                flujo_actual.entrevistador,
+                permitir_llm_local=permitir_local,
+                permitir_llm_sintetico=permitir_sint,
+                llm_en_alternativas=False,
+                catalogo=repositorio,
+            )
             cid = app.state.sesiones_chat.crear(sesion)
+            _fijar_cabeceras_ia(response, app.state.modo_ia, "determinista")
             return {"conversacion_id": cid, **sesion.vista()}
         except ValueError:
             return _error(503, NO_DISPONIBLE)
@@ -361,22 +529,33 @@ def crear_app(
             log.exception("No se pudo iniciar la conversación")
             return _error(503, NO_DISPONIBLE)
 
-    @app.get("/api/conversaciones/{conversacion_id}", tags=["conversación"], responses=RESPUESTAS_SESION,
-             summary="Consulta la pregunta o estado público actual de una conversación")
+    @app.get(
+        "/api/conversaciones/{conversacion_id}",
+        tags=["conversación"],
+        responses=RESPUESTAS_SESION,
+        summary="Consulta la pregunta o estado público actual de una conversación",
+    )
     async def estado_conversacion(conversacion_id: str):
         sesion = app.state.sesiones_chat.obtener(conversacion_id)
         if sesion is None:
             return _error(410, SESION_CADUCADA)
         return {"conversacion_id": conversacion_id, **sesion.vista()}
 
-    @app.post("/api/conversaciones/{conversacion_id}/respuestas", tags=["conversación"], responses=RESPUESTAS_SESION,
-              summary="Registra la respuesta u omisión de un turno de entrevista en SesionConversacion")
-    async def responder_conversacion(conversacion_id: str, cuerpo: RespuestaChat):
+    @app.post(
+        "/api/conversaciones/{conversacion_id}/respuestas",
+        tags=["conversación"],
+        responses=RESPUESTAS_SESION,
+        summary="Registra alternativa, texto libre, notas por curso u omisión en el turno activo",
+    )
+    async def responder_conversacion(response: Response, conversacion_id: str, cuerpo: RespuestaChat):
         sesion = app.state.sesiones_chat.obtener(conversacion_id)
         if sesion is None:
             return _error(410, SESION_CADUCADA)
         try:
             vista = await asyncio.to_thread(sesion.responder, cuerpo.model_dump())
+            insp = sesion.inspeccion_laboratorio()
+            origen = (insp.get("ultima_traza") or {}).get("origen") or "determinista"
+            _fijar_cabeceras_ia(response, app.state.modo_ia, str(origen))
             return {"conversacion_id": conversacion_id, **vista}
         except ValueError as exc:
             return _error_sesion(exc)
@@ -384,9 +563,14 @@ def crear_app(
             log.exception("Fallo interno en turno de conversación")
             return _error(503, NO_DISPONIBLE)
 
-    @app.post("/api/conversaciones/{conversacion_id}/orientar", tags=["conversación"], responses=RESPUESTAS_SESION,
-              summary="Genera recomendaciones verificadas tras completar las 8 preguntas de la conversación")
+    @app.post(
+        "/api/conversaciones/{conversacion_id}/orientar",
+        tags=["conversación"],
+        responses=RESPUESTAS_SESION,
+        summary="Genera recomendaciones verificadas tras completar el cuestionario (11 preguntas por defecto)",
+    )
     async def orientar_conversacion(
+        response: Response,
         conversacion_id: str,
         habilitar_aclaraciones: Annotated[bool, Query(description="Habilita aclaración opcional post-resultados si existe ambigüedad.")] = True,
     ):
@@ -403,6 +587,10 @@ def crear_app(
                 diagnosticar=_diagnosticador(),
                 habilitar_aclaraciones=habilitar_aclaraciones,
             )
+            insp = sesion.inspeccion_laboratorio()
+            res_ia = insp.get("ultimo_resultado_ia") or {}
+            origen = _origen_desde_resultado_orientacion(res_ia, app.state.modo_ia)
+            _fijar_cabeceras_ia(response, app.state.modo_ia, origen)
             return {"conversacion_id": conversacion_id, **salida}
         except ValueError as exc:
             return _error_sesion(exc)
@@ -412,8 +600,12 @@ def crear_app(
             log.exception("Fallo interno al orientar conversación")
             return _error(503, NO_DISPONIBLE)
 
-    @app.post("/api/conversaciones/{conversacion_id}/aclaraciones", tags=["conversación"], responses=RESPUESTAS_SESION,
-              summary="Responde u omite una aclaración opcional dentro de una conversación activa")
+    @app.post(
+        "/api/conversaciones/{conversacion_id}/aclaraciones",
+        tags=["conversación"],
+        responses=RESPUESTAS_SESION,
+        summary="Responde u omite una aclaración opcional dentro de una conversación activa",
+    )
     async def aclarar_conversacion(conversacion_id: str, cuerpo: RespuestaAclaracion):
         sesion = app.state.sesiones_chat.obtener(conversacion_id)
         if sesion is None:
@@ -427,20 +619,29 @@ def crear_app(
             log.exception("Fallo interno en aclaración de conversación")
             return _error(503, NO_DISPONIBLE)
 
-    @app.get("/api/demo/{perfil_id}", tags=["demo"], responses=RESPUESTAS_ERROR,
-             response_model=Union[OrientacionPublica, ApoyoPublico],
-             summary="Orienta con un perfil ficticio de Manantial (P01–P10), sin entrevista")
+    @app.get(
+        "/api/demo/{perfil_id}",
+        tags=["demo"],
+        responses=RESPUESTAS_ERROR,
+        response_model=Union[OrientacionPublica, ApoyoPublico],
+        summary="Orienta con un perfil ficticio de Manantial (P01–P10), sin entrevista",
+    )
     async def demo(perfil_id: Annotated[str, Ruta(pattern=r"^P(0[1-9]|10)$", examples=["P01"])]):
+        if app.state.modo_ia == "externo_sintetico":
+            return _error(503, NO_DISPONIBLE)
         fila = (app.state.perfiles or {}).get(perfil_id)
         if fila is None:
-            return _error(503, NO_DISPONIBLE)  # perfiles no disponibles localmente
+            return _error(503, NO_DISPONIBLE)
         entrada = adaptar_perfil_csv(fila).model_dump()
         return await _ejecutar(lambda f: f.aorientar(entrada), orientacion_publica)
 
     @app.get("/api/salud", tags=["servicio"], summary="Estado del servicio")
     async def salud():
-        return {"estado": "ok", "orientacion_disponible": app.state.flujo is not None,
-                "demo_disponible": bool(app.state.perfiles)}
+        return {
+            "estado": "ok",
+            "orientacion_disponible": app.state.flujo is not None,
+            "demo_disponible": bool(app.state.perfiles),
+        }
 
     return app
 

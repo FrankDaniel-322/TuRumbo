@@ -16,7 +16,11 @@ $env:LANGCHAIN_TRACING_V2='false'
 - API: `http://127.0.0.1:8000` (o `http://localhost:8000`)
 - Swagger UI con ejemplos ejecutables: `http://127.0.0.1:8000/docs`
 - Esquema OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
-- Banco de preguntas activo por defecto: `backend/fixtures/banco-demo.json` (alternativas `"crear"`, `"explorar"`, `"no_se"` en `e1`–`e8`). Para usar el banco definitivo sin tocar código, configura `TURUMBO_BANCO_PREGUNTAS` apuntando al nuevo JSON validado por `banco.schema.json`.
+- Banco de preguntas activo por defecto: `backend/fixtures/banco-turumbo.json` (**11 preguntas**: Bloque A fijo `a1`–`a5`, Bloque B adaptativo `b1_<area>`–`b2_<area>` según el área predominante y Bloque C `c1`–`c4` de notas, presupuesto, preferencia y preocupación). Para alternar con el banco demo de 8 preguntas (`e1`–`e8`) o uno personalizado validado por `banco.schema.json`, configura `TURUMBO_BANCO_PREGUNTAS`.
+- Modos de IA configurables:
+  - Por defecto (`TURUMBO_MODO_IA=determinista`): cero llamadas LLM externas ni locales.
+  - Ollama local explícito (`TURUMBO_MODO_IA=ollama_local`, modelo por defecto `qwen3:4b-instruct-2507-q4_K_M` en `http://127.0.0.1:11434/v1`): inferencia local loopback con `LANGSMITH_TRACING=false` y respaldo determinista automático si Ollama no responde.
+  - Cabeceras HTTP informativas (no alteran el JSON): `X-TuRumbo-IA-Modo` (`determinista` / `ollama_local` / `externo_sintetico`) y `X-TuRumbo-IA-Origen` (`llm` / `llm_sanitizado` / `determinista` / `respaldo`).
 - Sin los CSV en `data/`, la API arranca igual pero los endpoints de orientación responden HTTP `503`.
 
 ## CORS (consumo desde Vite)
@@ -39,18 +43,28 @@ $env:TURUMBO_CORS_ORIGENES = "http://localhost:5173,http://127.0.0.1:5173"
 | `POST /api/orientar` | `Solicitud`: escenarios, intereses, fortalezas, notas, grado, ciudad, preferencia, presupuesto, preocupación. Todos opcionales. | `estado: "orientacion"` o `estado: "apoyo"` (v1 sin cambios). |
 | `POST /api/orientar?ofrecer_aclaracion=true` | Igual que `POST /api/orientar`. | `{"resultado": <OrientacionPublica>, "aclaracion": <estado>, "continuacion_id": str | null}` (si es riesgo, devuelve `ApoyoPublico`). |
 | `POST /api/orientaciones/{continuacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | `{"continuacion_id": str, "resultado": <OrientacionPublica>, "aclaracion": <estado>}`. |
-| `POST /api/reaccion` | `{"pregunta_id": "e1".."e8", "texto_libre": "..."}` | `estado: "reaccion"` o `estado: "apoyo"`. |
+| `POST /api/reaccion` | `{"pregunta_id": "a1".."a5" | "b1_..." | "c1".."c4" | "e1".."e8", "texto_libre": "..."}` | `estado: "reaccion"` o `estado: "apoyo"`. |
 | `GET /api/demo/{perfil_id}` | `perfil_id` de `P01` a `P10` (perfiles ficticios Manantial). | Igual que `POST /api/orientar`. |
 
 ### 2. Endpoints de conversación adaptativa (`SesionConversacion` + `SesionAclaracion`)
 
 | Método y ruta | Entrada | Respuesta 200 |
 |---|---|---|
-| `POST /api/conversaciones` | — | Inicia sesión con el banco activo (`banco-demo.json` por defecto); devuelve `{"conversacion_id": str, "estado_conversacion": "entrevistando", "siguiente_pregunta": ..., "turno_id": str, "progreso": {"respondidas": 0, "total": 8}, "banco": ...}`. |
+| `POST /api/conversaciones` | — | Inicia sesión con el banco activo (`banco-turumbo.json`, 11 preguntas adaptativas por defecto); devuelve `{"conversacion_id": str, "estado_conversacion": "entrevistando", "siguiente_pregunta": ..., "turno_id": str, "progreso": {"respondidas": 0, "total": 11}, "area_adaptativa": null, "banco": ...}`. |
 | `GET /api/conversaciones/{conversacion_id}` | — | Estado público actual y pregunta activa de la sesión. |
-| `POST /api/conversaciones/{conversacion_id}/respuestas` | `{"turno_id": str, "pregunta_id": "e1".."e8", "opciones": ["crear"], "texto_libre": "...", "omitir": false}`. | Vista actualizada (`reaccion_rumbo`, `duda_resuelta`, `transicion`, `ultima_intencion`, `esperando_respuesta_misma_pregunta`, `siguiente_pregunta`, `turno_id`, `progreso`, `estado_conversacion`). |
-| `POST /api/conversaciones/{conversacion_id}/orientar` | Query opcional `?habilitar_aclaraciones=true` (default `true`). | Tras completar `e8`, devuelve `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica | ApoyoPublico>}`. |
+| `POST /api/conversaciones/{conversacion_id}/respuestas` | `{"turno_id": str, "pregunta_id": str, "opciones": ["A"], "texto_libre": "...", "notas": {"Matemática": "AD", "Inglés": "No sé"}, "omitir": false}`. | Vista actualizada (`reaccion_rumbo`, `duda_resuelta`, `transicion`, `ultima_intencion`, `esperando_respuesta_misma_pregunta`, `siguiente_pregunta`, `turno_id`, `progreso`, `area_adaptativa`, `estado_conversacion`). |
+| `POST /api/conversaciones/{conversacion_id}/orientar` | Query opcional `?habilitar_aclaraciones=true` (default `true`). | Tras completar el cuestionario (`11` preguntas en `banco-turumbo.json` u `8` en `banco-demo.json`), devuelve `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica | ApoyoPublico>}`. |
 | `POST /api/conversaciones/{conversacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | Actualiza resultados con la aclaración o cierra si se omite: `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica>}`. |
+
+### Cambios de contrato adaptativo para Frontend (`banco-turumbo.json`, 11 preguntas)
+
+1. **IDs y navegación dinámica (`siguiente_pregunta.id`):** el frontend debe leer siempre `siguiente_pregunta.id` y `progreso.total` (`11`) sin asumir `e1..e8` fijos:
+   - **Bloque A (`bloque: "A"`):** `a1`, `a2`, `a3`, `a4`, `a5` (opciones `"A"`..`"D"` más `permite_texto_libre: true`).
+   - **Bloque B (`bloque: "B"`):** dos preguntas adaptativas del área predominante detectada (`area_adaptativa`), con IDs `b1_<slug>` y `b2_<slug>` (`arte_diseno`, `tecnologia`, `ingenieria`, `salud`, `negocios`, `sociales_comunicacion`, `industria`, `servicios`; opciones `"A"`..`"C"` y `permite_texto_libre: true`).
+   - **Bloque C (`bloque: "C"`):** `c1` (`tipo_respuesta: "notas_cursos"`, incluye `cursos` y `escala`), `c2` presupuesto (`"A"`..`"E"`), `c3` preferencia (`"A"`..`"E"`) y `c4` preocupación (`"A"`..`"G"`).
+2. **Captura de notas en `c1`:** enviar `notas` (`{"Matemática": "AD", "Inglés": "No sé", ...}`) o `omitir: true`. Las materias marcadas como `"No sé"` no penalizan al estudiante.
+3. **Captura de presupuesto en `c2`:** la alternativa `"A"` (`S/ 0`) registra `presupuesto_mensual_soles: 0` (valor conocido); `"B"` (`0-500`) fija tope `500`, `"C"` (`500-1000`) fija tope `1000`, mientras `"D"` (`1000+`) y `"E"` (`no-se`) conservan el presupuesto máximo desconocido (`null`) sin inventar límite ni cero.
+4. **Umbral de etiquetas:** mientras se coordina con el equipo si se exigen `2+` apariciones, se conserva el comportamiento vigente del motor (`1` aparición cuenta como interés).
 
 ### Ejemplo rápido desde Vite (`fetch`)
 
@@ -78,12 +92,12 @@ const siguiente = await fetch(`http://localhost:8000/api/conversaciones/${inicio
 
 Los errores tienen la forma `{"estado": "error", "codigo": "...", "mensaje": "..."}` y nunca repiten la entrada enviada.
 
-### Presupuesto
-
-- Enviar `presupuesto_rango` (`0-300`, `300-600`, `600-1000`, `1000-1500`, `1500+`, `no-se`) o `presupuesto_mensual_soles` numérico; si llegan ambos, prevalece el número. `0` es un valor conocido válido.
+- **Banco y presupuestos:**
+  - En `POST /api/orientar` se aceptan `0`, `0-300`, `0-500`, `300-600`, `500-1000`, `600-1000`, `1000-1500`, `1000+`, `1500+`, `no-se` o `presupuesto_mensual_soles` numérico; si llegan ambos, prevalece el número. `0` es un valor conocido válido; `1000+`, `1500+` y `no-se` permanecen como límite superior desconocido (`null`).
+  - El banco definitivo de 11 preguntas ya se sirve por defecto desde `backend/fixtures/banco-turumbo.json` (e intercambiable con `TURUMBO_BANCO_PREGUNTAS`).
 
 ## Alcance pendiente con Frontend / C / D
 
 - **Empleabilidad e ingresos:** no se incluyen (no disponibles en fuentes autorizadas).
 - **Costos totales estimados, niveles de empate, cobertura y avisos del Buscador:** se mantienen internos hasta acordar su presentación en UI.
-- **Banco definitivo de preguntas C/D y campo `atuendo`:** la API ya permite intercambiar el archivo JSON mediante `TURUMBO_BANCO_PREGUNTAS`; `atuendo` permanece pendiente hasta subir los assets finales de Rumbo.
+- **Acuerdo pendiente de umbral de etiquetas y campo `atuendo`:** se mantiene el umbral vigente (`1` aparición) y `atuendo` permanece pendiente hasta subir los assets visuales de Rumbo.

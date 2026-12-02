@@ -226,8 +226,8 @@ def crear_cliente_ollama_local(
     modelo: str = MODELO_OLLAMA_SUGERIDO,
     base_url: str = OLLAMA_BASE_LOCAL,
     *,
-    timeout_seconds: float = 45.0,
-    max_tokens: int = 800,
+    timeout_seconds: float = 90.0,
+    max_tokens: int = 1200,
     supports_json_mode: bool = True,
     fabrica=LLMClient,
 ):
@@ -245,3 +245,51 @@ def crear_cliente_ollama_local(
         supports_json_mode=supports_json_mode,
     )
     return fabrica(config)
+
+
+MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico")
+PROVEEDORES_EXTERNOS_CONFIGURABLES = ("groq", "openrouter", "openai")
+
+
+def estado_proveedores_env(values: Mapping[str, str]) -> dict:
+    """Resumen no secreto de disponibilidad de credenciales y modos configurables."""
+    credenciales = {
+        prov: bool((values.get(f"{prov.upper()}_API_KEY") or "").strip())
+        for prov in PROVEEDORES_EXTERNOS_CONFIGURABLES
+    }
+    return {
+        "credenciales_presentes": {
+            **credenciales,
+            "langsmith": bool((values.get("LANGSMITH_API_KEY") or "").strip()),
+        },
+        "aprobacion_externa": values.get("LLM_EXTERNAL_APPROVED", "false").strip().lower() == "true",
+        "tracing_deshabilitado": all(
+            values.get(k, "false").strip().lower() == "false"
+            for k in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2")
+        ),
+        "estudiantes_deshabilitados": values.get("LLM_STUDENT_PRODUCTION_APPROVED", "false").strip().lower() == "false",
+    }
+
+
+def crear_cliente_externo_configurado(
+    proveedor: str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    modelo: str | None = None,
+    solo_sintetico: bool = True,
+    fabrica=LLMClient,
+):
+    """Construye un cliente externo aprobado (Groq/OpenRouter/OpenAI) reutilizando crear_cliente_aprobado."""
+    values = dict(os.environ if env is None else env)
+    destino = (proveedor or values.get("LLM_PROVIDER") or "").strip().lower()
+    if destino not in PROVEEDORES_EXTERNOS_CONFIGURABLES:
+        raise ValueError("Proveedor externo configurable debe ser groq, openrouter u openai")
+    if solo_sintetico and values.get("LLM_OPERATION_MODE", "").strip().lower() == "produccion_estudiantes":
+        raise ValueError("Los proveedores externos están bloqueados fuera de pruebas sintéticas")
+    values["LLM_PROVIDER"] = destino
+    if modelo:
+        values["LLM_MODEL"] = modelo.strip()
+        values[f"{destino.upper()}_MODEL"] = modelo.strip()
+    if values.get("LLM_EXTERNAL_APPROVED", "").strip().lower() != "true":
+        raise ValueError("No hay aprobación para un proveedor externo")
+    return crear_cliente_aprobado(values, fabrica=fabrica)

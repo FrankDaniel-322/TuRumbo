@@ -1,11 +1,11 @@
 """Proyección propuesta para HTTP: no expone perfil interno, puntajes ni métricas."""
 from typing import Literal
 from pydantic import Field
-from app.modelos import Modelo
+from app.modelos import Modelo, PATRON_ID_PREGUNTA
 
 
 class ReaccionSolicitud(Modelo):
-    pregunta_id: str = Field(pattern=r'^e[1-8]$')
+    pregunta_id: str = Field(pattern=PATRON_ID_PREGUNTA)
     texto_libre: str = Field(min_length=1, max_length=1000)
 
 

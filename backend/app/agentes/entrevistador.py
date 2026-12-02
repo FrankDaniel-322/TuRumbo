@@ -2,14 +2,59 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 import json
 import re
 from pathlib import Path
 from typing import Any, Iterable
 
 from app.llm import LLMClient, LLMResponseError, LLMUnavailableError
+from app.modelos import PATRON_ID_PREGUNTA
 from app.seguridad import necesita_apoyo, validar_texto
 from app.vocabulario import Vocabulario, normalizar
+
+_TRAZA_REACCION_ACTUAL: ContextVar[dict[str, Any] | None] = ContextVar("turumbo_traza_reaccion", default=None)
+
+ESQUEMA_REACCION_JSON = {
+    "name": "respuesta_reaccion_rumbo",
+    "strict": True,
+    "schema": {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "frase": {"type": "string"},
+            "etiquetas": {"type": "array", "items": {"type": "string"}},
+            "alerta_bienestar": {"type": "boolean"},
+        },
+        "required": ["frase", "etiquetas", "alerta_bienestar"],
+    },
+}
+
+
+def abrir_traza_reaccion() -> tuple[dict[str, Any], Any]:
+    """Abre un contenedor por petición compartible a través de contextvars en async/LangGraph."""
+    slot: dict[str, Any] = {}
+    token = _TRAZA_REACCION_ACTUAL.set(slot)
+    return slot, token
+
+
+def cerrar_traza_reaccion(token: Any) -> None:
+    """Restaura la traza de reacción al finalizar la petición."""
+    _TRAZA_REACCION_ACTUAL.reset(token)
+
+
+def _registrar_traza_reaccion(datos: dict[str, Any]) -> None:
+    slot = _TRAZA_REACCION_ACTUAL.get()
+    if slot is not None:
+        slot.update(datos)
+    else:
+        _TRAZA_REACCION_ACTUAL.set(dict(datos))
+
+
+def ultima_traza_reaccion() -> dict[str, Any] | None:
+    """Devuelve la traza del último turno de reacción en este contexto de ejecución."""
+    traza = _TRAZA_REACCION_ACTUAL.get()
+    return dict(traza) if traza is not None else None
 
 DIR_PROMPTS = Path(__file__).resolve().parents[1] / "prompts"
 PROMPT = DIR_PROMPTS / "entrevistador.txt"
@@ -186,7 +231,7 @@ class Entrevistador:
         prompt_sistema: str | None = None,
         instrucciones_adicionales: str | None = None,
     ) -> tuple[dict | None, str, str]:
-        if not re.fullmatch(r"e[1-8]", pregunta_id):
+        if not re.fullmatch(PATRON_ID_PREGUNTA, pregunta_id):
             raise ValueError("Identificador de pregunta no permitido")
         if not isinstance(texto_libre, str) or not 1 <= len(texto_libre.strip()) <= 1000:
             raise ValueError("La respuesta debe tener entre 1 y 1000 caracteres")
@@ -209,15 +254,17 @@ class Entrevistador:
         return None, prompt, user_msg
 
     @staticmethod
-    def _finalizar(payload: dict, *, incluir_detalle: bool = False) -> dict:
+    def _finalizar(payload: dict, *, incluir_detalle: bool = False) -> tuple[dict, str]:
         if payload["alerta_bienestar"]:
             base = {"frase": APOYO, "etiquetas": [], "alerta_bienestar": True}
             if incluir_detalle:
-                return {**base, "retirar_etiquetas": [], "intencion": "responder"}
-            return base
+                return {**base, "retirar_etiquetas": [], "intencion": "responder"}, "llm"
+            return base, "llm"
         frase = payload["frase"].strip()
+        origen = "llm"
         if "?" in frase or "¿" in frase or re.search(r"\d", frase) or REACCION_INSEGURA.search(frase):
             frase = NEUTRAL
+            origen = "respaldo"
         resultado: dict[str, Any] = {
             "frase": frase,
             "etiquetas": list(payload["etiquetas"]),
@@ -226,7 +273,7 @@ class Entrevistador:
         if incluir_detalle:
             resultado["retirar_etiquetas"] = list(payload.get("retirar_etiquetas", []))
             resultado["intencion"] = payload.get("intencion", "responder")
-        return resultado
+        return resultado, origen
 
     def _validar_reaccion_flexible(self, payload: dict) -> None:
         claves = set(payload)
@@ -248,6 +295,9 @@ class Entrevistador:
         if "intencion" in payload and payload["intencion"] not in INTENCIONES_CONVERSACION:
             raise LLMResponseError("Intención desconocida")
 
+    def _origen_no_llm(self) -> str:
+        return "determinista" if type(self.llm).__name__ == "InterpreteLocal" else "llm"
+
     def reaccionar(
         self,
         pregunta_id: str,
@@ -264,20 +314,43 @@ class Entrevistador:
             instrucciones_adicionales=instrucciones_adicionales,
         )
         if alerta is not None:
+            _registrar_traza_reaccion({"pregunta_id": pregunta_id, "origen": "determinista", "alerta_bienestar": True})
             if incluir_detalle:
                 return {**alerta, "retirar_etiquetas": [], "intencion": "responder"}
             return alerta
+        schema_arg = ESQUEMA_REACCION_JSON if (_es_endpoint_ollama_local(self.llm) and not incluir_detalle) else None
+        valido_previo = {"error_validacion": False}
+
+        def validar(payload):
+            try:
+                self._validar_reaccion_flexible(payload)
+            except Exception:
+                valido_previo["error_validacion"] = True
+                raise
+
+        kwargs: dict[str, Any] = {"validator": validar, "temperature": 0.3}
+        if schema_arg is not None:
+            kwargs["response_schema"] = schema_arg
         try:
-            payload = self.llm.chat_json(
-                prompt,
-                user_msg,
-                validator=self._validar_reaccion_flexible,
-                temperature=0.3,
-            )
+            try:
+                payload = self.llm.chat_json(prompt, user_msg, **kwargs)
+            except (LLMResponseError, LLMUnavailableError) as exc:
+                rechazo_esquema = isinstance(exc, LLMResponseError) or bool(getattr(exc, "permanente", False))
+                if schema_arg is not None and not valido_previo["error_validacion"] and rechazo_esquema:
+                    kwargs.pop("response_schema", None)
+                    payload = self.llm.chat_json(prompt, user_msg, **kwargs)
+                else:
+                    raise
         except LLMUnavailableError:
+            _registrar_traza_reaccion({"pregunta_id": pregunta_id, "origen": "respaldo", "alerta_bienestar": False})
             base = {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
             return {**base, "retirar_etiquetas": [], "intencion": "responder"} if incluir_detalle else base
-        return self._finalizar(payload, incluir_detalle=incluir_detalle)
+        resultado, origen_fin = self._finalizar(payload, incluir_detalle=incluir_detalle)
+        origen = "determinista" if self._origen_no_llm() == "determinista" else origen_fin
+        _registrar_traza_reaccion(
+            {"pregunta_id": pregunta_id, "origen": origen, "alerta_bienestar": bool(resultado["alerta_bienestar"])}
+        )
+        return resultado
 
     async def areaccionar(
         self,
@@ -295,20 +368,43 @@ class Entrevistador:
             instrucciones_adicionales=instrucciones_adicionales,
         )
         if alerta is not None:
+            _registrar_traza_reaccion({"pregunta_id": pregunta_id, "origen": "determinista", "alerta_bienestar": True})
             if incluir_detalle:
                 return {**alerta, "retirar_etiquetas": [], "intencion": "responder"}
             return alerta
+        schema_arg = ESQUEMA_REACCION_JSON if (_es_endpoint_ollama_local(self.llm) and not incluir_detalle) else None
+        valido_previo = {"error_validacion": False}
+
+        def validar(payload):
+            try:
+                self._validar_reaccion_flexible(payload)
+            except Exception:
+                valido_previo["error_validacion"] = True
+                raise
+
+        kwargs: dict[str, Any] = {"validator": validar, "temperature": 0.3}
+        if schema_arg is not None:
+            kwargs["response_schema"] = schema_arg
         try:
-            payload = await self.llm.achat_json(
-                prompt,
-                user_msg,
-                validator=self._validar_reaccion_flexible,
-                temperature=0.3,
-            )
+            try:
+                payload = await self.llm.achat_json(prompt, user_msg, **kwargs)
+            except (LLMResponseError, LLMUnavailableError) as exc:
+                rechazo_esquema = isinstance(exc, LLMResponseError) or bool(getattr(exc, "permanente", False))
+                if schema_arg is not None and not valido_previo["error_validacion"] and rechazo_esquema:
+                    kwargs.pop("response_schema", None)
+                    payload = await self.llm.achat_json(prompt, user_msg, **kwargs)
+                else:
+                    raise
         except LLMUnavailableError:
+            _registrar_traza_reaccion({"pregunta_id": pregunta_id, "origen": "respaldo", "alerta_bienestar": False})
             base = {"frase": NEUTRAL, "etiquetas": [], "alerta_bienestar": False}
             return {**base, "retirar_etiquetas": [], "intencion": "responder"} if incluir_detalle else base
-        return self._finalizar(payload, incluir_detalle=incluir_detalle)
+        resultado, origen_fin = self._finalizar(payload, incluir_detalle=incluir_detalle)
+        origen = "determinista" if self._origen_no_llm() == "determinista" else origen_fin
+        _registrar_traza_reaccion(
+            {"pregunta_id": pregunta_id, "origen": origen, "alerta_bienestar": bool(resultado["alerta_bienestar"])}
+        )
+        return resultado
 
     def _validar(self, payload: dict) -> None:
         if set(payload) != {"frase", "etiquetas", "alerta_bienestar"}:

@@ -1,4 +1,4 @@
-Modo conversacional de Rumbo (entrevista de 8 preguntas). Vocabulario cerrado: {{ETIQUETAS}}
+Modo conversacional de Rumbo (entrevista vocacional guiada). Vocabulario cerrado: {{ETIQUETAS}}
 
 Analiza el mensaje y devuelve exactamente un JSON con estas 10 claves:
 1. intencion: exactamente una de responder | solicitar_explicacion | incertidumbre | cambiar_opinion | rechazar | desvio | omitir.
