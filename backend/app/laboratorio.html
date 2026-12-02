@@ -6,77 +6,183 @@
 <title>Laboratorio TuRumbo</title>
 <style>
   :root {
-    --fondo: #f6f5fb; --panel: #ffffff; --texto: #1c1b2e; --suave: #6b6a80; --borde: #e3e1f0;
-    --c-intereses: #4f46e5; --c-fortalezas: #9333ea; --c-academico: #16a34a; --c-asequibilidad: #d97706; --c-preferencia: #db2777;
-    --sube: #15803d; --baja: #b91c1c; --acento: #4f46e5; --marca: #eef2ff;
+    --fondo: #f3f2fb; --fondo2: #e9e7fb; --panel: rgba(255,255,255,.86); --panel-solido: #ffffff;
+    --texto: #1b1a2e; --suave: #66657d; --borde: #e0def2; --sombra: 0 10px 30px -12px rgba(60,50,140,.25);
+    --c-intereses: #5b5bf0; --c-fortalezas: #a855f7; --c-academico: #10b981; --c-asequibilidad: #f59e0b; --c-preferencia: #ec4899;
+    --sube: #059669; --baja: #dc2626; --acento: #5b5bf0; --acento2: #a855f7; --marca: #eceafe; --pista: #e7e5f6;
+    --oro: #f59e0b; --plata: #94a3b8; --bronce: #c2763a;
   }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --fondo: #12111c; --panel: #1b1a29; --texto: #ecebf7; --suave: #9c9bb5; --borde: #2c2a40;
-      --c-intereses: #818cf8; --c-fortalezas: #c084fc; --c-academico: #4ade80; --c-asequibilidad: #fbbf24; --c-preferencia: #f472b6;
-      --sube: #4ade80; --baja: #f87171; --acento: #818cf8; --marca: #25234a;
-    }
+  :root[data-theme="dark"] {
+    --fondo: #0d0c18; --fondo2: #161431; --panel: rgba(27,25,50,.72); --panel-solido: #1b1932;
+    --texto: #eeedfb; --suave: #a09fc0; --borde: #2f2c52; --sombra: 0 14px 40px -16px rgba(0,0,0,.7);
+    --c-intereses: #818cf8; --c-fortalezas: #c084fc; --c-academico: #34d399; --c-asequibilidad: #fbbf24; --c-preferencia: #f472b6;
+    --sube: #4ade80; --baja: #f87171; --acento: #818cf8; --acento2: #c084fc; --marca: #272452; --pista: #2a2750;
+    --oro: #fbbf24; --plata: #cbd5e1; --bronce: #e0915a;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--borde); background: var(--panel); }
-  h1 { margin: 0; font-size: 17px; }
-  select, button { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; }
-  button { cursor: pointer; }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--marca); color: var(--acento); font-weight: 600; font-size: 12px; }
-  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
-  section { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px; }
-  h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
-  .pila { display: flex; flex-direction: column; gap: 16px; }
-  .peso { display: grid; grid-template-columns: 96px 1fr 38px; gap: 8px; align-items: center; margin: 5px 0; }
-  .barra { height: 10px; border-radius: 5px; background: var(--borde); overflow: hidden; }
-  .barra > i { display: block; height: 100%; }
-  dl { margin: 0; } dt { color: var(--suave); font-size: 12px; margin-top: 8px; } dd { margin: 2px 0 0; }
-  .tag { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; border-radius: 6px; background: var(--marca); font-size: 12px; }
-  .linea { display: flex; flex-wrap: wrap; gap: 6px; }
-  .paso { border-radius: 8px; padding: 4px 10px; font-size: 12px; }
-  .paso[aria-pressed="true"] { background: var(--acento); color: #fff; border-color: var(--acento); }
-  table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; font-size: 12px; color: var(--suave); font-weight: 600; padding: 4px 6px; }
-  td { padding: 7px 6px; border-top: 1px solid var(--borde); vertical-align: middle; }
-  td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  tr.top3 td:first-child { box-shadow: inset 3px 0 0 var(--acento); }
-  .apilada { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--borde); min-width: 160px; }
-  .apilada i { display: block; height: 100%; }
-  .sube { color: var(--sube); font-weight: 600; } .baja { color: var(--baja); font-weight: 600; } .igual { color: var(--suave); }
-  .nota { color: var(--suave); font-size: 12px; }
-  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; }
-  .leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: var(--c); }
-  .vacio { padding: 40px; text-align: center; color: var(--suave); }
-  .aviso { color: var(--baja); }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--texto); font: 15px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: radial-gradient(1100px 600px at 12% -10%, color-mix(in srgb, var(--acento) 22%, transparent), transparent 60%),
+                radial-gradient(900px 500px at 100% 0%, color-mix(in srgb, var(--acento2) 18%, transparent), transparent 55%),
+                linear-gradient(180deg, var(--fondo), var(--fondo2)) fixed;
+    min-height: 100vh;
+  }
+  .contenedor { max-width: 1480px; margin: 0 auto; padding: 0 24px; }
+
+  /* Cabecera */
+  header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(14px); background: color-mix(in srgb, var(--panel-solido) 78%, transparent); border-bottom: 1px solid var(--borde); }
+  .barra-sup { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 14px 0 10px; }
+  .marca { display: flex; align-items: center; gap: 12px; margin-right: auto; }
+  .logo { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+          background: linear-gradient(135deg, var(--acento), var(--acento2)); box-shadow: 0 8px 20px -8px var(--acento); }
+  .marca h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; line-height: 1.1; }
+  .marca small { color: var(--suave); font-size: 12.5px; }
+  .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  select, button { font: inherit; font-size: 13.5px; color: var(--texto); background: var(--panel-solido); border: 1px solid var(--borde); border-radius: 10px; padding: 7px 12px; transition: .15s; }
+  button { cursor: pointer; } button:hover, select:hover { border-color: var(--acento); }
+  button.primario[aria-pressed="true"] { background: linear-gradient(135deg, var(--acento), var(--acento2)); color: #fff; border-color: transparent; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--marca); color: var(--acento); font-weight: 650; font-size: 12.5px; white-space: nowrap; }
+  .chip.vivo { color: var(--sube); background: color-mix(in srgb, var(--sube) 14%, transparent); }
+  .chip.vivo.caido { color: var(--baja); background: color-mix(in srgb, var(--baja) 14%, transparent); }
+  .punto { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: latido 1.6s infinite; }
+  .caido .punto { animation: none; }
+  @keyframes latido { 50% { opacity: .35; transform: scale(.8); } }
+
+  /* Progreso */
+  .progreso { display: flex; align-items: center; gap: 14px; padding: 0 0 14px; }
+  .segmentos { flex: 1; display: grid; grid-template-columns: repeat(11, 1fr); gap: 5px; }
+  .segmentos i { height: 8px; border-radius: 4px; background: var(--pista); transition: background .4s; }
+  .segmentos i.ok { background: linear-gradient(90deg, var(--acento), var(--acento2)); }
+  .segmentos i.b { opacity: .85; }
+  .progreso b { font-size: 13px; min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Layout */
+  main { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 22px; padding: 22px 0 40px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .pila { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+  section { background: var(--panel); border: 1px solid var(--borde); border-radius: 18px; padding: 18px 20px; box-shadow: var(--sombra); backdrop-filter: blur(6px); }
+  h2 { margin: 0 0 14px; font-size: 12.5px; text-transform: uppercase; letter-spacing: .09em; color: var(--suave); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  h2::before { content: ""; width: 4px; height: 14px; border-radius: 2px; background: linear-gradient(var(--acento), var(--acento2)); }
+
+  /* Pesos / áreas */
+  .peso { display: grid; grid-template-columns: 96px 1fr 42px; gap: 10px; align-items: center; margin: 9px 0; }
+  .peso span { font-size: 13.5px; } .peso b { text-align: right; font-variant-numeric: tabular-nums; }
+  .barra { height: 11px; border-radius: 6px; background: var(--pista); overflow: hidden; }
+  .barra > i { display: block; height: 100%; border-radius: 6px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: 12.5px; color: var(--suave); }
+  .leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--c); }
+  dl { margin: 0; } dt { color: var(--suave); font-size: 12px; margin-top: 12px; text-transform: uppercase; letter-spacing: .06em; } dd { margin: 4px 0 0; }
+  .tag { display: inline-block; margin: 3px 5px 3px 0; padding: 2px 10px; border-radius: 8px; background: var(--marca); font-size: 12.5px; }
+  .nota { color: var(--suave); font-size: 12.5px; }
+  .vacio { padding: 54px 20px; text-align: center; color: var(--suave); font-size: 15px; }
+
+  /* Lo que vería el estudiante */
+  .podio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 760px) { .podio { grid-template-columns: 1fr; } }
+  .camino { position: relative; padding: 18px; border-radius: 16px; border: 1px solid var(--borde); background: linear-gradient(160deg, color-mix(in srgb, var(--acento) 10%, var(--panel-solido)), var(--panel-solido));
+            animation: entrar .5s both; animation-delay: calc(var(--i) * 90ms); overflow: hidden; }
+  .camino::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, var(--m), transparent); }
+  .camino .medalla { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-weight: 800; color: #fff; background: var(--m); font-size: 14px; box-shadow: 0 6px 14px -6px var(--m); }
+  .camino h3 { margin: 12px 0 4px; font-size: 18px; line-height: 1.2; letter-spacing: -.01em; }
+  .camino .meta { color: var(--suave); font-size: 13px; }
+  .camino .valor { margin-top: 14px; display: flex; align-items: baseline; gap: 8px; }
+  .camino .valor b { font-size: 30px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .camino .valor span { color: var(--suave); font-size: 12.5px; }
+  .camino .apilada { margin-top: 10px; }
+  .camino:nth-child(1) { --m: var(--oro); } .camino:nth-child(2) { --m: var(--plata); } .camino:nth-child(3) { --m: var(--bronce); }
+
+  /* Historial */
+  .linea { display: flex; flex-wrap: wrap; gap: 8px; }
+  .paso { border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 600; }
+  .paso[aria-pressed="true"] { background: linear-gradient(135deg, var(--acento), var(--acento2)); color: #fff; border-color: transparent; box-shadow: 0 8px 18px -8px var(--acento); }
+
+  /* Tabla */
+  #tabla { overflow-x: auto; }
+  .contenedor, main, .pila, section { min-width: 0; }
+  table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
+  th { text-align: left; font-size: 11.5px; color: var(--suave); font-weight: 700; padding: 0 12px 2px; text-transform: uppercase; letter-spacing: .07em; }
+  th.num, td.num { text-align: right; }
+  tbody tr { animation: entrar .45s both; animation-delay: calc(var(--i) * 45ms); }
+  td { padding: 12px; background: var(--panel-solido); border-top: 1px solid var(--borde); border-bottom: 1px solid var(--borde); vertical-align: middle; }
+  td:first-child { border-left: 1px solid var(--borde); border-radius: 14px 0 0 14px; width: 54px; }
+  td:last-child { border-right: 1px solid var(--borde); border-radius: 0 14px 14px 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.top3 td { background: color-mix(in srgb, var(--acento) 9%, var(--panel-solido)); border-color: color-mix(in srgb, var(--acento) 45%, var(--borde)); }
+  .pos { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: var(--pista); font-weight: 800; font-size: 13.5px; }
+  tr.top3 .pos { background: linear-gradient(135deg, var(--acento), var(--acento2)); color: #fff; }
+  .nombre { font-weight: 700; font-size: 15.5px; letter-spacing: -.005em; }
+  .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+  .sub .nota { margin-right: 4px; }
+  .tipo { padding: 1px 9px; border-radius: 6px; font-size: 12px; font-weight: 650; }
+  .tipo.uni { background: color-mix(in srgb, var(--c-intereses) 18%, transparent); color: var(--c-intereses); }
+  .tipo.tec { background: color-mix(in srgb, var(--c-academico) 18%, transparent); color: var(--c-academico); }
+  .insignia { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--marca); color: var(--acento); }
+  .insignia.camino-n { background: linear-gradient(135deg, var(--acento), var(--acento2)); color: #fff; }
+  .insignia.aviso { background: color-mix(in srgb, var(--baja) 14%, transparent); color: var(--baja); }
+  .score { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+  .apilada { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--pista); min-width: 170px; }
+  .apilada i { display: block; height: 100%; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .apilada i + i { box-shadow: -2px 0 0 var(--panel-solido); }
+  .sube { color: var(--sube); font-weight: 700; } .baja { color: var(--baja); font-weight: 700; } .igual { color: var(--suave); }
+  .cob { display: inline-flex; align-items: center; gap: 8px; }
+  .cob .m { width: 54px; height: 7px; border-radius: 4px; background: var(--pista); overflow: hidden; }
+  .cob .m i { display: block; height: 100%; background: var(--sube); border-radius: 4px; }
+  .cob.bajo .m i { background: var(--baja); } .cob.bajo { color: var(--baja); font-weight: 650; }
+  .pie { margin: 6px 4px 0; }
+  @keyframes entrar { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  /* Modo video: oculta controles y agranda */
+  body.video .controles, body.video .nota-dev, body.video .pie { display: none; }
+  body.video { font-size: 17px; }
+  body.video header { position: static; }
+  body.video .contenedor { max-width: 1600px; }
+  .atajo { color: var(--suave); font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Laboratorio TuRumbo</h1>
-  <label>Sesión <select id="sesion"></select></label>
-  <span class="chip" id="estado">sin sesión</span>
-  <span class="chip" id="vivo" title="La página consulta al backend cada segundo">● conectando…</span>
-  <button id="seguir" aria-pressed="true">Siguiendo la más reciente</button>
-  <button id="limpiar">Borrar historial</button>
-  <span class="nota">Solo desarrollo: muestra puntajes internos que el producto nunca expone.</span>
+  <div class="contenedor">
+    <div class="barra-sup">
+      <div class="marca">
+        <div class="logo" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z" fill="currentColor"/></svg>
+        </div>
+        <div><h1>TuRumbo · Laboratorio</h1><small class="nota-dev">Solo desarrollo · muestra puntajes internos que el producto nunca expone</small></div>
+      </div>
+      <span class="chip" id="estado">sin sesión</span>
+      <span class="chip vivo" id="vivo" title="La página consulta al backend cada segundo"><span class="punto"></span><span id="vivo-texto">conectando…</span></span>
+      <div class="controles">
+        <label class="nota">Sesión <select id="sesion"></select></label>
+        <button id="seguir" class="primario" aria-pressed="true">Siguiendo la más reciente</button>
+        <button id="limpiar">Borrar historial</button>
+        <button id="tema" title="Cambiar tema claro / oscuro">◐ Tema</button>
+        <button id="modo-video" title="Oculta los controles para grabar (tecla V)">▶ Modo video</button>
+      </div>
+    </div>
+    <div class="progreso"><div class="segmentos" id="segmentos"></div><b id="prog-texto">0 de 11 preguntas</b></div>
+  </div>
 </header>
+<div class="contenedor">
 <main>
   <div class="pila">
     <section><h2>Pesos del puntaje</h2><div id="pesos"></div><div class="leyenda" id="leyenda"></div>
-      <p class="nota">Si falta un dato, ese criterio no cuenta y el puntaje se recalcula con el resto (cobertura).</p></section>
+      <p class="nota" style="margin:12px 0 0">Si falta un dato, ese criterio no cuenta y el puntaje se recalcula con el resto (cobertura).</p></section>
     <section><h2>Perfil interpretado</h2><dl id="perfil"></dl></section>
     <section><h2>Área del bloque B</h2><div id="area"></div></section>
     <section id="bloque-aclaracion" hidden><h2>Aclaración</h2><div id="aclaracion"></div></section>
   </div>
   <div class="pila">
-    <section><h2>Historial: ranking después de cada respuesta</h2><div class="linea" id="historial"></div></section>
+    <section><h2>Lo que vería el estudiante</h2><div class="podio" id="podio"><div class="vacio" style="grid-column:1/-1">Responde la primera pregunta en el frontend.</div></div></section>
+    <section><h2>Historial · ranking después de cada respuesta</h2><div class="linea" id="historial"></div></section>
     <section><h2 id="titulo-tabla">Top 10</h2><div id="tabla"><div class="vacio">Responde la primera pregunta en el frontend para ver el ranking.</div></div>
-      <p class="nota">Barra = aporte de cada criterio al puntaje (peso × valor, sobre los criterios evaluados).
-      El borde azul marca las 3 carreras que el producto muestra; puede incluir una fuera del top 10 por diversidad técnica/universitaria.</p></section>
+      <p class="nota pie">Barra = aporte de cada criterio al puntaje (peso × valor, sobre los criterios evaluados).
+      La insignia "camino" marca las 3 carreras que el producto muestra; puede incluir una fuera del top 10 por diversidad técnica/universitaria.
+      <span class="atajo">· Tecla V: modo video</span></p></section>
   </div>
 </main>
+</div>
 <script>
 const CRITERIOS = [
   ["intereses", "Intereses", "--c-intereses"], ["academico", "Notas", "--c-academico"], ["fortalezas", "Fortalezas", "--c-fortalezas"],
@@ -108,8 +214,8 @@ function perfil(snap) {
 
 function area(snap) {
   const pa = snap.puntajes_area;
-  $("area").innerHTML = snap.area ? `<b>${esc(snap.area)}</b>` + (pa ? Object.entries(pa).sort((a, b) => b[1] - a[1]).map(([a, v]) =>
-    `<div class="peso"><span>${esc(a)}</span><div class="barra"><i style="width:${Math.min(100, v * 25)}%;background:var(--acento)"></i></div><b>${v}</b></div>`).join("") : "")
+  $("area").innerHTML = snap.area ? `<b style="font-size:17px">${esc(snap.area)}</b>` + (pa ? Object.entries(pa).sort((a, b) => b[1] - a[1]).map(([a, v]) =>
+    `<div class="peso"><span>${esc(a)}</span><div class="barra"><i style="width:${Math.min(100, v * 25)}%;background:linear-gradient(90deg,var(--acento),var(--acento2))"></i></div><b>${v}</b></div>`).join("") : "")
     : '<span class="nota">Se decide al terminar el bloque A (5 preguntas).</span>';
   const a = snap.aclaracion;
   $("bloque-aclaracion").hidden = !a;
@@ -128,34 +234,59 @@ function delta(fila, previo) {
   return (d > 0 ? `<span class="sube">▲${d}</span>` : d < 0 ? `<span class="baja">▼${-d}</span>` : '<span class="igual">=</span>') + pts;
 }
 
+const nombreTipo = (f) => (f.tipo === "Programa técnico" ? ["técnica", "tec"] : ["universitaria", "uni"]);
+const apilada = (f) => `<div class="apilada">${CRITERIOS.map(([k, nombre, color]) => {
+  const c = f.componentes[k];
+  return c ? `<i title="${nombre}: valor ${c.valor}, aporte ${c.aporte.toFixed(3)}" style="width:${c.aporte * 100}%;background:var(${color})"></i>` : "";
+}).join("")}</div>`;
+
+function podio(snap) {
+  const tres = snap.filas.filter((f) => f.posicion_top3).sort((a, b) => a.posicion_top3 - b.posicion_top3);
+  $("podio").innerHTML = tres.length ? tres.map((f, i) => {
+    const [t, cl] = nombreTipo(f);
+    return `<article class="camino" style="--i:${i}"><span class="medalla">${f.posicion_top3}</span>
+      <h3>${esc(f.nombre)}</h3>
+      <div class="meta"><span class="tipo ${cl}">${t}</span> ${esc(f.area)}${f.exploratoria ? ' · <b>para explorar</b>' : ""}</div>
+      <div class="valor"><b>${f3(f.puntaje)}</b><span>afinidad · cobertura ${Math.round((f.cobertura || 0) * 100)}%</span></div>
+      ${apilada(f)}</article>`;
+  }).join("") : '<div class="vacio" style="grid-column:1/-1">Aún no hay carreras para mostrar.</div>';
+}
+
 function tabla(item, previo) {
   const snap = item.snap, filas = snap.filas;
   previo = previo && previo.snap;  // cada paso del historial es {etiqueta, snap}
   $("titulo-tabla").textContent = `Top 10 después de: ${item.etiqueta}`;
-  $("tabla").innerHTML = `<table><thead><tr><th>#</th><th>Carrera</th><th>Puntaje</th><th>Aporte por criterio</th><th>Cambio</th><th>Cobertura</th></tr></thead><tbody>` +
-    filas.map((f) => {
-      const segmentos = CRITERIOS.map(([k, nombre, color]) => {
-        const c = f.componentes[k];
-        return c ? `<i title="${nombre}: valor ${c.valor}, aporte ${c.aporte.toFixed(3)}" style="width:${c.aporte * 100}%;background:var(${color})"></i>` : "";
-      }).join("");
-      const marcas = [f.posicion_top3 ? `<span class="chip">tu camino ${f.posicion_top3}</span>` : "", f.exploratoria ? '<span class="tag">explorar</span>' : "",
-        f.empate ? '<span class="tag">empate</span>' : "", f.asequibilidad === "fuera de presupuesto" ? '<span class="tag aviso">fuera de presupuesto</span>' : ""].join(" ");
-      return `<tr class="${f.posicion_top3 ? "top3" : ""}"><td class="num">${f.posicion_puntaje}</td>
-        <td><b>${esc(f.nombre)}</b> <span class="nota">${esc(f.tipo === "Programa técnico" ? "técnica" : "universitaria")} · ${esc(f.area)}</span><br>
-        <span class="nota">${esc(f.intereses_en_comun || "sin intereses en común")} · ${esc(f.asequibilidad)}</span> ${marcas}</td>
-        <td class="num"><b>${f3(f.puntaje)}</b></td><td><div class="apilada">${segmentos}</div></td>
-        <td class="num">${delta(f, previo)}</td><td class="num">${Math.round((f.cobertura || 0) * 100)}%${f.cobertura < snap.umbral_cobertura ? ' <span class="aviso" title="información parcial">⚠</span>' : ""}</td></tr>`;
+  $("tabla").innerHTML = `<table><thead><tr><th>#</th><th>Carrera</th><th class="num">Puntaje</th><th>Aporte por criterio</th><th class="num">Cambio</th><th class="num">Cobertura</th></tr></thead><tbody>` +
+    filas.map((f, i) => {
+      const [t, cl] = nombreTipo(f);
+      const marcas = [f.posicion_top3 ? `<span class="insignia camino-n">camino ${f.posicion_top3}</span>` : "", f.exploratoria ? '<span class="insignia">explorar</span>' : "",
+        f.empate ? '<span class="insignia">empate</span>' : "", f.asequibilidad === "fuera de presupuesto" ? '<span class="insignia aviso">fuera de presupuesto</span>' : ""].join(" ");
+      const cob = Math.round((f.cobertura || 0) * 100), bajo = f.cobertura < snap.umbral_cobertura;
+      const detalle = (f.intereses_en_comun || "sin intereses en común") + (f.asequibilidad === "fuera de presupuesto" ? "" : " · " + f.asequibilidad);
+      return `<tr class="${f.posicion_top3 ? "top3" : ""}" style="--i:${i}"><td><span class="pos">${f.posicion_puntaje}</span></td>
+        <td><div class="nombre">${esc(f.nombre)}</div>
+        <div class="sub"><span class="tipo ${cl}">${t}</span><span class="nota">${esc(f.area)} · ${esc(detalle)}</span>${marcas}</div></td>
+        <td class="num"><span class="score">${f3(f.puntaje)}</span></td><td>${apilada(f)}</td>
+        <td class="num">${delta(f, previo)}</td>
+        <td class="num"><span class="cob ${bajo ? "bajo" : ""}" ${bajo ? 'title="Información parcial: cobertura bajo el umbral"' : ""}><span class="m"><i style="width:${cob}%"></i></span>${cob}%${bajo ? " ⚠" : ""}</span></td></tr>`;
     }).join("") + "</tbody></table>";
+}
+
+function progreso(snap) {
+  const { respondidas, total } = snap.progreso;
+  $("segmentos").innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < respondidas ? "ok" : ""} ${i >= 5 && i < 7 ? "b" : ""}"></i>`).join("");
+  $("segmentos").style.gridTemplateColumns = `repeat(${total}, 1fr)`;
+  $("prog-texto").textContent = respondidas >= total ? "Cuestionario completo" : `${respondidas} de ${total} preguntas`;
 }
 
 function pintar() {
   const item = historial[vista];
   if (!item) return;
-  pesos(item.snap); perfil(item.snap); area(item.snap);
+  pesos(item.snap); perfil(item.snap); area(item.snap); progreso(item.snap); podio(item.snap);
   tabla(item, historial[vista - 1]);
   $("historial").innerHTML = historial.map((h, i) =>
     `<button class="paso" aria-pressed="${i === vista}" data-i="${i}">${esc(h.etiqueta)}</button>`).join("");
-  $("estado").textContent = `${item.snap.progreso.respondidas}/${item.snap.progreso.total} · ${item.snap.estado}`;
+  $("estado").textContent = `${item.snap.progreso.respondidas}/${item.snap.progreso.total} · ${item.snap.estado.replace(/_/g, " ")}`;
 }
 
 function etiqueta(snap) {
@@ -225,11 +356,22 @@ $("sesion").addEventListener("change", (e) => { elegida = e.target.value; siguie
 $("seguir").addEventListener("click", () => { siguiendo = true; $("seguir").setAttribute("aria-pressed", "true"); $("seguir").textContent = "Siguiendo la más reciente"; cargada = null; });
 $("limpiar").addEventListener("click", () => { try { localStorage.removeItem(CLAVE); } catch (e) {} historial = []; huella = ""; cargada = elegida; $("historial").innerHTML = ""; });
 $("historial").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) { vista = +b.dataset.i; pintar(); } });
+
 function marcarVivo(ok) {
-  const v = $("vivo");
-  v.textContent = ok ? "● en vivo · " + new Date().toLocaleTimeString() : "○ sin conexión (reintentando)";
-  v.style.color = ok ? "var(--sube)" : "var(--baja)";
+  $("vivo").classList.toggle("caido", !ok);
+  $("vivo-texto").textContent = ok ? "en vivo · " + new Date().toLocaleTimeString() : "sin conexión (reintentando)";
 }
+
+// Tema (se recuerda) y modo video (tecla V)
+function aplicarTema(t) { document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("turumbo-lab-tema", t); } catch (e) {} }
+let temaInicial = "dark";
+try { temaInicial = localStorage.getItem("turumbo-lab-tema") || (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"); } catch (e) {}
+aplicarTema(temaInicial);
+$("tema").addEventListener("click", () => aplicarTema(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+function alternarVideo() { document.body.classList.toggle("video"); }
+$("modo-video").addEventListener("click", alternarVideo);
+document.addEventListener("keydown", (e) => { if ((e.key === "v" || e.key === "V") && !/SELECT|INPUT|TEXTAREA/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) alternarVideo(); });
+
 let ocupado = false;
 async function ciclo() {
   if (ocupado) return;
