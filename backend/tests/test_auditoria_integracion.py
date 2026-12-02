@@ -95,17 +95,17 @@ def test_caso_independiente_vacio_desconocido_y_notas_parciales():
     tabla=cruzar(pd.DataFrame.from_dict(f.catalogo,orient='index'),{'notas':{'Curso de ensayo':'AD'}})
     assert all(tabla['afinidad_academica']==1)
     assert all(top3(tabla)['opcion_para_explorar'])
-    # Caracteriza la versión recibida, sin corregir unilateralmente el motor.
-    assert all(tabla['afinidad_intereses']==0)
-    assert all('intereses' not in x for x in tabla['no_evaluados'])
+    # Correcciones de A integradas sin alterar su fórmula.
+    assert tabla['afinidad_intereses'].isna().all()
+    assert all('intereses' in x for x in tabla['no_evaluados'])
 
 
-def test_umbral_economico_y_preferencia_no_reconocida_pendientes_de_rol_a():
+def test_umbral_economico_y_preferencia_normalizada_por_rol_a():
     assert asequibilidad(None,25,175)[1] is None
     assert asequibilidad(0,25,175)[1]==0
     assert asequibilidad(24,25,175)[1]==0
     assert asequibilidad(25,25,175)[1]==0.7
-    assert ajuste_preferencia('carrera técnica',True,False,'Área de ensayo',{'crear prototipos'}) is None
+    assert ajuste_preferencia('carrera técnica',True,False,'Área de ensayo',{'crear prototipos'})==1.0
 
 
 def test_campos_derivados_no_se_publican_en_contrato():
@@ -142,10 +142,10 @@ def test_diversidad_y_empates_caracterizados_para_coordinar_con_rol_a():
         for i,s in enumerate([0.95,0.90,0.85])
     ]+[{'id':'ENSAYO-T','tipo':'Programa técnico','puntaje_total':0.05,
          'afinidad_intereses':0.0,'afinidad_fortalezas':0.01}]).set_index('id')
-    assert list(top3(tabla).index)==['ENSAYO-0','ENSAYO-1','ENSAYO-T']
+    tabla=tabla.assign(puntaje_asequibilidad=None,afinidad_academica=None,ajuste_preferencia=None)
+    assert list(top3(tabla).index)==['ENSAYO-0','ENSAYO-1','ENSAYO-2']
     empate=tabla.iloc[:3].assign(puntaje_total=0.5)
-    assert list(top3(empate).index)==list(empate.index)
-    assert list(top3(empate.iloc[::-1]).index)==list(empate.index[::-1])
+    assert list(top3(empate).index)==list(top3(empate.iloc[::-1]).index)
 
 
 @pytest.mark.parametrize('texto', ['costo','familia','duración','ciudad','rendimiento',

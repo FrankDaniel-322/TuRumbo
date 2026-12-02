@@ -98,9 +98,9 @@
     "estado": "orientacion",
     "caminos": [
       {
-        "carrera_id": "DEMO-1",
+        "carrera_id": "DEMO-3",
         "ranking": 1,
-        "nombre": "Ruta de ensayo independiente 1",
+        "nombre": "Ruta de ensayo independiente 3",
         "tipo": "Programa técnico",
         "area": "Área ficticia",
         "duracion_anios": 2,
@@ -113,9 +113,9 @@
         "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
       },
       {
-        "carrera_id": "DEMO-3",
+        "carrera_id": "DEMO-1",
         "ranking": 2,
-        "nombre": "Ruta de ensayo independiente 3",
+        "nombre": "Ruta de ensayo independiente 1",
         "tipo": "Programa técnico",
         "area": "Área ficticia",
         "duracion_anios": 2,

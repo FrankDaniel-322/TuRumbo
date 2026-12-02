@@ -141,7 +141,8 @@ class Entrevistador:
                 validar_texto(t)
                 if ('?' in t or '¿' in t or re.search(r'\d',t) or REACCION_INSEGURA.search(t)
                     or PROHIBIDO.search(normalizar(t)) or CIFRAS_EN_PALABRAS.search(normalizar(t))
-                    or re.search(r'\beres\b|\btu (familia|ciudad|colegio)\b',normalizar(t))):
+                    or re.search(r'\beres\b|\btu (familia|ciudad|colegio)\b|'
+                                 r'\b(dime|cuentame|indica tu|comparte tu|cual es tu|como te llamas)\b',normalizar(t))):
                     raise LLMResponseError('Texto conversacional no fundamentado o inseguro')
         try:
             payload=self.llm.chat_json(prompt,json.dumps(contexto,ensure_ascii=False),validator=validar,temperature=0.3)

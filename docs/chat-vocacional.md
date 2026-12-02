@@ -103,6 +103,13 @@ sin convertir el recorrido en un formulario de ocho campos. Alerta de apoyo deti
 el avance. Las aclaraciones se muestran después de resultados y siempre se omiten.
 A/C/D deben confirmar banco y contrato HTTP; el núcleo local ya es ejecutable.
 
+La integración incorpora los módulos de A publicados en `88df9ee` y su método
+`buscar_con_pregunta`. Su contexto debe adaptarse al ciclo de aclaraciones: no
+todas sus preguntas por carrera/duración corresponden a campos que el perfil
+actual pueda actualizar sin un nuevo acuerdo. Los niveles, cobertura y avisos
+siguen internos hasta definir su presentación con C. El contrato v1 no se amplía
+automáticamente por recibir más metadatos del Buscador.
+
 Ejemplo de los primeros turnos: [ejemplo-chat-demo.json](ejemplo-chat-demo.json).
 
 ## Comprobación local sin cuotas

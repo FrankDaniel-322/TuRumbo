@@ -60,9 +60,11 @@ def test_criterios_ausentes_caracteriza_motor_sin_modificar_formula():
     tabla=cruzar(pd.DataFrame.from_dict(f.catalogo,orient='index'),{})
     assert pd.isna(tabla.iloc[0]['afinidad_academica'])
     assert 'asequibilidad' in tabla.iloc[0]['no_evaluados']
-    # Hallazgo pendiente del Rol A: actualmente vacíos cuentan como afinidad cero.
-    assert tabla.iloc[0]['afinidad_intereses']==0
-    assert tabla.iloc[0]['afinidad_fortalezas']==0
+    # Corrección publicada por A: los criterios ausentes no puntúan como cero.
+    assert pd.isna(tabla.iloc[0]['afinidad_intereses'])
+    assert pd.isna(tabla.iloc[0]['afinidad_fortalezas'])
+    assert 'intereses' in tabla.iloc[0]['no_evaluados']
+    assert 'fortalezas' in tabla.iloc[0]['no_evaluados']
     assert asequibilidad(0,25,175)[1]==0
     assert asequibilidad(None,25,175)[1] is None
 

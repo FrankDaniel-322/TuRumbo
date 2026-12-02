@@ -109,7 +109,8 @@ def test_contexto_acumulado_incluye_significado_canonico_de_alternativas():
 
 
 @pytest.mark.parametrize('cambio',[{'redaccion_id':'inventada'}, {'frase':'Eres un genio de la programación.'},
-    {'etiquetas':['inventada']},{'transicion':'Ganarás 500 soles.'},{'frase':'¿Quieres otra pregunta?'}])
+    {'etiquetas':['inventada']},{'transicion':'Ganarás 500 soles.'},{'frase':'¿Quieres otra pregunta?'},
+    {'frase':'Dime tu dirección.'},{'transicion':'Cuéntame tu nombre.'}])
 def test_salida_modelo_invalida_vuelve_a_la_pregunta_base(cambio):
     _,_,b=crear_chat()
     payload={'frase':'Gracias por contarlo.','transicion':'Sigamos explorando.',

@@ -102,32 +102,25 @@ requiere confirmación conjunta antes de integrarlo en las ramas originales.
 repositorio remoto futuro deberá aportar un snapshot o un adaptador específico.
 La fábrica reutiliza la misma instancia para Buscador y verificación.
 
-**Pendiente del Rol A, sin modificar su algoritmo:**
+**Motor integrado de A, fuente `88df9ee`, sin cambiar el DTO público:**
 
-1. `cruzar` asigna afinidad cero a intereses/fortalezas vacíos. Debe acordarse
-   si representan desconocido, lista explícitamente vacía o falta de coincidencias.
-   Propuesta: criterios no evaluados → `None` y exclusión de su peso, coherente
-   con presupuesto/notas/preferencia. Esto puede cambiar rankings y requiere
-   aprobación y pruebas del Rol A; no se aplica aquí.
-2. Con notas parciales se promedia solo sobre los cursos conocidos; acordar cómo
-   comunicar cobertura. Preferencias sin equivalencia y máximo presupuestario
-   desconocido ya quedan fuera de los criterios evaluados.
-3. La bandera de exploración actual usa coincidencias de intereses/fortalezas;
-   no prueba que una carrera sea inadecuada. Evitar vender el puntaje como éxito
-   futuro y evitar inferir afinidad de datos faltantes.
-4. Revisar con el equipo el estado de aprobación de `PUENTE_FORTALEZAS`, declarado
-   como aprobado en el módulo del Rol A; no se añaden nuevos puentes aquí.
-5. Acotar el reemplazo por diversidad: actualmente basta una coincidencia débil
-   del otro tipo para desplazar una opción con mayor puntaje. Acordar el umbral
-   y la relación con asequibilidad antes de cambiar la selección.
-6. Definir un desempate que no dependa del orden de entrada. La ordenación estable
-   actual mantiene ese orden cuando los puntajes son iguales.
-7. Acordar equivalencias de preferencias (por ejemplo, `carrera técnica` no se
-   reconoce como `programa técnico`) y comunicar que no hay cobertura de sedes
-   ni becas confirmadas. No inferir esas condiciones de un costo mínimo cero.
-8. Revisar el salto de asequibilidad al alcanzar el mínimo y cómo declarar el
-   supuesto de diez meses por año de los costos totales estimados. Estos costos
-   continúan excluidos de la respuesta pública.
+1. Intereses/fortalezas ausentes quedan no evaluados, excluidos del peso; una
+   declaración sin coincidencias conserva afinidad cero real.
+2. Diversidad usa umbral de 0.10 y no empeora compatibilidad económica. El orden
+   prioriza afines alcanzables, afines fuera de presupuesto y luego exploratorias.
+3. En empates de puntaje se prioriza preferencia explícita; los criterios restantes
+   y el hash del ID proporcionan un orden reproducible independiente de las filas.
+4. A normaliza preferencias y calcula afinidad de intereses bidireccional. El motor
+   y conversor se incorporan exactamente como fueron publicados por A. No se añaden
+   alias ni nuevos puentes de fortalezas en la integración.
+5. Costos totales incluyen marca de estimación, supuesto de meses por año y nota;
+   continúan fuera del DTO. Pensión mínima cero no garantiza vacante ni gratuidad total.
+6. `buscar_con_pregunta` ofrece contexto interno: pregunta opcional, niveles de
+   empate, cobertura, datos faltantes y avisos. Su exposición requiere acuerdo A/C;
+   no serializar ese diccionario completo ni avisos con texto libre directamente.
+7. Siguen por coordinar la representación de empates/cobertura, las notas parciales,
+   el contexto adaptativo y los campos del chat. El ranking técnico 1–3 no representa
+   una probabilidad ni demuestra diferencias de compatibilidad entre empatadas.
 
 El adaptador conserva las evidencias originales de A. El Explicador reconoce
 su formato para el respaldo determinista; no fabrica una coincidencia cuando
@@ -151,7 +144,8 @@ para ambos endpoints, incluidos apoyo, 422 y 503. El catálogo de esos ejemplos
 se creó independientemente con IDs `DEMO-*`; no reproduce carreras ni perfiles
 de Manantial. Los casos 503 ilustran el contrato, no simulan una caída real.
 Los ocho casos se contrastan con la ejecución sintética y los errores/proyecciones
-del contrato; no necesitan cambios en su estructura ni en sus valores.
+del contrato. El ejemplo normal se actualiza al orden neutral del motor de A;
+la estructura HTTP sigue sin cambios.
 
 ```powershell
 $env:PYTHONPATH='backend'
