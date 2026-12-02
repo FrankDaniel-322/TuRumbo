@@ -85,6 +85,40 @@ Fuentes: [Render Free](https://render.com/docs/free),
 [Vite en Vercel](https://vercel.com/docs/frameworks/frontend/vite).
 
 
+## Fase 1: Catálogo oficial de Manantial vía Render Secret Files
+
+Para evaluar remotamente sobre las 40 carreras (`C01`–`C40`) y 10 perfiles ficticios (`P01`–`P10`) sin subir los CSV a GitHub ni publicarlos como archivos estáticos:
+
+1. En Render Dashboard (`turumbo`), sección **Environment -> Secret Files**, subir ambos archivos exactamente con estos nombres (Render los monta en `/etc/secrets/`):
+   - `/etc/secrets/manantial-carreras.csv` (contenido local de `data/manantial-carreras.csv`)
+   - `/etc/secrets/manantial-perfiles.csv` (contenido local de `data/manantial-perfiles.csv`)
+2. En **Environment Variables**, fijar:
+   - `TURUMBO_DATOS_DIR=/etc/secrets`
+   - `TURUMBO_CATALOGO_SINTETICO=false`
+   - `TURUMBO_MODO_IA=determinista`
+   - Conservar `TURUMBO_CORS_ORIGENES=https://turumbo-edu.vercel.app`, `PYTHON_VERSION=3.11.11`, `PORT`, `LANGSMITH_TRACING=false`.
+3. Guardar y esperar el redeploy automático; comprobar en `GET /api/salud` las cabeceras `X-TuRumbo-IA-Modo: determinista` y `X-TuRumbo-Catalogo: manantial`, más `GET /api/tutor` (10 perfiles) y `GET /api/demo/P01` (carreras `C*` reales). No existe ninguna ruta HTTP para descargar los CSV.
+
+## Fase 2: Modo híbrido controlado para jurado (`hibrido_jurado`)
+
+Solo cuando la organización autorice inferencia externa acotada para demostración ante jurado sobre texto libre de entrevista (Bloques A/B):
+
+- El proveedor externo (`Entrevistador` / interpretación de texto libre en `Analista`, Groq `openai/gpt-oss-120b`/`20b` con respaldo OpenRouter `baidu/ernie-5.5-flash-preview:free`) **únicamente** recibe el turno y respuestas ficticias de entrevista de Bloques A/B.
+- El catálogo completo, `P01`–`P10`, notas, presupuestos, ranking (`Buscador`), explicaciones y verificación (`Explicador` / `Verificador` con `autorizar_envio=False`) permanecen 100 % dentro del backend.
+- Requiere habilitar explícitamente en Render:
+  - `TURUMBO_MODO_IA=hibrido_jurado`
+  - `TURUMBO_CATALOGO_SINTETICO=false`
+  - `TURUMBO_DATOS_DIR=/etc/secrets`
+  - `LLM_EXTERNAL_APPROVED=true`
+  - `LLM_OPERATION_MODE=demo_controlada`
+  - `TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS=solo_entrevista_ficticia`
+  - `LLM_STUDENT_PRODUCTION_APPROVED=false`
+  - `LANGSMITH_TRACING=false`
+  - `GROQ_API_KEY=<secreto>`, `OPENROUTER_API_KEY=<secreto opcional de respaldo>`
+  - `TURUMBO_JURADO_ACCESS_TOKEN=<token secreto mínimo 16 caracteres>`
+  - Opcionales de cuota: `TURUMBO_JURADO_RPM=20`, `TURUMBO_JURADO_MAX_GLOBAL_CALLS=120`, `TURUMBO_JURADO_MAX_SESSION_CALLS=10`.
+- Las solicitudes sin cabecera `X-TuRumbo-Jurado-Token` válida o con cuota agotada degradan automáticamente a ejecución determinista local sin perder respuestas válidas. Si falta cualquier variable obligatoria al iniciar, la API falla en cerrado.
+
 ## Consolidación publicada en main
 
 Integrados Mario (`4cc725d`, `7587032`), el cierre conversacional (`0412525`) y el desempate selectivo por preocupación (`17b2b41`, excluyendo `laboratorio.py` y derivados privados), más la alineación UI en `App.jsx`/`Pregunta.jsx`/`styles.css` (`eaa179a`).

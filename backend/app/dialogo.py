@@ -252,6 +252,8 @@ class SesionConversacion:
         *,
         permitir_llm_sintetico=False,
         permitir_llm_local=False,
+        permitir_hibrido_jurado=False,
+        max_llamadas_hibridas=10,
         max_aclaraciones=None,
         llm_en_alternativas=True,
         catalogo=None,
@@ -266,9 +268,22 @@ class SesionConversacion:
             raise ValueError("La inferencia conversacional externa sigue restringida a pruebas sintéticas")
         if permitir_llm_local is True and not _es_endpoint_ollama_local(entrevistador.llm):
             raise ValueError("La inferencia local HTTP requiere Ollama configurado en loopback")
-        self._usar_llm = (permitir_llm_sintetico is True) or (permitir_llm_local is True)
+        self._permitir_hibrido_jurado = permitir_hibrido_jurado is True
+        self._max_llamadas_hibridas = max(0, int(max_llamadas_hibridas))
+        self._llamadas_hibridas_realizadas = 0
+        self._usar_llm = (
+            (permitir_llm_sintetico is True)
+            or (permitir_llm_local is True)
+            or self._permitir_hibrido_jurado
+        )
         self._modo_llm = (
-            "ollama_local" if permitir_llm_local is True else ("externo_sintetico" if permitir_llm_sintetico is True else "determinista")
+            "ollama_local"
+            if permitir_llm_local is True
+            else (
+                "hibrido_jurado"
+                if self._permitir_hibrido_jurado
+                else ("externo_sintetico" if permitir_llm_sintetico is True else "determinista")
+            )
         )
 
         if self._banco.es_adaptativo:
@@ -470,6 +485,40 @@ class SesionConversacion:
             ctx["siguiente"] = siguiente_compacto
         return ctx
 
+    @staticmethod
+    def _filtrar_contexto_entrevista_hibrida(ctx: dict) -> dict:
+        """Lista blanca estricta para modo híbrido: solo campos mínimos de entrevista Bloques A/B."""
+        claves_resp = ("pregunta_id", "opciones", "alternativas_elegidas", "texto_libre")
+        claves_hist = (
+            "pregunta_id",
+            "alternativas_elegidas",
+            "etiquetas_interpretadas",
+            "intencion",
+            "actividades_declaradas",
+            "retirar_etiquetas",
+        )
+        filtrado: dict = {
+            "banco_demostracion": bool(ctx.get("banco_demostracion")),
+            "historial": [
+                {k: deepcopy(entry[k]) for k in claves_hist if k in entry}
+                for entry in (ctx.get("historial") or [])
+                if isinstance(entry, dict)
+            ],
+            "intereses_vigentes": list(ctx.get("intereses_vigentes") or []),
+            "estado_pregunta": deepcopy(ctx.get("estado_pregunta") or {}),
+            "pregunta_actual": deepcopy(ctx.get("pregunta_actual") or {}),
+            "respuesta": {
+                k: deepcopy(ctx["respuesta"][k])
+                for k in claves_resp
+                if k in (ctx.get("respuesta") or {})
+            },
+        }
+        if ctx.get("intereses_no_reconocidos"):
+            filtrado["intereses_no_reconocidos"] = list(ctx["intereses_no_reconocidos"])
+        if ctx.get("siguiente"):
+            filtrado["siguiente"] = deepcopy(ctx["siguiente"])
+        return filtrado
+
     def _activar_bloque_b_si_corresponde(self) -> str:
         if not self._banco.es_adaptativo or self._indice != len(self._banco.bloque_a):
             return ""
@@ -588,7 +637,7 @@ class SesionConversacion:
         self._trazas_laboratorio.append(self._ultima_traza)
         return self._vista()
 
-    def responder(self, valor, *, prompt_sistema=None):
+    def responder(self, valor, *, prompt_sistema=None, autorizar_turno_llm: bool | None = None):
         try:
             respuesta = RespuestaChat.model_validate(valor)
         except ValueError:
@@ -706,7 +755,22 @@ class SesionConversacion:
 
             siguiente = self._recorrido[self._indice + 1] if self._indice + 1 < len(self._recorrido) else None
             contexto = self._contexto_compacto_llm(p, respuesta, siguiente)
-            autorizar_llamada = self._usar_llm and (bool(texto) or self._llm_en_alternativas) and not solo_ya_respondio
+            if self._permitir_hibrido_jurado:
+                contexto = self._filtrar_contexto_entrevista_hibrida(contexto)
+                autorizar_hibrido = (
+                    autorizar_turno_llm is not False
+                    and self._llamadas_hibridas_realizadas < self._max_llamadas_hibridas
+                )
+            else:
+                autorizar_hibrido = autorizar_turno_llm is not False
+            autorizar_llamada = (
+                self._usar_llm
+                and autorizar_hibrido
+                and (bool(texto) or self._llm_en_alternativas)
+                and not solo_ya_respondio
+            )
+            if autorizar_llamada and self._permitir_hibrido_jurado:
+                self._llamadas_hibridas_realizadas += 1
             if solo_ya_respondio:
                 voz = {
                     "intencion": "responder",
