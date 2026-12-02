@@ -55,3 +55,15 @@ Cada carrera recibe un puntaje de 0 a 1, que es el promedio ponderado de cinco c
 
 Los costos totales son estimaciones: pensión mensual × 10 meses × años de la carrera.
 Se marcan como estimados y no entran al puntaje.
+
+## La preocupación (última pregunta) solo desempata
+
+La pregunta `c4` ("¿Qué es lo que más te preocupa al elegir?") **no entra al puntaje ni a los pesos**. Solo ordena carreras que siguen empatadas después de preferencia, intereses, notas y asequibilidad, y antes del identificador neutral:
+
+| Preocupación | Desempate |
+|---|---|
+| Costo ("Que sea muy caro") | primero la de menor pensión mensual mínima referencial |
+| Duración ("Que dure demasiado") | primero la de menos años |
+| Familia, trabajo, ciudad, notas, no saber qué elegir | ninguno (solo cambia el mensaje de respuesta) |
+
+Reglas: se aplica solo entre carreras con afinidad real (las alternativas "para explorar" conservan su orden, como en el caso fijado P04); si resuelve un empate, ese grupo deja de contar como "empate absoluto" y no genera pregunta de desempate; no cambia ningún puntaje ni cobertura. Código: `DESEMPATE_PREOCUPACION` en `backend/app/motor_afinidad.py`; pruebas en `backend/tests/test_desempate_preocupacion.py`.
