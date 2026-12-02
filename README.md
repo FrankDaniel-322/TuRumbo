@@ -113,8 +113,12 @@ para comprobar su presencia y auditar archivos, índice e historial sin mostrar
 valores ni llamar proveedores. Groq y OpenRouter disponen de selección separada
 de claves; las llamadas externas siguen bloqueadas por defecto. Consulta
 [configuración local y comprobaciones de entrega](docs/credenciales-locales.md).
-La [aclaración opcional posterior a resultados](docs/propuesta-aclaracion-opcional.md)
-es una propuesta pendiente de coordinación; el contrato actual se conserva.
+El [ciclo opcional de aclaraciones](docs/propuesta-aclaracion-opcional.md) permite
+de cero a tres preguntas deterministas, configurables con
+`MAX_PREGUNTAS_ACLARACION=3`, con actualización del perfil y nueva búsqueda tras
+cada respuesta válida. El núcleo local y su demo están implementados; el contexto
+del Buscador y los handlers de continuación requieren coordinación A/C. El contrato
+actual y el flujo sin aclaraciones se conservan.
 
 El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
 

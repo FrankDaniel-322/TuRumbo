@@ -1,7 +1,7 @@
 {
-  "estado": "propuesta_no_implementada",
+  "estado": "propuesta_http_con_nucleo_local_implementado",
   "origen": "Fixture independiente DEMO, sin datos o derivados de Manantial",
-  "compatibilidad": "Las cuatro propiedades de aclaración requieren acuerdo A/C y opt-in; v1 sigue vigente.",
+  "compatibilidad": "Ejemplos de resultados y primera pregunta; hasta tres sucesivas. Continuación por pregunta_id/opcion_id, pendiente de acuerdo HTTP A/C.",
   "casos": [
     {
       "nombre": "orientacion_normal",
@@ -141,14 +141,19 @@
         "opciones_aclaracion": [
           {
             "etiqueta": "Programa técnico",
-            "preferencia": "programa técnico"
+            "id": "o1"
           },
           {
             "etiqueta": "Carrera universitaria",
-            "preferencia": "universidad"
+            "id": "o2"
           }
         ],
-        "motivo_aclaracion": "empate"
+        "motivo_aclaracion": "empate",
+        "pregunta_id": "demo-1",
+        "preguntas_realizadas": 1,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
       },
       "nota": "Supone una señal estructurada futura del Buscador y tipos verificables; no se infiere de puntajes redondeados."
     },
@@ -282,14 +287,19 @@
         "opciones_aclaracion": [
           {
             "etiqueta": "Programa técnico",
-            "preferencia": "programa técnico"
+            "id": "o1"
           },
           {
             "etiqueta": "Carrera universitaria",
-            "preferencia": "universidad"
+            "id": "o2"
           }
         ],
-        "motivo_aclaracion": "informacion_insuficiente"
+        "motivo_aclaracion": "informacion_insuficiente",
+        "pregunta_id": "demo-1",
+        "preguntas_realizadas": 1,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
       },
       "nota": "Supone preferencia no evaluada comunicada por el Buscador; los resultados siguen disponibles."
     },

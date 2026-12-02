@@ -86,7 +86,9 @@ datos/derivados del catálogo original. Detalles: [prompts-studio.md](prompts-st
 Los handlers FastAPI y la conexión frontend se coordinan con sus responsables:
 usar las proyecciones de [contrato-api-integracion.md](contrato-api-integracion.md),
 sin devolver el estado interno del grafo. La [aclaración opcional propuesta](propuesta-aclaracion-opcional.md)
-no modifica el MVP ni el contrato vigente. No se añade otro servidor HTTP.
+cuenta con un núcleo local de cero a tres preguntas deterministas. La conexión HTTP
+está pendiente de A/C; conserva el MVP y el contrato vigente. El límite no secreto
+`MAX_PREGUNTAS_ACLARACION=3` se carga al iniciar cada orientación. No se añade otro servidor HTTP.
 
 La publicación de la rama de integración exige revisar el contenido y obtener
 autorización explícita. Estas órdenes no hacen push ni habilitan llamadas reales.

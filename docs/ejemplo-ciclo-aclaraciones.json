@@ -1,0 +1,150 @@
+{
+  "estado": "propuesta_http_con_nucleo_local_implementado",
+  "datos": "sinteticos_independientes",
+  "pasos": [
+    {
+      "estado": {
+        "necesita_aclaracion": true,
+        "pregunta_id": "demo-1",
+        "pregunta_aclaracion": "¿Qué tipo de alternativa de las mostradas te gustaría explorar primero?",
+        "opciones_aclaracion": [
+          {
+            "id": "o1",
+            "etiqueta": "Programa técnico"
+          },
+          {
+            "id": "o2",
+            "etiqueta": "Carrera universitaria"
+          }
+        ],
+        "motivo_aclaracion": "informacion_insuficiente",
+        "preguntas_realizadas": 1,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
+      }
+    },
+    {
+      "respuesta": {
+        "pregunta_id": "demo-1",
+        "opcion_id": "o1"
+      },
+      "estado": {
+        "necesita_aclaracion": true,
+        "pregunta_id": "demo-2",
+        "pregunta_aclaracion": "¿Cuál de estas actividades relacionadas con las alternativas te interesa explorar?",
+        "opciones_aclaracion": [
+          {
+            "id": "o1",
+            "etiqueta": "crear prototipos"
+          },
+          {
+            "id": "o2",
+            "etiqueta": "explorar materiales"
+          }
+        ],
+        "motivo_aclaracion": "informacion_insuficiente",
+        "preguntas_realizadas": 2,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
+      }
+    },
+    {
+      "respuesta": {
+        "pregunta_id": "demo-2",
+        "opcion_id": "o1"
+      },
+      "estado": {
+        "necesita_aclaracion": true,
+        "pregunta_id": "demo-3",
+        "pregunta_aclaracion": "¿Cuál de estos montos declararías como tu máximo mensual educativo en soles?",
+        "opciones_aclaracion": [
+          {
+            "id": "o1",
+            "etiqueta": "0 soles mensuales"
+          },
+          {
+            "id": "o2",
+            "etiqueta": "175 soles mensuales"
+          }
+        ],
+        "motivo_aclaracion": "informacion_insuficiente",
+        "preguntas_realizadas": 3,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
+      }
+    },
+    {
+      "respuesta": {
+        "pregunta_id": "demo-3",
+        "opcion_id": "o1"
+      },
+      "estado": {
+        "necesita_aclaracion": false,
+        "pregunta_id": null,
+        "pregunta_aclaracion": null,
+        "opciones_aclaracion": [],
+        "motivo_aclaracion": null,
+        "preguntas_realizadas": 3,
+        "max_preguntas": 3,
+        "finalizada": true,
+        "motivo_fin": "sin_ambiguedades"
+      }
+    }
+  ],
+  "resultado_final": {
+    "estado": "orientacion",
+    "caminos": [
+      {
+        "carrera_id": "DEMO-1",
+        "ranking": 1,
+        "nombre": "Ruta de ensayo independiente 1",
+        "tipo": "Programa técnico",
+        "area": "Área ficticia",
+        "duracion_anios": 2,
+        "pension_mensual_min_soles_ref": 0,
+        "pension_mensual_max_soles_ref": 175,
+        "requisitos": "Condición ficticia",
+        "salidas_laborales": "Actividad de ensayo",
+        "opcion_para_explorar": false,
+        "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+        "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+      },
+      {
+        "carrera_id": "DEMO-3",
+        "ranking": 2,
+        "nombre": "Ruta de ensayo independiente 3",
+        "tipo": "Programa técnico",
+        "area": "Área ficticia",
+        "duracion_anios": 2,
+        "pension_mensual_min_soles_ref": 0,
+        "pension_mensual_max_soles_ref": 175,
+        "requisitos": "Condición ficticia",
+        "salidas_laborales": "Actividad de ensayo",
+        "opcion_para_explorar": false,
+        "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+        "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+      },
+      {
+        "carrera_id": "DEMO-2",
+        "ranking": 3,
+        "nombre": "Ruta de ensayo independiente 2",
+        "tipo": "Carrera universitaria",
+        "area": "Área ficticia",
+        "duracion_anios": 2,
+        "pension_mensual_min_soles_ref": 0,
+        "pension_mensual_max_soles_ref": 175,
+        "requisitos": "Condición ficticia",
+        "salidas_laborales": "Actividad de ensayo",
+        "opcion_para_explorar": false,
+        "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+        "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+      }
+    ],
+    "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+    "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+    "verificado": true
+  }
+}
