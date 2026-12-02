@@ -120,6 +120,13 @@ cada respuesta válida. El núcleo local y su demo están implementados; el cont
 del Buscador y los handlers de continuación requieren coordinación A/C. El contrato
 actual y el flujo sin aclaraciones se conservan.
 
+El [chat vocacional](docs/chat-vocacional.md) mantiene el contexto de ocho turnos,
+reacciones/transiciones de Rumbo y opciones canónicas. Carga un banco JSON compartido;
+las preguntas actuales son provisionales de demostración, pendientes del banco de
+C/D validado por David. Prueba `python -m app.demo_conversacion` con `PYTHONPATH=backend`.
+La [evaluación por agente](docs/calidad-por-agente.md) separa calidad, seguridad,
+latencia y consumo, con matriz observada y tres configuraciones candidatas.
+
 El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
 
 Desde la raíz, con Python 3.11:

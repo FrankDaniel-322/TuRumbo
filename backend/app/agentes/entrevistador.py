@@ -96,3 +96,58 @@ class Entrevistador:
             raise LLMResponseError("Etiquetas fuera del vocabulario permitido")
         if type(payload["alerta_bienestar"]) is not bool:
             raise LLMResponseError("La alerta debe ser booleana")
+
+    def conversar(self, contexto, *, autorizar_envio=False, prompt_sistema=None, etiquetas_contexto=None):
+        """Extensión optativa; el contrato reaccionar/areaccionar se conserva."""
+        respaldo={'frase':NEUTRAL,'transicion':'Sigamos explorando a tu ritmo.',
+                  'etiquetas':[],'redaccion_id':'base','alerta_bienestar':False}
+        if autorizar_envio is not True:
+            return respaldo
+        from app.agentes.verificador import PROHIBIDO, CIFRAS_EN_PALABRAS
+        from app.vocabulario import normalizar
+        etiquetas=self.etiquetas_permitidas if etiquetas_contexto is None else frozenset(etiquetas_contexto)
+        if not etiquetas <= self.etiquetas_permitidas:
+            raise ValueError('Vocabulario de contexto no autorizado')
+        def revisar_datos(valor):
+            if isinstance(valor,str):
+                validar_texto(valor)
+                return necesita_apoyo(valor)
+            if isinstance(valor,dict):
+                return any(revisar_datos(v) for v in valor.values())
+            if isinstance(valor,list):
+                return any(revisar_datos(v) for v in valor)
+            return False
+        if revisar_datos(contexto):
+            return {**respaldo,'frase':APOYO,'alerta_bienestar':True}
+        plantilla=PROMPT.with_name('conversacion.txt').read_text(encoding='utf-8')
+        prompt=(self.prompt if prompt_sistema is None else prompt_sistema).replace(
+            '{{ETIQUETAS}}',json.dumps(sorted(etiquetas),ensure_ascii=False))+'\n'+plantilla
+        siguiente=contexto.get('siguiente')
+        permitidas={'base'}|{r['id'] for r in siguiente['redacciones']} if siguiente else {'base'}
+        def validar(payload):
+            if set(payload)!={'frase','transicion','etiquetas','redaccion_id','alerta_bienestar'}:
+                raise LLMResponseError('Contrato conversacional inválido')
+            self._validar({k:payload[k] for k in ('frase','etiquetas','alerta_bienestar')})
+            if not set(payload['etiquetas']) <= etiquetas:
+                raise LLMResponseError('Etiquetas ajenas al banco de contexto')
+            if payload['alerta_bienestar']:
+                return
+            if payload['redaccion_id'] not in permitidas:
+                raise LLMResponseError('Redacción fuera del banco autorizado')
+            for clave in ('frase','transicion'):
+                t=payload[clave]
+                if not isinstance(t,str) or not 1<=len(t.strip())<=180:
+                    raise LLMResponseError('Texto conversacional inválido')
+                validar_texto(t)
+                if ('?' in t or '¿' in t or re.search(r'\d',t) or REACCION_INSEGURA.search(t)
+                    or PROHIBIDO.search(normalizar(t)) or CIFRAS_EN_PALABRAS.search(normalizar(t))
+                    or re.search(r'\beres\b|\btu (familia|ciudad|colegio)\b',normalizar(t))):
+                    raise LLMResponseError('Texto conversacional no fundamentado o inseguro')
+        try:
+            payload=self.llm.chat_json(prompt,json.dumps(contexto,ensure_ascii=False),validator=validar,temperature=0.3)
+            validar(payload)
+            if payload['alerta_bienestar']:
+                return {**respaldo,'frase':APOYO,'alerta_bienestar':True}
+            return payload
+        except (LLMResponseError,LLMUnavailableError,ValueError,TypeError,KeyError):
+            return respaldo

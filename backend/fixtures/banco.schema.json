@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "OpcionBase": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "texto": {
+          "maxLength": 180,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        },
+        "etiquetas": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 5,
+          "title": "Etiquetas",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "texto"
+      ],
+      "title": "OpcionBase",
+      "type": "object"
+    },
+    "PreguntaBase": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^e[1-8]$",
+          "title": "Id",
+          "type": "string"
+        },
+        "texto": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        },
+        "alternativas": {
+          "items": {
+            "$ref": "#/$defs/OpcionBase"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Alternativas",
+          "type": "array"
+        },
+        "redacciones": {
+          "items": {
+            "$ref": "#/$defs/RedaccionBase"
+          },
+          "maxItems": 6,
+          "title": "Redacciones",
+          "type": "array"
+        },
+        "permite_texto_libre": {
+          "default": true,
+          "title": "Permite Texto Libre",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "texto",
+        "alternativas"
+      ],
+      "title": "PreguntaBase",
+      "type": "object"
+    },
+    "RedaccionBase": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-zA-Z0-9_-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "texto": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Texto",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "texto"
+      ],
+      "title": "RedaccionBase",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Version",
+      "type": "string"
+    },
+    "demostracion": {
+      "title": "Demostracion",
+      "type": "boolean"
+    },
+    "preguntas": {
+      "items": {
+        "$ref": "#/$defs/PreguntaBase"
+      },
+      "maxItems": 8,
+      "minItems": 8,
+      "title": "Preguntas",
+      "type": "array"
+    }
+  },
+  "required": [
+    "version",
+    "demostracion",
+    "preguntas"
+  ],
+  "title": "BancoPreguntas",
+  "type": "object"
+}

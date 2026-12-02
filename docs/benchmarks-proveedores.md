@@ -1,5 +1,9 @@
 # Benchmarks sintéticos de Groq y OpenRouter
 
+Para comparar calidad por Entrevistador, Analista, Explicador, Verificador y
+aclaraciones, usar [calidad-por-agente.md](calidad-por-agente.md). Esta prueba de
+conectividad no sustituye esa evaluación ni selecciona un modelo por calidad humana.
+
 El ejecutable `app.benchmark_proveedores` utiliza únicamente la fixture independiente
 de `app.demo`. No acepta entradas, rutas de catálogos ni perfiles por argumento.
 No importa el cargador de CSV. La integración con estudiantes conserva su fábrica

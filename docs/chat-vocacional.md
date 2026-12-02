@@ -1,0 +1,120 @@
+# Chat vocacional de Rumbo
+
+`SesionConversacion` amplía el Entrevistador existente y reutiliza Analista,
+LangGraph, Buscador y `SesionAclaracion`. No crea otro agente ni un servidor HTTP.
+El flujo actual de orientación y reacción permanece disponible como respaldo.
+
+## Banco compartido de C/D, validado por David
+
+El banco definitivo está pendiente de C/D y validación de David. El archivo
+`backend/fixtures/banco-demo.json` contiene **ocho preguntas provisionales de
+demostración**, independientes de Manantial. La vista devuelve
+`banco.demostracion=true` y la bienvenida lo indica. No se presentan como aprobadas.
+
+Cargar otro banco no requiere editar los agentes:
+
+```python
+from app.dialogo import BancoPreguntas, SesionConversacion
+
+banco = BancoPreguntas.cargar(ruta_banco_del_equipo)
+sesion = SesionConversacion(banco, entrevistador)
+```
+
+El esquema está en [banco.schema.json](../backend/fixtures/banco.schema.json).
+Exige exactamente e1–e8 en orden, versión, marca de demostración, alternativas
+con IDs únicos, textos y etiquetas del vocabulario autorizado. Las opciones se
+mapean mediante `banco.mapa_opciones()` al diccionario existente del Analista.
+Los IDs pueden repetirse entre preguntas; la clave canónica es `(pregunta_id, opcion_id)`.
+El banco queda fijado para cada conversación, aunque se actualice el JSON después.
+
+Cada pregunta admite variantes opcionales en `redacciones`, además de `base`.
+El LLM adapta reacción/transición y selecciona una redacción del banco según el
+contexto acumulado. La aplicación conserva el significado aprobado, IDs y opciones;
+no ejecuta preguntas ni alternativas nuevas sugeridas por el modelo. Sin variantes,
+se utiliza la redacción base con la transición contextual.
+
+## Contexto, comprensión y seguridad
+
+El backend conserva hasta ocho respuestas, alternativas elegidas y etiquetas
+validadas en memoria de la sesión. Cada turno del modo sintético recibe ese contexto
+y la pregunta actual/siguiente, para dar continuidad sin repetir preguntas. Las
+alternativas previas incluyen su significado canónico, no solo IDs opacos.
+
+La voz emplea el prompt versionado del Entrevistador más
+`backend/app/prompts/conversacion.txt`. Un override de `prompt_sistema` por ejecución
+permanece sujeto a validaciones; no cambia los `.txt`. Los cuatro campos existentes
+de Studio y el grafo siguen intactos. Studio mantiene sus demos anteriores.
+
+Antes de guardar/enviar se validan turno, pregunta, modalidades, opciones, PII,
+inyecciones y bienestar. Apoyo interrumpe el chat antes del LLM. Las etiquetas
+generadas están limitadas al banco, las redacciones a sus IDs, y los textos pasan
+controles de seguridad. Una salida insegura, inválida o indisponible devuelve voz
+neutral y redacción base, conservando el recorrido. La fidelidad semántica y la
+calidad humana requieren el benchmark conversacional; los guardrails no constituyen
+una prueba universal de ausencia de alucinaciones.
+
+El modo predeterminado **no envía texto a modelos**. `permitir_llm_sintetico=True`
+es una autorización interna para fixtures independientes, nunca un campo del
+navegador. Exige banco marcado como demo; no habilita bancos definitivos para
+inferencia externa. El cliente real además requiere aprobación de proveedor/modelo.
+No se ha habilitado producción para menores, tracing ni envío de CSV/derivados.
+El adaptador HTTP no debe tratar respuestas reales a un banco demo como sintéticas.
+
+## Interpretación final y aclaraciones
+
+`sesion.orientar(flujo)` se permite una sola vez al completar e8. Comprueba que
+Analista y chat compartan el mismo mapa canónico. Por defecto reutiliza las etiquetas
+validadas y opciones de cada turno para evitar ocho interpretaciones duplicadas;
+el texto completo sigue solo en la sesión y el grafo procesa la solicitud estructurada.
+
+Para comparar máxima calidad, `reinterpretar_texto=True` permite un análisis
+independiente de las respuestas completas en una prueba sintética autorizada,
+con un cliente propio del Analista. Se mide el costo/calidad adicional; no se activa
+automáticamente. `solicitud()` es un puente interno, no una respuesta pública.
+
+Después de orientar se pueden habilitar cero a tres aclaraciones con el diagnóstico
+verificable de A. Se utiliza la misma instancia `SesionAclaracion`, su límite fijado
+y sus opciones por ID. Cada respuesta válida vuelve a buscar. Omitir, resolver o
+llegar al límite termina; un fallo opcional conserva los últimos resultados verificados.
+[Detalle de aclaraciones](propuesta-aclaracion-opcional.md).
+
+## Contrato de continuación para coordinar A/C
+
+Nombres/rutas propuestos, sin reemplazar los endpoints v1 ni duplicar handlers de A:
+
+- Iniciar conversación: A crea una sesión con el banco validado, ID opaco ligado al
+  solicitante, caducidad y limpieza en su proceso; devuelve `sesion.vista()`.
+- Responder: `POST /api/conversaciones/{id}/respuestas`, cuerpo
+  `{turno_id, pregunta_id, opciones: [id], texto_libre: ...}`. Admite alternativas,
+  texto o ambos si el banco lo permite; el backend es dueño del historial/progreso.
+- La respuesta contiene `reaccion_rumbo`, `transicion`, `siguiente_pregunta` con
+  `id/texto/alternativas/permite_texto_libre`, `turno_id`, `progreso`, versión/demo
+  del banco, `estado_conversacion` y estado de aclaración cuando corresponda.
+- Estados: `entrevistando`, `lista_para_orientar`, `aclarando`, `finalizada`, `apoyo`.
+- Al completar e8, A llama una sola vez a `sesion.orientar(...)`; para las preguntas
+  adicionales llama a `sesion.aclarar(...)`. C no reinicia el endpoint inicial.
+- Doble envío, turno anterior y opciones inválidas se rechazan sin consumir otra
+  llamada. A traduce a errores genéricos 409/422 y sesión caducada a 410; nunca
+  serializa excepciones, historial, perfil o claves. El handler async delega estas
+  operaciones síncronas a un hilo y conserva límites de tiempo/cancelación.
+
+C debe mostrar a Rumbo y una pregunta cada vez, con alternativas y entrada de texto,
+sin convertir el recorrido en un formulario de ocho campos. Alerta de apoyo detiene
+el avance. Las aclaraciones se muestran después de resultados y siempre se omiten.
+A/C/D deben confirmar banco y contrato HTTP; el núcleo local ya es ejecutable.
+
+Ejemplo de los primeros turnos: [ejemplo-chat-demo.json](ejemplo-chat-demo.json).
+
+## Comprobación local sin cuotas
+
+```powershell
+$env:PYTHONPATH='backend'
+$env:LANGSMITH_TRACING='false'
+$env:LANGCHAIN_TRACING_V2='false'
+.\.venv\Scripts\python.exe -m app.demo_conversacion
+.\.venv\Scripts\python.exe -m pytest backend/tests/test_dialogo.py -q
+```
+
+La demo recorre ocho preguntas y tres aclaraciones con respuestas ficticias,
+transporte simulado y Buscador real sobre catálogo independiente. Su diagnóstico
+simula el adaptador de A. No abre `.env` ni realiza llamadas externas.

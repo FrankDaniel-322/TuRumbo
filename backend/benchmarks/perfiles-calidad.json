@@ -1,0 +1,31 @@
+{
+  "estado": "candidatos_para_validacion_sintetica_no_habilitados",
+  "requiere_validacion_humana_chat": true,
+  "maxima_calidad": {
+    "entrevistador": {"proveedor": "groq", "modelo": "openai/gpt-oss-120b"},
+    "analista": {"proveedor": "groq", "modelo": "openai/gpt-oss-120b", "estado": "candidato_sin_medicion_independiente"},
+    "explicador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b"},
+    "verificador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b", "reglas_locales_obligatorias": true},
+    "aclaraciones": "deterministas_con_datos_verificados",
+    "llm_en_alternativas": true,
+    "reinterpretar_texto": true
+  },
+  "equilibrada": {
+    "entrevistador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b"},
+    "analista": "reutilizar_etiquetas_validadas_del_turno_y_reglas",
+    "explicador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b"},
+    "verificador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b", "reglas_locales_obligatorias": true},
+    "aclaraciones": "deterministas_con_datos_verificados",
+    "llm_en_alternativas": true,
+    "reinterpretar_texto": false
+  },
+  "bajo_consumo": {
+    "entrevistador": {"proveedor": "groq", "modelo": "qwen/qwen3.8-27b", "solo_texto_libre": true},
+    "analista": "reutilizar_etiquetas_validadas_del_turno_y_reglas",
+    "explicador": "respaldo_determinista",
+    "verificador": "reglas_locales",
+    "aclaraciones": "deterministas_con_datos_verificados",
+    "llm_en_alternativas": false,
+    "reinterpretar_texto": false
+  }
+}

@@ -149,3 +149,25 @@ def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
     principal = construir("LLM_")
     alternativa = construir("LLM_FALLBACK_") if values.get("LLM_FALLBACK_PROVIDER") else None
     return ClienteConAlternativa(fabrica(principal), fabrica(alternativa) if alternativa else None)
+
+
+def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
+    """Selección independiente; conserva aprobaciones globales y no lee archivos."""
+    if agente not in ('entrevistador','analista','explicador','verificador','aclaraciones'):
+        raise ValueError('Agente no permitido')
+    origen=os.environ if env is None else env
+    values=dict(origen)
+    prefijo='LLM_'+agente.upper()+'_'
+    proveedor=origen.get(prefijo+'PROVIDER')
+    if proveedor and proveedor!=origen.get('LLM_PROVIDER'):
+        for campo in ('API_KEY','BASE_URL','MODEL'):
+            values.pop('LLM_'+campo,None)
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY','SUPPORTS_JSON_MODE','MAX_OUTPUT_TOKENS','TIMEOUT_SECONDS'):
+        if prefijo+campo in origen:
+            values['LLM_'+campo]=origen[prefijo+campo]
+    # El fallback por agente también es explícito; no hereda otro destino sin aviso.
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY'):
+        values.pop('LLM_FALLBACK_'+campo,None)
+        if prefijo+'FALLBACK_'+campo in origen:
+            values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
+    return crear_cliente_aprobado(values,fabrica=fabrica)

@@ -1,0 +1,77 @@
+{
+  "tipo": "demostracion_independiente",
+  "http": "propuesta_pendiente_A_C",
+  "inicio": {
+    "estado_conversacion": "entrevistando",
+    "reaccion_rumbo": "Hola, soy Rumbo. Vamos a explorar lo que te interesa, a tu ritmo. Esta es una demo con preguntas provisionales.",
+    "transicion": "",
+    "siguiente_pregunta": {
+      "id": "e1",
+      "texto": "En tu tiempo libre, ¿qué actividad de ensayo te gustaría explorar?",
+      "alternativas": [
+        {
+          "id": "crear",
+          "texto": "Crear prototipos de ensayo"
+        },
+        {
+          "id": "explorar",
+          "texto": "Explorar materiales de ensayo"
+        },
+        {
+          "id": "no_se",
+          "texto": "Todavía no lo sé"
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    "turno_id": "demo-0",
+    "progreso": {
+      "respondidas": 0,
+      "total": 8
+    },
+    "banco": {
+      "version": "demostracion_independiente_v1",
+      "demostracion": true
+    },
+    "aclaracion": null
+  },
+  "respuesta_estudiante": {
+    "turno_id": "demo-0",
+    "pregunta_id": "e1",
+    "texto_libre": "Me vacila crear prototipos, pero todavía estoy explorando"
+  },
+  "siguiente_turno": {
+    "estado_conversacion": "entrevistando",
+    "reaccion_rumbo": "Gracias por compartirlo, podemos explorar con calma.",
+    "transicion": "Con lo que vas contando, sigamos explorando.",
+    "siguiente_pregunta": {
+      "id": "e2",
+      "texto": "Si prepararan algo en equipo, ¿con qué tarea te gustaría empezar?",
+      "alternativas": [
+        {
+          "id": "crear",
+          "texto": "Crear prototipos de ensayo"
+        },
+        {
+          "id": "explorar",
+          "texto": "Explorar materiales de ensayo"
+        },
+        {
+          "id": "no_se",
+          "texto": "Todavía no lo sé"
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    "turno_id": "demo-1",
+    "progreso": {
+      "respondidas": 1,
+      "total": 8
+    },
+    "banco": {
+      "version": "demostracion_independiente_v1",
+      "demostracion": true
+    },
+    "aclaracion": null
+  }
+}
