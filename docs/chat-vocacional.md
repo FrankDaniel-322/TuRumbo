@@ -53,6 +53,16 @@ neutral y redacción base, conservando el recorrido. La fidelidad semántica y l
 calidad humana requieren el benchmark conversacional; los guardrails no constituyen
 una prueba universal de ausencia de alucinaciones.
 
+El recorrido adaptativo clasifica siete intenciones cerradas en
+`INTENCIONES_CONVERSACION` (incluyendo indecisión, cambio de opinión, duda, desvío
+temporal, contradicción y omisión explícita mediante `RespuestaChat.omitir`). Ante
+`solicitar_explicacion` o `desvio`, Rumbo responde sin superar 320 caracteres bajo
+reglas de verificación (`PROHIBIDO_DUDA` y respuestas verificadas de respaldo) y
+pausa el avance del índice hasta `MAX_PAUSAS_POR_PREGUNTA = 2` por pregunta antes
+de continuar. Los cambios de opinión aplican `retirar_etiquetas` cronológicamente
+para invalidar intereses previos y registrar `cambio_opinion:<tag>` en el perfil
+final enviado al motor de afinidad.
+
 El modo predeterminado **no envía texto a modelos**. `permitir_llm_sintetico=True`
 es una autorización interna para fixtures independientes, nunca un campo del
 navegador. Exige banco marcado como demo; no habilita bancos definitivos para
