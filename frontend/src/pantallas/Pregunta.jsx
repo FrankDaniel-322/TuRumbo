@@ -2,7 +2,7 @@ import { useState } from "react";
 import Mascota from "../components/Mascota";
 
 const LETRAS = ["A", "B", "C", "D", "E", "F"];
-const NOTAS = ["AD", "A", "B", "C"];
+const NOTAS = ["AD", "A", "B", "C", "No sé"];
 
 export default function Pregunta({
   tipoPaso,
@@ -46,6 +46,11 @@ export default function Pregunta({
   const textoLibre = turnoVista?.texto_libre ?? respEsc?.texto_libre ?? "";
   const fortalezasSel = respuestas.fortalezas || [];
   const notasSel = respuestas.notas || {};
+  const notasConversacion = Object.fromEntries(
+    (escenario?.cursos || [])
+      .filter((curso) => notasSel[curso])
+      .map((curso) => [curso, notasSel[curso]])
+  );
 
   const presupuestosCatalogo = catalogo.presupuesto || catalogo.presupuestos || [];
   const primerPres = presupuestosCatalogo[0];
@@ -174,8 +179,17 @@ export default function Pregunta({
       setAvanzando(true);
       try {
         if (modoConversacion) {
-          if (!opcionesSel.length && !textoLibre.trim()) return;
-          await onEnviarTurno(escenario.id, opcionesSel, textoLibre.trim());
+          if (
+            !opcionesSel.length &&
+            !textoLibre.trim() &&
+            !Object.keys(notasConversacion).length
+          ) return;
+          await onEnviarTurno(
+            escenario.id,
+            opcionesSel,
+            textoLibre.trim(),
+            escenario.tipo_respuesta === "notas_cursos" ? notasConversacion : undefined
+          );
         } else {
           await onGuardarEscenario(
             {
@@ -220,6 +234,16 @@ export default function Pregunta({
       } finally {
         setAvanzando(false);
       }
+    }
+  };
+
+  const handleOmitir = async () => {
+    if (avanzando || enviandoReaccion) return;
+    setAvanzando(true);
+    try {
+      await onEnviarTurno(escenario.id, [], "", undefined, true);
+    } finally {
+      setAvanzando(false);
     }
   };
 
@@ -293,35 +317,67 @@ export default function Pregunta({
                 </details>
               )}
               <p className="instruccion">
-                {soloLectura
-                  ? "Respuesta registrada"
-                  : `Elige hasta ${maxSel} opciones (${opcionesSel.length}/${maxSel} marcadas)`}
+                {escenario.tipo_respuesta === "notas_cursos"
+                  ? soloLectura
+                    ? "Notas registradas"
+                    : "Indica tus notas en los cursos que quieras; también puedes elegir “No sé” u omitir."
+                  : soloLectura
+                    ? "Respuesta registrada"
+                    : `Elige hasta ${maxSel} opciones (${opcionesSel.length}/${maxSel} marcadas)`}
                 {soloLectura || escenario.permite_texto_libre === false
-                  ? "."
+                  ? ""
                   : " o escribe tu propia respuesta."}
               </p>
 
-              <div className="lista-opciones">
-                {(escenario.opciones || []).map((op, idx) => {
-                  const activa = opcionesSel.includes(op.id);
-                  const letraVisible = LETRAS[idx] || op.id || idx + 1;
-                  return (
-                    <button
-                      key={op.id || idx}
-                      type="button"
-                      aria-pressed={activa}
-                      disabled={soloLectura}
-                      className={`opcion-card ${activa ? "seleccionada" : ""}`}
-                      onClick={() => toggleOpcion(op.id)}
-                    >
-                      <span className="opcion-letra">{letraVisible}</span>
-                      <span>{op.texto}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {escenario.tipo_respuesta === "notas_cursos" ? (
+                <div className="cursos-lista">
+                  {(escenario.cursos || []).map((curso) => {
+                    const actual = (turnoVista?.notas || notasSel)[curso] || "";
+                    return (
+                      <div key={curso} className="curso-fila">
+                        <span className="curso-nombre">{curso}</span>
+                        <div className="notas-grupo">
+                          {(escenario.escala || NOTAS).map((nota) => (
+                            <button
+                              key={nota}
+                              type="button"
+                              aria-pressed={actual === nota}
+                              className={`nota-btn ${actual === nota ? "activa" : ""}`}
+                              disabled={soloLectura}
+                              onClick={() => cambiarNota(curso, nota)}
+                            >
+                              {nota}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="lista-opciones">
+                  {(escenario.opciones || []).map((op, idx) => {
+                    const activa = opcionesSel.includes(op.id);
+                    const letraVisible = LETRAS[idx] || op.id || idx + 1;
+                    return (
+                      <button
+                        key={op.id || idx}
+                        type="button"
+                        aria-pressed={activa}
+                        disabled={soloLectura}
+                        className={`opcion-card ${activa ? "seleccionada" : ""}`}
+                        onClick={() => toggleOpcion(op.id)}
+                      >
+                        <span className="opcion-letra">{letraVisible}</span>
+                        <span>{op.texto}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-              {(escenario.permite_texto_libre !== false || soloLectura) && <div className="bloque-otra">
+              {escenario.permite_texto_libre !== false && (
+                <div className="bloque-otra">
                 <label htmlFor={`otra-${escenario.id}`}>Otra (escribe con tus palabras)</label>
                 <div className="otra-fila">
                   <input
@@ -358,7 +414,8 @@ export default function Pregunta({
                     {respEsc.error_reaccion}
                   </p>
                 )}
-              </div>}
+                </div>
+              )}
             </>
           )}
 
@@ -541,7 +598,8 @@ export default function Pregunta({
               !soloLectura &&
               tipoPaso === "escenario" &&
               !opcionesSel.length &&
-              !textoLibre.trim())
+              !textoLibre.trim() &&
+              !Object.keys(notasConversacion).length)
           }
           onClick={handleSiguiente}
         >
@@ -555,6 +613,16 @@ export default function Pregunta({
                   : "Enviar respuesta"
                 : "Siguiente"}
         </button>
+        {modoConversacion && !soloLectura && tipoPaso === "escenario" && (
+          <button
+            type="button"
+            className="btn btn-secundario"
+            disabled={avanzando || enviandoReaccion}
+            onClick={handleOmitir}
+          >
+            Omitir pregunta
+          </button>
+        )}
       </div>
     </section>
   );

@@ -203,3 +203,7 @@ Consulta [guía API para frontend](docs/api-rol-a.md), [contrato público](docs/
 Proyecto desarrollado en el marco de **HACK[CIS] UNI 2026**, en el track **IA & Educación** patrocinado por **Manantial**.
 
 **Equipo:** Debí tirar más tokens
+
+## Ejecución integrada
+
+Consulta [la guía de arranque y verificación del producto](docs/ejecucion-producto-integrado.md) para iniciar FastAPI y Vite desde PowerShell, usar puertos aislados y ejecutar una demo independiente sin CSV ni credenciales.

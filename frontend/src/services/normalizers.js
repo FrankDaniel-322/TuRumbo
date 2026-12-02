@@ -10,10 +10,14 @@ const CAMPOS_SOLICITUD = [
   "preocupacion",
 ];
 const RANGOS_PRESUPUESTO = new Set([
+  "0",
   "0-300",
+  "0-500",
   "300-600",
+  "500-1000",
   "600-1000",
   "1000-1500",
+  "1000+",
   "1500+",
   "no-se",
 ]);
@@ -55,8 +59,11 @@ export function limpiarSolicitud(solicitud = {}) {
 
   if (Array.isArray(solicitud.escenarios)) {
     limpio.escenarios = solicitud.escenarios
-      .filter((escenario) => /^e[1-8]$/.test(escenario?.id || ""))
-      .slice(0, 8)
+      .filter((escenario) =>
+        /^(?:a[1-5]|b[12]_[a-z0-9_]+|c[1-4]|e[1-8])$/.test(
+          escenario?.id || ""
+        )
+      )
       .map((escenario) => {
         const salida = {
           id: escenario.id,
@@ -148,10 +155,18 @@ export function normalizarRespuestaOrientacion(data) {
     ...(resultado.textos?.intro != null ? { intro: resultado.textos.intro } : {}),
     ...(resultado.textos?.cierre != null ? { cierre: resultado.textos.cierre } : {}),
   };
-  const aclaracion = normalizarAclaracion(data);
+  const aclaracion =
+    normalizarAclaracion(data) ||
+    normalizarAclaracion(resultado) ||
+    normalizarAclaracion(data.conversacion);
   if (aclaracion) respuesta.aclaracion = aclaracion;
   if (data.continuacion_id != null) respuesta.continuacion_id = data.continuacion_id;
-  if (data.banco != null) respuesta.banco = data.banco;
-  if (data.origen_mock === true) respuesta.origen_mock = true;
+  if (data.conversacion_id != null) respuesta.conversacion_id = data.conversacion_id;
+  if (data.banco != null || data.conversacion?.banco != null) {
+    respuesta.banco = data.banco || data.conversacion.banco;
+  }
+  if (data.origen_mock === true || resultado.origen_mock === true) {
+    respuesta.origen_mock = true;
+  }
   return respuesta;
 }
