@@ -41,6 +41,7 @@ $env:TURUMBO_CORS_ORIGENES = "http://localhost:5173,http://127.0.0.1:5173"
 | `POST /api/orientaciones/{continuacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | `{"continuacion_id": str, "resultado": <OrientacionPublica>, "aclaracion": <estado>}`. |
 | `POST /api/reaccion` | `{"pregunta_id": "e1".."e8", "texto_libre": "..."}` | `estado: "reaccion"` o `estado: "apoyo"`. |
 | `GET /api/demo/{perfil_id}` | `perfil_id` de `P01` a `P10` (perfiles ficticios Manantial). | Igual que `POST /api/orientar`. |
+| `GET /api/tutor` | — | `{"perfiles": [{"perfil_id", "caminos": [{"ranking","carrera_id","nombre","tipo","opcion_para_explorar"}]}]}`: top 3 de P01–P10, sin datos personales. |
 
 ### 2. Endpoints de conversación adaptativa (`SesionConversacion` + `SesionAclaracion`)
 

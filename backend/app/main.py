@@ -437,6 +437,32 @@ def crear_app(
         entrada = adaptar_perfil_csv(fila).model_dump()
         return await _ejecutar(lambda f: f.aorientar(entrada), orientacion_publica)
 
+    @app.get("/api/tutor", tags=["demo"], responses=RESPUESTAS_ERROR,
+             summary="Panel de tutor: top 3 de los perfiles ficticios P01–P10 (sin datos personales)")
+    async def tutor():
+        perfiles = app.state.perfiles or {}
+        if app.state.flujo is None or not perfiles:
+            return _error(503, NO_DISPONIBLE)
+        if getattr(app.state, "tutor", None) is None:
+            panel = []
+            try:
+                for perfil_id in sorted(perfiles):
+                    resultado = await app.state.flujo.aorientar(adaptar_perfil_csv(perfiles[perfil_id]).model_dump())
+                    publico = orientacion_publica(resultado)
+                    if publico["estado"] != "orientacion":
+                        continue  # los perfiles de apoyo no se listan
+                    panel.append({"perfil_id": perfil_id, "caminos": [
+                        {"ranking": c["ranking"], "carrera_id": c["carrera_id"], "nombre": c["nombre"],
+                         "tipo": c["tipo"], "opcion_para_explorar": c["opcion_para_explorar"]}
+                        for c in publico["caminos"]]})
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("No se pudo armar el panel de tutor")
+                return _error(503, NO_DISPONIBLE)
+            app.state.tutor = panel
+        return {"perfiles": app.state.tutor}
+
     @app.get("/api/salud", tags=["servicio"], summary="Estado del servicio")
     async def salud():
         return {"estado": "ok", "orientacion_disponible": app.state.flujo is not None,
