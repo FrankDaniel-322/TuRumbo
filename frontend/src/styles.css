@@ -1548,9 +1548,16 @@ body {
   .layout-entrevista {
     flex: 1 1 auto;
     grid-template-columns: minmax(0, min(36vw, 460px)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     align-items: center;
     gap: clamp(20px, 2.6vw, 38px);
     min-height: 0;
+  }
+
+  .contenido-paso {
+    align-self: stretch;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .panel-mascota {
@@ -1559,6 +1566,10 @@ body {
     align-items: center;
     justify-content: center;
     height: 100%;
+  }
+
+  .panel-mascota .mascota-wrapper {
+    width: 100%;
   }
 
   .panel-mascota .mascota {
