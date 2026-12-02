@@ -7,12 +7,13 @@ import io
 import json
 import os
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, TextIO
 import sys
 
-from app.aclaraciones import TIPOS
+from app.aclaraciones import TIPOS, diagnostico_desde_buscador
 from app.agentes.analista import Analista
 from app.agentes.buscador import Buscador
 from app.agentes.entrevistador import (
@@ -25,16 +26,18 @@ from app.agentes.entrevistador import (
 )
 from app.agentes.explicador import Explicador
 from app.agentes.verificador import Verificador
-from app.catalogo_manantial import convertir_carrera
+from app.catalogo_manantial import RUTA_CARRERAS, cargar_catalogo, convertir_carrera, vocabulario_manantial
 from app.conocimiento import CatalogoEnMemoria
 from app.contrato_publico import orientacion_publica
 from app.dialogo import BancoPreguntas, SesionConversacion
 from app.grounding import PaqueteGrounding, construir_grounding
+from app.integracion import InterpreteLocal, MAPA_REGIONES, _enriquecer_vocabulario, crear_orientacion_externa_sintetica
 from app.llm import LLMClient, LLMConfig
 from app.modelos import Carrera, Perfil
 from app.orquestador import Orquestador
 from app.proveedores import (
     OLLAMA_BASE_LOCAL,
+    combinar_entorno_externo_seguro,
     crear_cliente_aprobado,
     crear_cliente_ollama_local,
     inspeccionar_ollama_local,
@@ -42,6 +45,7 @@ from app.proveedores import (
 from app.vocabulario import Vocabulario, normalizar
 
 BANCO_DEMO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-demo.json"
+BANCO_DEFINITIVO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-turumbo.json"
 RUTA_ENV = Path(__file__).resolve().parents[1] / ".env"
 
 MODOS_LABORATORIO = ("simulado", "modelo_local", "api_real")
@@ -271,6 +275,27 @@ def _leer_env_seguro(ruta: Path = RUTA_ENV) -> dict[str, str]:
     return {k: v for k, v in dotenv_values(stream=io.StringIO(ruta.read_text(encoding="utf-8-sig")), interpolate=False).items() if v is not None}
 
 
+def _modelos_por_agente(entorno: dict) -> dict[str, str]:
+    flujo = entorno["flujo"]
+    def _nombre(obj) -> str:
+        cfg = getattr(obj, "config", None)
+        return str(getattr(cfg, "model", "determinista")) if cfg is not None else "determinista"
+    return {
+        "entrevistador": _nombre(getattr(flujo.entrevistador, "interprete", None)),
+        "analista": _nombre(getattr(flujo.analista.entrevistador, "interprete", None)),
+        "explicador": _nombre(getattr(flujo.explicador, "llm", None)) if getattr(flujo.explicador, "autorizar_envio", False) else "determinista",
+        "verificador": _nombre(getattr(flujo.verificador, "llm", None)) if getattr(flujo.verificador, "autorizar_envio", False) else "determinista",
+    }
+
+
+def _etiqueta_perfil(modo: str) -> str:
+    if modo == "simulado":
+        return "simulado (SIN LLM REAL - transporte determinista local)"
+    if modo == "modelo_local":
+        return "modelo_local (Ollama local loopback)"
+    return "api_real (API externa autorizada - solo fixtures sintéticas)"
+
+
 def construir_entorno_laboratorio(
     *,
     modo: str = "simulado",
@@ -283,50 +308,87 @@ def construir_entorno_laboratorio(
     if modo not in MODOS_LABORATORIO:
         raise ValueError("Perfil inválido; usa simulado, modelo_local o api_real")
     banco = BancoPreguntas.cargar(banco_path)
-    catalogo = crear_catalogo_laboratorio()
-    etiquetas_banco = {e for p in banco.preguntas for o in p.alternativas for e in o.etiquetas}
-    etiquetas_cat = set()
-    for d in catalogo.snapshot().values():
-        etiquetas_cat.update(x.strip() for x in d.get("intereses_afines", "").split(";") if x.strip())
-    vocabulario = Vocabulario(etiquetas_banco | etiquetas_cat)
-
-    if modo == "simulado":
-        transporte = TransporteLaboratorioSimulado(set(vocabulario.intereses))
-        cliente = LLMClient(LLMConfig("simulado-laboratorio", "sin-clave-real"), transporte)
-        autorizar_llm = True
-    elif modo == "modelo_local":
-        info = inspeccionar_ollama_local(ollama_base_url)
-        if not info["disponible"]:
-            raise RuntimeError(f"Ollama local no está disponible en {info['base_url']}: {info['detalle']}")
-        elegido = modelo_local or info["modelo_sugerido"]
-        if not elegido or elegido not in info["modelos"]:
-            raise RuntimeError(
-                f"Modelo local no instalado en Ollama ({elegido}). Modelos detectados: {info['modelos']}. No se descargarán modelos automáticamente."
-            )
-        cliente = crear_cliente_ollama_local(modelo=elegido, base_url=ollama_base_url)
-        autorizar_llm = True
+    usar_manantial_local = modo in ("simulado", "modelo_local") and (not banco.demostracion) and RUTA_CARRERAS.exists()
+    if usar_manantial_local:
+        catalogo = cargar_catalogo(RUTA_CARRERAS)
+        catalogo_origen = "manantial_local"
+        vocabulario = _enriquecer_vocabulario(vocabulario_manantial(catalogo), banco.mapa_opciones())
     else:
+        catalogo = crear_catalogo_laboratorio()
+        catalogo_origen = "sintetico"
+        etiquetas_cat = {
+            x.strip()
+            for d in catalogo.snapshot().values()
+            for x in str(d.get("intereses_afines", "")).split(";")
+            if x.strip()
+        }
+        etiquetas_banco = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
+        vocabulario = Vocabulario(etiquetas_banco | etiquetas_cat)
+
+    if modo == "api_real":
         if not autorizar_api_real:
             raise ValueError("El perfil api_real exige confirmación explícita mediante --autorizar-api-real")
         if not banco.demostracion:
             raise ValueError("api_real bloqueado para bancos no marcados como demostración")
-        values = _leer_env_seguro()
-        values.setdefault("LLM_OPERATION_MODE", "pruebas_sinteticas")
-        values["LLM_STUDENT_PRODUCTION_APPROVED"] = "false"
-        values["LLM_STUDENT_ELIGIBLE_PROVIDERS"] = "[]"
-        cliente = crear_cliente_aprobado(values)
+        values = combinar_entorno_externo_seguro(RUTA_ENV)
+        flujo = crear_orientacion_externa_sintetica(
+            catalogo,
+            vocabulario=vocabulario,
+            opciones=banco.mapa_opciones(),
+            env=values,
+            autorizar_redaccion=values.get("TURUMBO_EXTERNO_REDACCION", "true").strip().lower() != "false",
+            autorizar_verificador_llm=values.get("TURUMBO_EXTERNO_VERIFICADOR_LLM", "true").strip().lower() != "false",
+            global_timeout_seconds=float(values.get("LLM_GLOBAL_TIMEOUT_SECONDS", "30")),
+            max_llamadas=int(values.get("LLM_GLOBAL_MAX_CALLS", "6")),
+        )
+        entrevistador = flujo.entrevistador
+        cliente = entrevistador.interprete
         autorizar_llm = True
+    elif modo == "simulado" and not banco.demostracion:
+        cliente = SimpleNamespace(
+            config=SimpleNamespace(model="determinista-local"),
+            metrics={"calls": 0, "tokens": 0, "latency_seconds": 0.0},
+            close=lambda: None,
+        )
+        autorizar_llm = False
+        entrevistador = Entrevistador(InterpreteLocal(), vocabulario.intereses)
+        analista = Analista(vocabulario, entrevistador, opciones=banco.mapa_opciones(), regiones=MAPA_REGIONES)
+        flujo = Orquestador(
+            analista,
+            Buscador(catalogo),
+            Explicador(),
+            Verificador(),
+            repositorio=catalogo,
+            entrevistador=entrevistador,
+        )
+    else:
+        if modo == "simulado":
+            transporte = TransporteLaboratorioSimulado(set(vocabulario.intereses))
+            cliente = LLMClient(LLMConfig("simulado-laboratorio", "sin-clave-real"), transporte)
+            autorizar_llm = True
+        else:
+            info = inspeccionar_ollama_local(ollama_base_url)
+            if not info["disponible"]:
+                raise RuntimeError(f"Ollama local no está disponible en {info['base_url']}: {info['detalle']}")
+            elegido = modelo_local or info["modelo_sugerido"]
+            if not elegido or elegido not in info["modelos"]:
+                raise RuntimeError(
+                    f"Modelo local no instalado en Ollama ({elegido}). Modelos detectados: {info['modelos']}. No se descargarán modelos automáticamente."
+                )
+            cliente = crear_cliente_ollama_local(modelo=elegido, base_url=ollama_base_url)
+            autorizar_llm = True
 
-    entrevistador = Entrevistador(cliente, vocabulario.intereses)
-    analista = Analista(vocabulario, entrevistador, opciones=banco.mapa_opciones())
-    flujo = Orquestador(
-        analista,
-        Buscador(catalogo),
-        Explicador(cliente, autorizar_envio=autorizar_llm),
-        Verificador(cliente, autorizar_envio=autorizar_llm),
-        repositorio=catalogo,
-        entrevistador=entrevistador,
-    )
+        entrevistador = Entrevistador(cliente, vocabulario.intereses)
+        analista = Analista(vocabulario, entrevistador, opciones=banco.mapa_opciones(), regiones=MAPA_REGIONES)
+        flujo = Orquestador(
+            analista,
+            Buscador(catalogo),
+            Explicador(cliente, autorizar_envio=autorizar_llm),
+            Verificador(cliente, autorizar_envio=autorizar_llm),
+            repositorio=catalogo,
+            entrevistador=entrevistador,
+        )
+
     sesion = SesionConversacion(
         banco,
         entrevistador,
@@ -335,16 +397,31 @@ def construir_entorno_laboratorio(
         llm_en_alternativas=False,
         catalogo=catalogo,
     )
-    return {
+    clientes_agentes = [
+        obj
+        for obj in (
+            getattr(flujo.entrevistador, "interprete", None),
+            getattr(flujo.analista.entrevistador, "interprete", None),
+            getattr(flujo.explicador, "llm", None),
+            getattr(flujo.verificador, "llm", None),
+        )
+        if obj is not None and hasattr(obj, "metrics")
+    ]
+    entorno = {
         "modo": modo,
         "banco": banco,
+        "banco_archivo": Path(banco_path).name,
         "catalogo": catalogo,
+        "catalogo_origen": catalogo_origen,
         "vocabulario": vocabulario,
         "cliente": cliente,
+        "clientes_agentes": clientes_agentes,
         "entrevistador": entrevistador,
         "flujo": flujo,
         "sesion": sesion,
     }
+    entorno["modelos"] = _modelos_por_agente(entorno)
+    return entorno
 
 
 def _parsear_entrada_pregunta(texto: str, vista: dict) -> dict:
@@ -404,14 +481,74 @@ class ControladorChatInteractivo:
         self.out = out
         self.entorno = self.fabrica_entorno()
         self.ultima_salida: dict | None = None
+        self.ultima_orientacion_latencia_ms: float | None = None
         self.ultimo_grounding: PaqueteGrounding | None = None
         self.activo = True
 
     def _emitir(self, texto: str = "") -> None:
         print(texto, file=self.out)
 
+    def _resumen_banco(self) -> str:
+        banco = self.entorno["banco"]
+        clase = "demostración" if banco.demostracion else "definitivo"
+        return f"{banco.version} ({banco.total_preguntas} preguntas, {clase}, {self.entorno.get('banco_archivo', 'desconocido')})"
+
+    def _metricas_agregadas(self) -> dict[str, float | int]:
+        vistos: set[int] = set()
+        calls = 0
+        tokens = 0
+        latency_seconds = 0.0
+        for cli in self.entorno.get("clientes_agentes") or [self.entorno["cliente"]]:
+            if id(cli) in vistos or not hasattr(cli, "metrics"):
+                continue
+            vistos.add(id(cli))
+            m = cli.metrics
+            calls += int(m.get("calls", 0) or 0)
+            tokens += int(m.get("tokens", 0) or 0)
+            latency_seconds += float(m.get("latency_seconds", 0.0) or 0.0)
+        return {"calls": calls, "tokens": tokens, "latency_seconds": latency_seconds}
+
+    def _cerrar_clientes(self) -> None:
+        vistos: set[int] = set()
+        for cli in self.entorno.get("clientes_agentes") or [self.entorno.get("cliente")]:
+            if cli is None or id(cli) in vistos:
+                continue
+            vistos.add(id(cli))
+            cerrar = getattr(cli, "close", None)
+            if cerrar:
+                cerrar()
+
+    def _etiqueta_origen(self, raw_origen: str) -> str:
+        if self.entorno["modo"] == "simulado" and raw_origen in ("llm", "llm_sanitizado"):
+            return f"simulado(transporte_local:{raw_origen})"
+        return raw_origen
+
+    def _mostrar_meta_turno(self) -> None:
+        ses = self.entorno["sesion"]
+        info = ses.inspeccion_laboratorio() if hasattr(ses, "inspeccion_laboratorio") else {}
+        traza = info.get("ultima_traza") or {}
+        if not traza:
+            return
+        origen = self._etiqueta_origen(str(traza.get("origen") or "determinista"))
+        modelo = (
+            "determinista (sin llamada LLM)"
+            if origen == "determinista"
+            else self.entorno["modelos"]["entrevistador"]
+        )
+        self._emitir(
+            f"[Meta turno]: perfil={self.entorno['modo']} | banco={self.entorno['banco'].version} | "
+            f"modelo={modelo} | origen={origen} | latencia={float(traza.get('latencia_ms', 0.0)):.1f} ms"
+        )
+
     def iniciar(self) -> None:
-        self._emitir(f"=== Laboratorio TuRumbo (perfil: {self.entorno['modo']}, modelo: {self.entorno['cliente'].config.model}) ===")
+        modelos = self.entorno["modelos"]
+        self._emitir("=== Laboratorio TuRumbo ===")
+        self._emitir(f"Perfil: {_etiqueta_perfil(self.entorno['modo'])}")
+        self._emitir(f"Banco: {self._resumen_banco()} | Catálogo: {self.entorno['catalogo_origen']}")
+        self._emitir(
+            f"Modelos: Entrevistador={modelos['entrevistador']} | Analista={modelos['analista']} | "
+            f"Explicador={modelos['explicador']} | Verificador={modelos['verificador']}"
+        )
         self._emitir("Comandos: /omitir | /inspeccionar | /estado | /modo | /reiniciar | /ayuda | /salir")
         self._mostrar_turno_actual()
 
@@ -433,8 +570,15 @@ class ControladorChatInteractivo:
             self._emitir(f"\nPregunta {p['id']} ({prog['respondidas']}/{prog['total']}){pausa_txt}: {p['texto']}")
             for idx, alt in enumerate(p["alternativas"], 1):
                 self._emitir(f"  {idx}. {alt['texto']} [{alt['id']}]")
-            if p.get("permite_texto_libre"):
+            if p.get("tipo_respuesta") == "notas_cursos":
+                cursos = ", ".join(p.get("cursos") or [])
+                escala = " / ".join(p.get("escala") or ["AD", "A", "B", "C", "No sé"])
+                self._emitir(f"  Cursos: {cursos} | Escala: {escala}")
+                self._emitir("  (Escribe 'Matemática: A, Comunicación: AD' o '/omitir' si prefieres no indicarlo)")
+            elif p.get("permite_texto_libre"):
                 self._emitir("  (Escribe número/s como '1', texto libre, '1 | comentario' o '/omitir')")
+            else:
+                self._emitir("  (Elige número como '1' o '/omitir')")
         elif estado == "aclarando" and vista.get("aclaracion"):
             ac = vista["aclaracion"]
             self._emitir(
@@ -450,10 +594,11 @@ class ControladorChatInteractivo:
         vista = ses.vista()
         info = ses.inspeccion_laboratorio() if hasattr(ses, "inspeccion_laboratorio") else {}
         traza = info.get("ultima_traza") or {}
+        agg = self._metricas_agregadas()
         self._emitir("\n--- Inspección interna de agentes (solo laboratorio) ---")
         if traza:
             self._emitir(
-                f"  Origen respuesta: {traza.get('origen')} | Validación OK: {traza.get('validacion_ok')} | "
+                f"  Origen respuesta: {self._etiqueta_origen(str(traza.get('origen')))} | Validación OK: {traza.get('validacion_ok')} | "
                 f"Latencia turno: {traza.get('latencia_ms', 0.0):.1f} ms | Tokens turno: {traza.get('tokens', 0)}"
             )
             if traza.get("motivo_respaldo"):
@@ -481,7 +626,7 @@ class ControladorChatInteractivo:
         if self.ultima_salida:
             self._emitir(
                 f"  Último resultado verificado={self.ultima_salida['resultado'].get('verificado')} | "
-                f"llamadas LLM acumuladas={self.entorno['cliente'].metrics['calls']}"
+                f"llamadas LLM acumuladas={agg['calls']} | tokens acumulados={agg['tokens']}"
             )
         if self.ultimo_grounding:
             self._emitir(
@@ -497,9 +642,25 @@ class ControladorChatInteractivo:
     def _mostrar_resultados(self, salida: dict) -> None:
         self.ultima_salida = salida
         res = salida["resultado"]
+        ses = self.entorno["sesion"]
+        info = ses.inspeccion_laboratorio() if hasattr(ses, "inspeccion_laboratorio") else {}
+        ia_res = info.get("ultimo_resultado_ia") or {}
         if res.get("estado") == "apoyo":
             self._emitir(f"\n[APOYO]: {res['mensaje']}")
             return
+        if ia_res.get("respaldo"):
+            raw_origen = "respaldo"
+        elif int(ia_res.get("llamadas", 0) or 0) > 0:
+            raw_origen = "llm"
+        else:
+            raw_origen = "determinista"
+        modelos = self.entorno["modelos"]
+        lat_txt = f"{self.ultima_orientacion_latencia_ms:.1f} ms" if self.ultima_orientacion_latencia_ms is not None else "n/d"
+        self._emitir(
+            f"\n[Meta orientación]: perfil={self.entorno['modo']} | banco={self.entorno['banco'].version} | "
+            f"explicador={modelos['explicador']} | verificador={modelos['verificador']} | "
+            f"origen={self._etiqueta_origen(raw_origen)} | latencia={lat_txt} | llamadas_llm={ia_res.get('llamadas', 0)}"
+        )
         self._emitir("\n=== Recomendaciones verificadas ===")
         for cam in res.get("caminos", []):
             self._emitir(
@@ -525,7 +686,14 @@ class ControladorChatInteractivo:
         if ses.vista()["estado_conversacion"] != "lista_para_orientar":
             return
         flujo = self.entorno["flujo"]
-        salida = ses.orientar(flujo, habilitar_aclaraciones=True, diagnosticar=diagnostico_laboratorio)
+        diag = (
+            diagnostico_desde_buscador(flujo.buscador)
+            if self.entorno.get("catalogo_origen") == "manantial_local"
+            else diagnostico_laboratorio
+        )
+        t0 = time.perf_counter()
+        salida = ses.orientar(flujo, habilitar_aclaraciones=True, diagnosticar=diag)
+        self.ultima_orientacion_latencia_ms = (time.perf_counter() - t0) * 1000.0
         # Reconstruye el paquete de grounding para inspección sin repetir llamadas al LLM.
         solicitud_local = ses._construir_solicitud(reinterpretar_texto=False)
         perfil = flujo.analista.analizar(solicitud_local)
@@ -545,13 +713,12 @@ class ControladorChatInteractivo:
             self._emitir("\nRecorrido finalizado. Escribe /reiniciar para empezar otro intento o /salir para terminar.")
 
     def reiniciar(self) -> None:
-        cerrar = getattr(self.entorno.get("cliente"), "close", None)
-        if cerrar:
-            cerrar()
+        self._cerrar_clientes()
         self.entorno = self.fabrica_entorno()
         self.ultima_salida = None
+        self.ultima_orientacion_latencia_ms = None
         self.ultimo_grounding = None
-        self._emitir("\nConversación reiniciada desde la pregunta e1.")
+        self._emitir("\nConversación reiniciada desde la primera pregunta.")
         self._mostrar_turno_actual()
 
     def procesar_linea(self, linea: str) -> bool:
@@ -576,9 +743,11 @@ class ControladorChatInteractivo:
             self._mostrar_inspeccion()
             return True
         if cmd == "/modo":
-            m = self.entorno["cliente"].metrics
+            m = self._metricas_agregadas()
+            modelos = self.entorno["modelos"]
             self._emitir(
-                f"Perfil={self.entorno['modo']} | Modelo={self.entorno['cliente'].config.model} | "
+                f"Perfil={_etiqueta_perfil(self.entorno['modo'])} | Banco={self._resumen_banco()} | "
+                f"Modelos=Entrevistador:{modelos['entrevistador']}, Explicador:{modelos['explicador']}, Verificador:{modelos['verificador']} | "
                 f"Llamadas={m['calls']} | Tokens={m['tokens']} | Latencia={m['latency_seconds']:.2f}s"
             )
             return True
@@ -596,6 +765,7 @@ class ControladorChatInteractivo:
             except ValueError as exc:
                 self._emitir(f"[Aviso]: {exc}")
                 return True
+            self._mostrar_meta_turno()
             if self.inspeccionar:
                 self._mostrar_inspeccion()
             vista_post = ses.vista()
@@ -617,7 +787,9 @@ class ControladorChatInteractivo:
             else:
                 self._emitir("[Aviso]: Elige un número válido de aclaración o escribe /omitir.")
                 return True
+            t0 = time.perf_counter()
             salida = ses.aclarar(payload)
+            self.ultima_orientacion_latencia_ms = (time.perf_counter() - t0) * 1000.0
             self._mostrar_resultados(salida)
             if salida["conversacion"]["estado_conversacion"] == "aclarando":
                 self._mostrar_turno_actual()
@@ -629,9 +801,7 @@ class ControladorChatInteractivo:
         return True
 
     def cerrar(self) -> None:
-        cerrar = getattr(self.entorno.get("cliente"), "close", None)
-        if cerrar:
-            cerrar()
+        self._cerrar_clientes()
 
 
 def main(argv: list[str] | None = None) -> int:

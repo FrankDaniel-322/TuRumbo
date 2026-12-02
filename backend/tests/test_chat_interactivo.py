@@ -84,3 +84,36 @@ def test_modo_local_ollama_conecta_solo_en_loopback():
     assert cliente.base_url == "http://127.0.0.1:11434/v1"
     assert cliente.api_key == "ollama-local"
     assert "ollama-local" in json.dumps({"ok": True}) or cliente.model == "qwen3:4b-instruct-2507-q4_K_M"
+
+
+def test_laboratorio_identifica_banco_modelo_origen_latencia_y_bloqueo_definitivo_en_api_real():
+    from app.chat_interactivo import BANCO_DEFINITIVO
+
+    salida_consola = io.StringIO()
+    ctrl = ControladorChatInteractivo(
+        lambda: construir_entorno_laboratorio(modo="simulado"),
+        inspeccionar=False,
+        out=salida_consola,
+    )
+    ctrl.iniciar()
+    assert ctrl.procesar_linea("1") is True
+    assert ctrl.procesar_linea("quiero crear prototipos") is True
+    for _ in range(5):
+        assert ctrl.procesar_linea("/omitir") is True
+    assert ctrl.procesar_linea("2") is True
+    texto = salida_consola.getvalue()
+    assert "SIN LLM REAL" in texto
+    assert "demostracion_independiente_v1" in texto
+    assert "origen=determinista" in texto
+    assert "simulado(transporte_local:llm)" in texto
+    assert "[Meta orientación]:" in texto
+    assert "latencia=" in texto
+    ctrl.cerrar()
+
+    with pytest.raises(ValueError, match="demostración"):
+        construir_entorno_laboratorio(modo="api_real", banco_path=BANCO_DEFINITIVO, autorizar_api_real=True)
+
+    ent_def = construir_entorno_laboratorio(modo="simulado", banco_path=BANCO_DEFINITIVO)
+    assert ent_def["banco"].total_preguntas == 11
+    assert "programar" in ent_def["vocabulario"].intereses
+    ent_def["cliente"].close()

@@ -148,11 +148,11 @@ $env:LANGSMITH_TRACING='false'
 $env:LANGCHAIN_TRACING_V2='false'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
 
-# 4. Levantar API HTTP con Ollama local (qwen3:4b-instruct-2507-q4_K_M en http://127.0.0.1:11434/v1)
+# 4. Levantar API HTTP con banco definitivo de 11 preguntas en modo local Ollama (qwen3:4b-instruct-2507-q4_K_M en http://127.0.0.1:11434/v1)
 $env:TURUMBO_MODO_IA='ollama_local'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
 
-# 5. Levantar API HTTP con Groq sobre fixtures sintéticas autorizadas (sin Manantial CSV ni estudiantes)
+# 5. Levantar API HTTP con Groq sobre fixtures sintéticas autorizadas (banco-demo.json, sin Manantial CSV ni estudiantes)
 $env:TURUMBO_MODO_IA='externo_sintetico'
 $env:LLM_EXTERNAL_APPROVED='true'
 $env:LLM_OPERATION_MODE='pruebas_sinteticas'
@@ -167,6 +167,22 @@ $env:LLM_APPROVED_MODELS='{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b","q
 $env:LLM_MAX_OUTPUT_TOKENS='900'
 $env:LLM_GLOBAL_MAX_CALLS='6'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
+
+# 6. Ejecutar el laboratorio interactivo por consola (identifica perfil, banco, modelo, origen y latencia por turno)
+$env:PYTHONPATH='backend'
+# Modo simulado sin consumo externo:
+.\.venv\Scripts\python.exe -m app.chat_interactivo --inspeccionar
+# Modo local con banco definitivo (11 preguntas) y Ollama local:
+# .\.venv\Scripts\python.exe -m app.chat_interactivo --modo modelo_local --banco backend/fixtures/banco-turumbo.json --inspeccionar
+# Modo Groq externo autorizado (con las variables de #5 activas en la sesión, sobre banco-demo.json):
+# .\.venv\Scripts\python.exe -m app.chat_interactivo --modo api_real --autorizar-api-real --inspeccionar
+
+# 7. Consultar Swagger / OpenAPI (con Uvicorn corriendo en puerto 8000)
+Start-Process "http://127.0.0.1:8000/docs"
+
+# 8. Frontend (Vite/React): aún pendiente de publicación en `frontend/` (actualmente solo contiene `.gitkeep`).
+# Cuando esté disponible en `frontend/`:
+# Set-Location frontend; npm install; npm run dev
 ```
 
 Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
