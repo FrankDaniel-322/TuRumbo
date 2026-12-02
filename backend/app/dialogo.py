@@ -294,6 +294,7 @@ class SesionConversacion:
         self._ultima_traza: dict | None = None
         self._ultimo_resultado_ia: dict | None = None
         self._trazas_laboratorio: list[dict] = []
+        self._evidencias_actividades: dict[str, list[str]] = {}
         self._area_predominante: str | None = None
         self._detalle_area_adaptativa: dict | None = None
         self._notas: dict[str, str] = {}
@@ -302,6 +303,7 @@ class SesionConversacion:
         self._preferencia: str | None = None
         self._preocupacion: str | None = None
         self._duda_resuelta = ""
+        self._texto_reformulado: str | None = None
         self._esperando_misma_pregunta = False
         self._ultima_intencion = None
         self._indice = 0
@@ -321,9 +323,14 @@ class SesionConversacion:
         if self._estado == "entrevistando":
             p = self._recorrido[self._indice]
             textos = {"base": p.texto, **{r.id: r.texto for r in p.redacciones}}
+            texto_visible = (
+                self._texto_reformulado
+                if (self._esperando_misma_pregunta and self._texto_reformulado)
+                else textos[self._redaccion]
+            )
             pregunta = {
                 "id": p.id,
-                "texto": textos[self._redaccion],
+                "texto": texto_visible,
                 "alternativas": [{"id": o.id, "texto": o.texto} for o in p.alternativas],
                 "permite_texto_libre": p.permite_texto_libre,
             }
@@ -388,46 +395,62 @@ class SesionConversacion:
 
     def _contexto_compacto_llm(self, p: PreguntaBase, respuesta: RespuestaChat, siguiente: PreguntaBase | None) -> dict:
         historial_compacto = []
-        for r in self._historial:
-            entrada = {
-                "pregunta_id": r["pregunta_id"],
-                "alternativas_elegidas": r["alternativas_elegidas"],
-                "etiquetas_interpretadas": r["etiquetas_interpretadas"],
-                "intencion": r["intencion"],
-            }
-            if r.get("actividades_declaradas"):
-                entrada["actividades_declaradas"] = r["actividades_declaradas"]
-            if r.get("retirar_etiquetas"):
-                entrada["retirar_etiquetas"] = r["retirar_etiquetas"]
+        corte = max(0, len(self._historial) - 4)
+        for idx_h, r in enumerate(self._historial):
+            if idx_h < corte:
+                entrada = {"pregunta_id": r["pregunta_id"], "etiquetas_interpretadas": r["etiquetas_interpretadas"]}
+                if r.get("retirar_etiquetas"):
+                    entrada["retirar_etiquetas"] = r["retirar_etiquetas"]
+            else:
+                entrada = {
+                    "pregunta_id": r["pregunta_id"],
+                    "alternativas_elegidas": r["alternativas_elegidas"],
+                    "etiquetas_interpretadas": r["etiquetas_interpretadas"],
+                    "intencion": r["intencion"],
+                }
+                if r.get("actividades_declaradas"):
+                    entrada["actividades_declaradas"] = r["actividades_declaradas"]
+                if r.get("retirar_etiquetas"):
+                    entrada["retirar_etiquetas"] = r["retirar_etiquetas"]
             historial_compacto.append(entrada)
 
         textos_p = {"base": p.texto, **{r.id: r.texto for r in p.redacciones}}
         opciones_map = {o.id: o.texto for o in p.alternativas}
-        siguiente_compacto = (
-            {
-                "id": siguiente.id,
-                "redacciones": [{"id": r.id, "texto": r.texto} for r in siguiente.redacciones],
-            }
-            if siguiente
-            else None
-        )
-        return {
+        siguiente_compacto = None
+        if siguiente:
+            siguiente_compacto = {"id": siguiente.id}
+            if siguiente.redacciones:
+                siguiente_compacto["redacciones"] = [{"id": r.id} for r in siguiente.redacciones]
+
+        resp_compacta: dict = {
+            "pregunta_id": respuesta.pregunta_id,
+            "opciones": list(respuesta.opciones),
+        }
+        if respuesta.opciones:
+            resp_compacta["alternativas_elegidas"] = [opciones_map[o] for o in respuesta.opciones if o in opciones_map]
+        if respuesta.texto_libre:
+            resp_compacta["texto_libre"] = respuesta.texto_libre
+
+        ctx = {
             "banco_demostracion": self._banco.demostracion,
             "historial": historial_compacto,
             "intereses_vigentes": list(self._intereses_vigentes),
+            "estado_pregunta": {
+                "pausas": self._pausas_pregunta.get(p.id, 0),
+                "reformulada": self._texto_reformulado is not None,
+            },
             "pregunta_actual": {
                 "id": p.id,
-                "texto": textos_p[self._redaccion],
+                "texto": self._texto_reformulado or textos_p[self._redaccion],
                 "alternativas": [{"id": o.id, "texto": o.texto} for o in p.alternativas],
             },
-            "respuesta": {
-                "pregunta_id": respuesta.pregunta_id,
-                "opciones": list(respuesta.opciones),
-                "alternativas_elegidas": [opciones_map[o] for o in respuesta.opciones if o in opciones_map],
-                "texto_libre": respuesta.texto_libre,
-            },
-            "siguiente": siguiente_compacto,
+            "respuesta": resp_compacta,
         }
+        if self._intereses_no_reconocidos:
+            ctx["intereses_no_reconocidos"] = list(self._intereses_no_reconocidos)
+        if siguiente_compacto:
+            ctx["siguiente"] = siguiente_compacto
+        return ctx
 
     def _activar_bloque_b_si_corresponde(self) -> str:
         if not self._banco.es_adaptativo or self._indice != len(self._banco.bloque_a):
@@ -586,6 +609,7 @@ class SesionConversacion:
                 self._indice += 1
                 self._turno_seq += 1
                 self._duda_resuelta = ""
+                self._texto_reformulado = None
                 self._esperando_misma_pregunta = False
                 self._ultima_intencion = "omitir"
                 nota_area = self._activar_bloque_b_si_corresponde()
@@ -675,11 +699,25 @@ class SesionConversacion:
                 etiquetas_turno = list(
                     dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
                 )
+                ev_mapa = voz.get("evidencia_etiquetas") or {}
+                for tag in etiquetas_turno:
+                    fuentes = ev_mapa.get(tag) or [a for a in actividades_decl if a and a not in no_reconocidos]
+                    if tag in voz["etiquetas"] and fuentes:
+                        lista_ev = self._evidencias_actividades.setdefault(tag, [])
+                        for f in fuentes:
+                            if f not in lista_ev:
+                                lista_ev.append(f)
             self._actualizar_intereses_vigentes(p.id, intencion, etiquetas_turno, retiradas)
+            for tag in retiradas:
+                self._evidencias_actividades.pop(tag, None)
             self._registrar_no_reconocidos(no_reconocidos)
             pausas = self._pausas_pregunta.get(p.id, 0)
             conservar_turno = (
-                (intencion in ("solicitar_explicacion", "desvio") or bool(voz.get("requiere_conservar_turno")))
+                (
+                    intencion in ("solicitar_explicacion", "desvio", "respuesta_parcial")
+                    or bool(voz.get("requiere_conservar_turno"))
+                    or bool(voz.get("profundizar"))
+                )
                 and not respuesta.opciones
                 and pausas < MAX_PAUSAS_POR_PREGUNTA
             )
@@ -696,6 +734,15 @@ class SesionConversacion:
                     else voz["frase"]
                 )
                 self._transicion = voz["transicion"]
+                ref_limpia = (voz.get("reformulacion") or "").strip()
+                if ref_limpia and ref_limpia != p.texto:
+                    self._texto_reformulado = ref_limpia
+                else:
+                    siguiente_red = next((r.id for r in p.redacciones if r.id != self._redaccion), None)
+                    if siguiente_red is not None:
+                        self._redaccion = siguiente_red
+                        self._texto_reformulado = None
+                traza["reformulada"] = bool(self._texto_reformulado or self._redaccion != "base")
                 traza["decision_avance"] = "conservar_turno"
                 self._ultima_traza = traza
                 self._trazas_laboratorio.append(traza)
@@ -719,6 +766,7 @@ class SesionConversacion:
             self._indice += 1
             self._turno_seq += 1
             self._duda_resuelta = duda
+            self._texto_reformulado = None
             self._esperando_misma_pregunta = False
             self._ultima_intencion = intencion
             nota_area = self._activar_bloque_b_si_corresponde()
@@ -790,6 +838,11 @@ class SesionConversacion:
             }
             if resultado.get("estado") != "apoyo" and "perfil" in resultado:
                 evid = resultado["perfil"].setdefault("evidencias", {})
+                for tag, acts in self._evidencias_actividades.items():
+                    if tag in resultado["perfil"].get("intereses", []) and acts:
+                        evid.setdefault(tag, []).append(
+                            f"Actividad declarada en entrevista: {'; '.join(acts[:3])}"
+                        )
                 for cambio in self._cambios_opinion:
                     for tag in cambio["etiquetas"]:
                         if tag not in resultado["perfil"].get("intereses", []):

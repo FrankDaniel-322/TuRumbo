@@ -68,9 +68,38 @@ def resolver_base_proveedor(
     return base
 
 
+def identificar_proveedor(cliente) -> tuple[str, str]:
+    """Identifica (proveedor, modelo) de un cliente LLM o simulador sin exponer claves."""
+    if cliente is None:
+        return "determinista", "determinista"
+    ultimo = getattr(cliente, "ultimo_uso", None)
+    if isinstance(ultimo, dict) and ultimo.get("proveedor") and ultimo.get("modelo"):
+        return str(ultimo["proveedor"]), str(ultimo["modelo"])
+    nodo = getattr(cliente, "principal", cliente)
+    cfg = getattr(nodo, "config", None)
+    if cfg is None:
+        return "determinista", "determinista"
+    modelo = str(getattr(cfg, "model", "") or "desconocido")
+    base = str(getattr(cfg, "base_url", "") or "").lower()
+    if "127.0.0.1:11434" in base or "localhost:11434" in base:
+        return "ollama_local", modelo
+    if "api.groq.com" in base:
+        return "groq", modelo
+    if "openrouter.ai" in base:
+        return "openrouter", modelo
+    if "api.openai.com" in base:
+        return "openai", modelo
+    if "amazonaws.com" in base or "api.aws" in base:
+        return "bedrock", modelo
+    if not base:
+        return "simulado", modelo
+    return "externo", modelo
+
+
 class ClienteConAlternativa:
     def __init__(self, principal, alternativa=None):
         self.principal, self.alternativa = principal, alternativa
+        self.ultimo_uso: dict[str, object] = {}
 
     @property
     def metrics(self):
@@ -80,21 +109,45 @@ class ClienteConAlternativa:
             for clave in self.principal.metrics
         }
 
+    def _kwargs_alternativa(self, kwargs: dict) -> dict:
+        limpios = dict(kwargs)
+        prov_alt, _ = identificar_proveedor(self.alternativa)
+        if prov_alt not in ("groq", "ollama_local"):
+            limpios.pop("response_schema", None)
+        return limpios
+
+    def _registrar_uso(self, cliente, *, es_alternativa: bool, motivo: str | None = None) -> None:
+        prov, mod = identificar_proveedor(cliente)
+        self.ultimo_uso = {
+            "proveedor": prov,
+            "modelo": mod,
+            "es_alternativa": es_alternativa,
+            "motivo_fallback": motivo,
+        }
+
     def chat_json(self, *args, **kwargs):
         try:
-            return self.principal.chat_json(*args, **kwargs)
+            res = self.principal.chat_json(*args, **kwargs)
+            self._registrar_uso(self.principal, es_alternativa=False)
+            return res
         except LLMUnavailableError as exc:
             if self.alternativa is None or exc.permanente:
                 raise
-            return self.alternativa.chat_json(*args, **kwargs)
+            res = self.alternativa.chat_json(*args, **self._kwargs_alternativa(kwargs))
+            self._registrar_uso(self.alternativa, es_alternativa=True, motivo="principal_no_disponible")
+            return res
 
     async def achat_json(self, *args, **kwargs):
         try:
-            return await self.principal.achat_json(*args, **kwargs)
+            res = await self.principal.achat_json(*args, **kwargs)
+            self._registrar_uso(self.principal, es_alternativa=False)
+            return res
         except LLMUnavailableError as exc:
             if self.alternativa is None or exc.permanente:
                 raise
-            return await self.alternativa.achat_json(*args, **kwargs)
+            res = await self.alternativa.achat_json(*args, **self._kwargs_alternativa(kwargs))
+            self._registrar_uso(self.alternativa, es_alternativa=True, motivo="principal_no_disponible")
+            return res
 
     def close(self):
         self.principal.close()
@@ -149,9 +202,21 @@ def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
         base = resolver_base_proveedor(proveedor, values, prefijo)
         cap_modelo = capacidades.get(modelo, {})
         supports_json = config.supports_json_mode
-        if isinstance(cap_modelo, dict) and "supports_json_mode" in cap_modelo:
-            supports_json = bool(cap_modelo["supports_json_mode"])
-        return replace(config, model=modelo, api_key=clave, base_url=base, supports_json_mode=supports_json)
+        reasoning_effort = config.reasoning_effort
+        if isinstance(cap_modelo, dict):
+            if "supports_json_mode" in cap_modelo:
+                supports_json = bool(cap_modelo["supports_json_mode"])
+            if "reasoning_effort" in cap_modelo:
+                effort = cap_modelo["reasoning_effort"]
+                reasoning_effort = str(effort).strip() if effort else None
+        return replace(
+            config,
+            model=modelo,
+            api_key=clave,
+            base_url=base,
+            supports_json_mode=supports_json,
+            reasoning_effort=reasoning_effort,
+        )
 
     # Validar ambos destinos antes de construir cualquier transporte.
     principal = construir("LLM_")
@@ -173,9 +238,12 @@ def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
     for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY','SUPPORTS_JSON_MODE','MAX_OUTPUT_TOKENS','TIMEOUT_SECONDS'):
         if (origen.get(prefijo + campo) or '').strip():
             values['LLM_'+campo]=origen[prefijo+campo]
-    # El fallback por agente también es explícito; no hereda otro destino sin aviso.
+    # Conserva respaldo global solo si el agente mantiene el proveedor principal y no define otro explícito.
+    cambio_proveedor = bool(proveedor and proveedor != origen.get('LLM_PROVIDER'))
+    fallback_agente = bool((origen.get(prefijo + 'FALLBACK_PROVIDER') or '').strip())
     for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY'):
-        values.pop('LLM_FALLBACK_'+campo,None)
+        if cambio_proveedor or fallback_agente:
+            values.pop('LLM_FALLBACK_'+campo,None)
         if (origen.get(prefijo + 'FALLBACK_' + campo) or '').strip():
             values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
     return crear_cliente_aprobado(values,fabrica=fabrica)
@@ -249,6 +317,17 @@ def crear_cliente_ollama_local(
 
 MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico")
 PROVEEDORES_EXTERNOS_CONFIGURABLES = ("groq", "openrouter", "openai")
+MODELOS_GROQ_DEMO = (
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+)
+MODELOS_OPENROUTER_GRATUITOS_DEMO = (
+    "baidu/ernie-5.5-flash-preview:free",
+    "recursive/flint-v1.0:free",
+    "nvidia/nemotron-3.5-super-vl:free",
+    "openrouter/free",
+)
 
 
 def estado_proveedores_env(values: Mapping[str, str]) -> dict:
@@ -323,3 +402,84 @@ def combinar_entorno_externo_seguro(
     valores["LLM_STUDENT_PRODUCTION_APPROVED"] = "false"
     valores["LLM_STUDENT_ELIGIBLE_PROVIDERS"] = "[]"
     return valores
+
+
+def configurar_groq_openrouter_sintetico(
+    values: Mapping[str, str],
+    *,
+    autorizar: bool = False,
+    modelo_groq_rapido: str = "openai/gpt-oss-120b",
+    modelo_groq_ligero: str = "openai/gpt-oss-20b",
+    modelo_groq_redaccion: str = "openai/gpt-oss-120b",
+    modelo_openrouter_respaldo: str = "baidu/ernie-5.5-flash-preview:free",
+    incluir_openrouter: bool = True,
+) -> dict[str, str]:
+    """Completa configuración sintética Groq + respaldo OpenRouter gratuito sin modificar .env ni habilitar estudiantes."""
+    if not autorizar:
+        raise ValueError("La configuración externa sintética requiere autorización explícita")
+    res = dict(values)
+    if (res.get("LLM_OPERATION_MODE") or "").strip().lower() == "produccion_estudiantes":
+        raise ValueError("Proveedores externos prohibidos para estudiantes reales")
+    if (res.get("LLM_STUDENT_PRODUCTION_APPROVED") or "").strip().lower() == "true":
+        raise ValueError("Producción externa con estudiantes no autorizada")
+
+    res["LANGSMITH_TRACING"] = "false"
+    res["LANGCHAIN_TRACING_V2"] = "false"
+    res["LLM_STUDENT_PRODUCTION_APPROVED"] = "false"
+    res["LLM_STUDENT_ELIGIBLE_PROVIDERS"] = "[]"
+    res["LLM_OPERATION_MODE"] = "pruebas_sinteticas"
+    res["LLM_EXTERNAL_APPROVED"] = "true"
+
+    if not (res.get("LLM_PROVIDER") or "").strip():
+        res["LLM_PROVIDER"] = "groq"
+    if not (res.get("GROQ_MODEL") or "").strip():
+        res["GROQ_MODEL"] = modelo_groq_rapido
+    if not (res.get("LLM_MODEL") or "").strip():
+        res["LLM_MODEL"] = res["GROQ_MODEL"] if res["LLM_PROVIDER"].strip().lower() == "groq" else modelo_groq_rapido
+
+    defaults_agente = {
+        "LLM_ENTREVISTADOR_MODEL": modelo_groq_rapido,
+        "LLM_ANALISTA_MODEL": modelo_groq_ligero,
+        "LLM_EXPLICADOR_MODEL": modelo_groq_redaccion,
+        "LLM_VERIFICADOR_MODEL": modelo_groq_ligero,
+    }
+    for clave, valor in defaults_agente.items():
+        if not (res.get(clave) or "").strip():
+            res[clave] = valor
+
+    permitidos_actual = json.loads(res.get("LLM_APPROVED_MODELS") or "{}")
+    if not isinstance(permitidos_actual, dict):
+        permitidos_actual = {}
+    for prov, base_modelos in (
+        ("groq", list(MODELOS_GROQ_DEMO)),
+        ("openrouter", list(MODELOS_OPENROUTER_GRATUITOS_DEMO)),
+    ):
+        lista = [m for m in (permitidos_actual.get(prov) or []) if isinstance(m, str) and m.strip()]
+        for m in base_modelos:
+            if m not in lista:
+                lista.append(m)
+        permitidos_actual[prov] = lista
+    res["LLM_APPROVED_MODELS"] = json.dumps(permitidos_actual, ensure_ascii=False)
+
+    caps_actual = json.loads(res.get("LLM_MODEL_CAPABILITIES") or "{}")
+    if not isinstance(caps_actual, dict):
+        caps_actual = {}
+    caps_actual.setdefault("nvidia/nemotron-3.5-super-vl:free", {"supports_json_mode": False})
+    caps_actual.setdefault("openai/gpt-oss-120b", {"reasoning_effort": "low"})
+    caps_actual.setdefault("openai/gpt-oss-20b", {"reasoning_effort": "low"})
+    res["LLM_MODEL_CAPABILITIES"] = json.dumps(caps_actual, ensure_ascii=False)
+
+    if incluir_openrouter and (res.get("OPENROUTER_API_KEY") or "").strip() and not (res.get("LLM_FALLBACK_PROVIDER") or "").strip():
+        res["LLM_FALLBACK_PROVIDER"] = "openrouter"
+        if not (res.get("OPENROUTER_MODEL") or "").strip():
+            res["OPENROUTER_MODEL"] = modelo_openrouter_respaldo
+        if not (res.get("LLM_FALLBACK_MODEL") or "").strip():
+            res["LLM_FALLBACK_MODEL"] = res["OPENROUTER_MODEL"]
+
+    if (res.get("LLM_FALLBACK_PROVIDER") or "").strip() and res.get("LLM_MAX_ATTEMPTS", "").strip() in ("", "2"):
+        res["LLM_MAX_ATTEMPTS"] = "1"
+    if not (res.get("LLM_MAX_OUTPUT_TOKENS") or "").strip() or int(res.get("LLM_MAX_OUTPUT_TOKENS", "600")) < 1500:
+        res["LLM_MAX_OUTPUT_TOKENS"] = "1500"
+    if not (res.get("LLM_GLOBAL_MAX_CALLS") or "").strip() or int(res.get("LLM_GLOBAL_MAX_CALLS", "6")) < 8:
+        res["LLM_GLOBAL_MAX_CALLS"] = "8"
+    return res

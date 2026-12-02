@@ -146,3 +146,160 @@ def test_laboratorio_api_real_usa_entrevistador_llm_y_env_aislado(monkeypatch, t
     ctrl = ControladorChatInteractivo(lambda: ent_real, out=io.StringIO())
     assert ctrl._metricas_agregadas()["calls"] >= 1
     ctrl.cerrar()
+
+
+def test_laboratorio_api_real_autoconfigura_groq_y_openrouter_desde_env_seguro(monkeypatch, tmp_path):
+    env_tmp = tmp_path / ".env"
+    env_tmp.write_text(
+        "\n".join(
+            [
+                "GROQ_API_KEY=gsk-clave-ficticia-sintetica",
+                "OPENROUTER_API_KEY=sk-or-clave-ficticia-sintetica",
+                "LLM_EXTERNAL_APPROVED=false",
+                "LLM_OPERATION_MODE=simulacion",
+                "LLM_STUDENT_PRODUCTION_APPROVED=false",
+                "LLM_APPROVED_MODELS={}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("app.chat_interactivo.RUTA_ENV", env_tmp)
+    for var in (
+        "LLM_EXTERNAL_APPROVED",
+        "LLM_OPERATION_MODE",
+        "LLM_PROVIDER",
+        "GROQ_MODEL",
+        "OPENROUTER_MODEL",
+        "LLM_APPROVED_MODELS",
+        "LLM_FALLBACK_PROVIDER",
+        "LLM_FALLBACK_MODEL",
+        "LLM_ENTREVISTADOR_MODEL",
+        "LLM_ANALISTA_MODEL",
+        "LLM_EXPLICADOR_MODEL",
+        "LLM_VERIFICADOR_MODEL",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    ent = construir_entorno_laboratorio(modo="api_real", autorizar_api_real=True)
+    assert ent["modelos"] == {
+        "entrevistador": "openai/gpt-oss-120b",
+        "analista": "openai/gpt-oss-20b",
+        "explicador": "openai/gpt-oss-120b",
+        "verificador": "openai/gpt-oss-20b",
+    }
+    cli_ent = ent["entrevistador"].llm
+    assert cli_ent.alternativa is not None
+    assert cli_ent.alternativa.config.model == "baidu/ernie-5.5-flash-preview:free"
+    assert cli_ent.alternativa.config.base_url == "https://openrouter.ai/api/v1"
+
+    salida = io.StringIO()
+    ctrl = ControladorChatInteractivo(lambda: ent, out=salida)
+    ctrl.iniciar()
+    assert ctrl.procesar_linea("1") is True
+    assert ctrl.procesar_linea("/salir") is True or ctrl.activo is False
+    texto = salida.getvalue()
+    assert "proveedor=determinista" in texto
+    assert "tokens=" in texto
+    assert "tokens_totales=" in texto
+    ctrl.cerrar()
+
+
+def test_banco_evaluacion_sintetico_independiente_con_alias_y_profundizacion():
+    from app.agentes.entrevistador import Entrevistador
+    from app.chat_interactivo import BANCO_EVALUACION, BANCO_DEFINITIVO
+    from app.dialogo import BancoPreguntas, SesionConversacion
+    from app.llm import LLMClient, LLMConfig
+    from test_llm import FakeCompletions
+
+    banco_eval = BancoPreguntas.cargar(BANCO_EVALUACION)
+    banco_def = BancoPreguntas.cargar(BANCO_DEFINITIVO)
+    assert banco_eval.demostracion is True
+    assert banco_eval.total_preguntas == 8
+    textos_def = {p.texto for p in banco_def.todas_las_preguntas()}
+    assert all(p.texto not in textos_def for p in banco_eval.todas_las_preguntas())
+
+    ent_eval = construir_entorno_laboratorio(modo="simulado", banco_path=BANCO_EVALUACION)
+    assert ent_eval["catalogo_origen"] == "sintetico_representativo"
+    assert "robótica" in ent_eval["vocabulario"].intereses
+    ent_eval["cliente"].close()
+
+    # Verificar reformulacion dinamica, respuesta_parcial + profundizar, y resolucion semantica por alias
+    respuestas_stub = [
+        json.dumps(
+            {
+                "intencion": "respuesta_parcial",
+                "actividades_declaradas": ["algo con compus"],
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": True,
+                "profundizar": True,
+                "frase": "Es una buena pista inicial para explorar.",
+                "respuesta_duda": "",
+                "transicion": "Aterricemos esa idea.",
+                "reformulacion": "Cuéntame si con computadoras prefieres diseñar pantallas o programar cómo funcionan.",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            ensure_ascii=False,
+        ),
+        json.dumps(
+            {
+                "intencion": "responder",
+                "actividades_declaradas": ["armar robots", "cohetes"],
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": False,
+                "profundizar": False,
+                "frase": "Excelente, conectamos eso con prototipos.",
+                "respuesta_duda": "",
+                "transicion": "Sigamos adelante.",
+                "reformulacion": "",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            ensure_ascii=False,
+        ),
+    ]
+    transporte = type("T", (), {"chat": type("C", (), {"completions": FakeCompletions(respuestas_stub)})()})()
+    vocab = ent_eval["vocabulario"]
+    ent = Entrevistador(LLMClient(LLMConfig("stub", "k"), transporte), vocab.intereses, vocabulario=vocab)
+    ses = SesionConversacion(banco_eval, ent, permitir_llm_sintetico=True, catalogo=ent_eval["catalogo"])
+
+    v0 = ses.vista()
+    v1 = ses.responder({"turno_id": v0["turno_id"], "pregunta_id": "e1", "texto_libre": "algo con compus pero no se bien"})
+    assert v1["ultima_intencion"] == "respuesta_parcial"
+    assert v1["esperando_respuesta_misma_pregunta"] is True
+    assert v1["siguiente_pregunta"]["id"] == "e1"
+    assert v1["siguiente_pregunta"]["texto"] != v0["siguiente_pregunta"]["texto"]
+    assert "Cuéntame" in v1["siguiente_pregunta"]["texto"]
+
+    v2 = ses.responder({"turno_id": v1["turno_id"], "pregunta_id": "e1", "texto_libre": "me gusta armar robots y cohetes"})
+    assert v2["siguiente_pregunta"]["id"] == "e2"
+    insp = ses.inspeccion_laboratorio()
+    assert "robótica" in insp["intereses_vigentes"]
+    assert "construir prototipos" in insp["intereses_vigentes"]
+    assert "armar circuitos" in insp["intereses_vigentes"]
+
+    # Confirmar bloqueo PII en reformulacion (sin bloquear 'cuéntame' legítimo)
+    from app.llm import LLMResponseError
+    with pytest.raises(LLMResponseError, match="reformulacion"):
+        Entrevistador._validar_payload_conversacion(
+            {
+                "intencion": "incertidumbre",
+                "actividades_declaradas": [],
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "requiere_conservar_turno": True,
+                "profundizar": False,
+                "frase": "Anotado.",
+                "respuesta_duda": "",
+                "transicion": "Seguimos.",
+                "reformulacion": "Dime tu dirección exacta para continuar.",
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            },
+            etiquetas=frozenset(vocab.intereses),
+            redacciones_permitidas={"base"},
+            validador_base=ent._validar,
+        )

@@ -10,6 +10,7 @@ from typing import Any, Iterable
 
 from app.llm import LLMClient, LLMResponseError, LLMUnavailableError
 from app.modelos import PATRON_ID_PREGUNTA
+from app.proveedores import identificar_proveedor
 from app.seguridad import necesita_apoyo, validar_texto
 from app.vocabulario import Vocabulario, normalizar
 
@@ -69,6 +70,7 @@ NEUTRAL = "Gracias por compartirlo. Sigamos explorando lo que te interesa."
 
 INTENCIONES_CONVERSACION = (
     "responder",
+    "respuesta_parcial",
     "solicitar_explicacion",
     "incertidumbre",
     "cambiar_opinion",
@@ -89,9 +91,11 @@ ESQUEMA_CONVERSACION_JSON = {
             "etiquetas": {"type": "array", "items": {"type": "string"}},
             "retirar_etiquetas": {"type": "array", "items": {"type": "string"}},
             "requiere_conservar_turno": {"type": "boolean"},
+            "profundizar": {"type": "boolean"},
             "frase": {"type": "string"},
             "respuesta_duda": {"type": "string"},
             "transicion": {"type": "string"},
+            "reformulacion": {"type": "string"},
             "redaccion_id": {"type": "string"},
             "alerta_bienestar": {"type": "boolean"},
         },
@@ -101,9 +105,11 @@ ESQUEMA_CONVERSACION_JSON = {
             "etiquetas",
             "retirar_etiquetas",
             "requiere_conservar_turno",
+            "profundizar",
             "frase",
             "respuesta_duda",
             "transicion",
+            "reformulacion",
             "redaccion_id",
             "alerta_bienestar",
         ],
@@ -123,6 +129,12 @@ ASERCION_IDENTIDAD = re.compile(
     r"|\b(?:dime|cuentame|indica tu|comparte tu|cual es tu|como te llamas)\b",
     re.IGNORECASE,
 )
+_PEDIDO_DATO_PERSONAL_REFORMULACION = re.compile(
+    r"\beres\s+(?:un|una|el|la|genio|talentoso|incapaz|in[uú]til|tont[oa]|brillante|mal[oa]|buen[oa]|ideal)\b"
+    r"|\b(?:dime|cuentame|indica|comparte|cual es)\s+tu\s+(?:nombre|apellido|edad|direccion|colegio|ciudad|telefono|correo|familia|dni)\b"
+    r"|\bcomo te llamas\b",
+    re.IGNORECASE,
+)
 
 PROHIBIDO_DUDA = re.compile(
     r"garantiz|exito asegurado|debes estudiar|tienes que estudiar|diagnostic|"
@@ -140,6 +152,9 @@ _RESPUESTAS_DUDA_VERIFICADAS = {
     ),
     "como_funciona": (
         "La pregunta busca conocer qué actividades cotidianas te llaman la atención para explorar opciones educativas; no es un examen ni decide por ti."
+    ),
+    "aclaracion_ambigua": (
+        "Si aún dudas o ninguna alternativa encaja del todo, cuéntame qué actividad cotidiana disfrutas más en ese momento o elige la más cercana; también puedes omitirla."
     ),
 }
 
@@ -173,15 +188,35 @@ _PATRON_PREGUNTA_CONCEPTUAL = re.compile(
     re.IGNORECASE,
 )
 _PATRON_DESVIO = re.compile(
-    r"\b(?:guerra del pac[ií]fico|tarea de |resum\w*\b|partido de f[uú]tbol|almuerzo|me distraje)\b",
+    r"^(?:hola|holi|ola|buenas|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|qu[eé]\s+tal|c[oó]mo\s+est[aá]s)"
+    r"(?:[\s,!.]*(?:hola|holi|ola|buenas|qu[eé]\s+tal|c[oó]mo\s+est[aá]s))*[!.\s]*$|"
+    r"\b(?:guerra del pac[ií]fico|tarea de |resum\w*\b|partido de f[uú]tbol|almuerzo|me distraje|"
+    r"qu[eé]\s+hora\s+es|cu[eé]ntame\s+un\s+chiste|capital\s+de|tengo\s+sue[ñn]o|tengo\s+hambre)\b",
+    re.IGNORECASE,
+)
+_PATRON_PARCIAL = re.compile(
+    r"\b(?:algo\s+(?:de|con)|un\s+poco\s+de|a\s+medias|pero\s+no\s+s[eé]\s+si)\b",
+    re.IGNORECASE,
+)
+_PATRON_INCERTIDUMBRE = re.compile(
+    r"\b(?:no\s+s[eé]|depende|tal\s+vez|quiz[aá]s?|no\s+estoy\s+segur[oa]|cualquiera|varias?\s+cosas|lo\s+que\s+sea|ningun[ao]|ni\s+idea|no\s+me\s+convence)\b",
     re.IGNORECASE,
 )
 _PATRON_OMITIR = re.compile(r"\b(?:prefiero\s+(?:saltar|pasar|omitir)|siguiente\s+pregunta|saltar\s+esta)\b", re.IGNORECASE)
 
 
 def _indice_pregunta(pregunta_id: str) -> int:
-    if re.fullmatch(r"e[1-8]", pregunta_id or ""):
-        return int(pregunta_id[1:]) - 1
+    pid = pregunta_id or ""
+    if re.fullmatch(r"e[1-8]", pid):
+        return int(pid[1:]) - 1
+    if re.fullmatch(r"a[1-5]", pid):
+        return int(pid[1:]) - 1
+    if pid.startswith("b1_"):
+        return 5
+    if pid.startswith("b2_"):
+        return 6
+    if re.fullmatch(r"c[1-4]", pid):
+        return 7
     return 0
 
 
@@ -205,6 +240,10 @@ def _clasificar_intencion_local(texto: str, opciones: list[str]) -> tuple[str, s
         return "omitir", ""
     if texto and _PATRON_DESVIO.search(texto) and not opciones:
         return "desvio", ""
+    if texto and _PATRON_PARCIAL.search(texto) and not opciones:
+        return "respuesta_parcial", ""
+    if texto and _PATRON_INCERTIDUMBRE.search(texto) and not opciones:
+        return "incertidumbre", _RESPUESTAS_DUDA_VERIFICADAS["aclaracion_ambigua"]
     return ("responder" if (opciones or texto.strip()) else "incertidumbre"), ""
 
 
@@ -227,10 +266,17 @@ def _soporta_json_schema_estricto(llm: Any) -> bool:
 
 
 class Entrevistador:
-    def __init__(self, llm: LLMClient, etiquetas_permitidas: Iterable[str]):
+    def __init__(
+        self,
+        llm: LLMClient,
+        etiquetas_permitidas: Iterable[str],
+        *,
+        vocabulario: Vocabulario | None = None,
+    ):
         self.llm = llm
         self.prompt = PROMPT.read_text(encoding="utf-8")
         self.etiquetas_permitidas = frozenset(etiquetas_permitidas)
+        self._vocabulario = vocabulario
         if not self.etiquetas_permitidas:
             raise ValueError("Se requiere el vocabulario acordado con Backend y Frontend")
 
@@ -437,16 +483,30 @@ class Entrevistador:
     def _respaldo_conversacional(contexto: dict, *, intencion: str = "responder", duda: str = "") -> dict[str, Any]:
         actual = contexto.get("pregunta_actual") or {}
         idx = _indice_pregunta(actual.get("id", "e1"))
+        respuesta_ctx = contexto.get("respuesta") or {}
+        opciones = list(respuesta_ctx.get("opciones") or [])
+        estado_q = contexto.get("estado_pregunta") or {}
+        pausas = int(estado_q.get("pausas", contexto.get("pausas_en_pregunta", 0)) or 0)
+        ya_reformulada = bool(estado_q.get("reformulada", False))
+        vigentes = [str(x).strip() for x in (contexto.get("intereses_vigentes") or []) if str(x).strip()]
+        ref_previa = (
+            f" considerando tu interés en {vigentes[-1]}"
+            if vigentes and not re.search(r"\d", vigentes[-1])
+            else ""
+        )
         if intencion == "solicitar_explicacion" and duda:
             return {
                 "intencion": "solicitar_explicacion",
                 "frase": "Buena pregunta; conviene aclararla antes de seguir.",
                 "respuesta_duda": duda,
                 "transicion": "Cuando te sientas listo, elige o escribe tu respuesta para continuar.",
+                "reformulacion": f"Con esa duda aclarada{ref_previa}, ¿qué actividad concreta te llama más la atención en esta parte?"[:220],
+                "profundizar": False,
                 "etiquetas": [],
                 "retirar_etiquetas": [],
                 "actividades_declaradas": [],
                 "no_reconocidos": [],
+                "evidencia_etiquetas": {},
                 "requiere_conservar_turno": True,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
@@ -454,13 +514,55 @@ class Entrevistador:
         if intencion == "desvio":
             return {
                 "intencion": "desvio",
-                "frase": "No pasa nada por distraerse un momento; aquí seguimos acompañando tu exploración vocacional.",
+                "frase": "No pasa nada por comentar algo aparte; retomemos con calma tu exploración vocacional.",
                 "respuesta_duda": "",
-                "transicion": "Retomemos esta misma pregunta cuando gustes para seguir avanzando.",
+                "transicion": "Volvamos al punto anterior para seguir descubriendo opciones para ti.",
+                "reformulacion": f"Volviendo a lo cotidiano{ref_previa}, ¿qué actividad concreta disfrutarías más hacer o qué alternativa se acerca mejor?"[:220],
+                "profundizar": False,
                 "etiquetas": [],
                 "retirar_etiquetas": [],
                 "actividades_declaradas": [],
                 "no_reconocidos": [],
+                "evidencia_etiquetas": {},
+                "requiere_conservar_turno": True,
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            }
+        if intencion == "respuesta_parcial" and not opciones and pausas == 0:
+            return {
+                "intencion": "respuesta_parcial",
+                "frase": f"Buena pista para empezar a orientar mejor lo que buscas{ref_previa}."[:180],
+                "respuesta_duda": "",
+                "transicion": "Precisemos un poco esa idea antes de pasar al siguiente escenario.",
+                "reformulacion": "De eso que mencionas, ¿qué tarea concreta disfrutarías más hacer en la práctica o qué resultado te gustaría lograr?",
+                "profundizar": True,
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "evidencia_etiquetas": {},
+                "requiere_conservar_turno": True,
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            }
+        if intencion == "incertidumbre" and not opciones and (pausas == 0 or not ya_reformulada):
+            reformulada = (
+                f"Pensando más allá de las opciones escritas y viendo tu interés en {vigentes[-1]}, ¿qué actividad concreta te animarías a probar hoy?"
+                if vigentes and not re.search(r"\d", vigentes[-1])
+                else "Si ninguna alternativa te convence del todo, cuéntame con tus propias palabras qué actividad concreta disfrutas hacer."
+            )
+            return {
+                "intencion": "incertidumbre",
+                "frase": "Es totalmente válido dudar mientras exploras opciones; probemos ver la pregunta desde otro ángulo.",
+                "respuesta_duda": duda or _RESPUESTAS_DUDA_VERIFICADAS["aclaracion_ambigua"],
+                "transicion": "Cuéntame con tus propias palabras o elige la opción más cercana cuando estés listo.",
+                "reformulacion": reformulada[:220],
+                "profundizar": False,
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "evidencia_etiquetas": {},
                 "requiere_conservar_turno": True,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
@@ -471,23 +573,34 @@ class Entrevistador:
                 "frase": "Perfecto, puedes dejar esta pregunta de lado sin problema.",
                 "respuesta_duda": "",
                 "transicion": _TRANSICIONES_RESPALDO[idx],
+                "reformulacion": "",
+                "profundizar": False,
                 "etiquetas": [],
                 "retirar_etiquetas": [],
                 "actividades_declaradas": [],
                 "no_reconocidos": [],
+                "evidencia_etiquetas": {},
                 "requiere_conservar_turno": False,
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             }
+        frase = _FRASES_RESPALDO[idx]
+        if vigentes and respuesta_ctx.get("texto_libre") and idx % 2 == 1:
+            ultimo = vigentes[-1]
+            if not re.search(r"\d", ultimo):
+                frase = f"{frase} Conectamos esto con {ultimo}."[:180]
         return {
             "intencion": intencion,
-            "frase": _FRASES_RESPALDO[idx],
+            "frase": frase,
             "respuesta_duda": "",
             "transicion": _TRANSICIONES_RESPALDO[idx],
+            "reformulacion": "",
+            "profundizar": False,
             "etiquetas": [],
             "retirar_etiquetas": [],
             "actividades_declaradas": [],
             "no_reconocidos": [],
+            "evidencia_etiquetas": {},
             "requiere_conservar_turno": False,
             "redaccion_id": "base",
             "alerta_bienestar": False,
@@ -503,14 +616,54 @@ class Entrevistador:
         return identidad + "\n\n" + conversacion_tpl
 
     @staticmethod
+    def _construir_vocabulario_contexto(
+        etiquetas_contexto: frozenset[str],
+        vocabulario: Vocabulario | None = None,
+    ) -> Vocabulario:
+        if vocabulario is None or not getattr(vocabulario, "alias_aprobados", None):
+            return Vocabulario(set(etiquetas_contexto))
+        alias_filtrados = {
+            alias: [dest for dest in ((val,) if isinstance(val, str) else tuple(val)) if dest in etiquetas_contexto]
+            for alias, val in vocabulario.alias_aprobados.items()
+        }
+        alias_validos = {k: v for k, v in alias_filtrados.items() if v}
+        return Vocabulario(set(etiquetas_contexto), alias_aprobados=alias_validos)
+
+    @classmethod
+    def _resolver_actividad_contra_vocab(cls, vocab: Vocabulario, actividad: str) -> list[str]:
+        resueltas, _ = vocab.resolver([actividad])
+        if resueltas:
+            return resueltas
+        act_norm = normalizar(actividad)
+        encontradas: list[str] = []
+        # Coincidencia determinista de palabras/frases completas de alias aprobados dentro de la actividad declarada.
+        for alias_norm, destinos in sorted(
+            vocab._alias_normalizados.items(), key=lambda par: len(par[0]), reverse=True
+        ):
+            if alias_norm and re.search(rf"\b{re.escape(alias_norm)}\b", act_norm):
+                for tag in destinos:
+                    if tag not in encontradas:
+                        encontradas.append(tag)
+        if encontradas:
+            return encontradas
+        for interes_norm, canonico in sorted(vocab._intereses.items(), key=lambda par: len(par[0]), reverse=True):
+            if len(interes_norm) >= 5 and re.search(rf"\b{re.escape(interes_norm)}\b", act_norm):
+                if canonico not in encontradas:
+                    encontradas.append(canonico)
+        return encontradas
+
+    @classmethod
     def _fundamentar_contra_vocabulario(
+        cls,
         etiquetas_contexto: frozenset[str],
         etiquetas_llm: list[str],
         actividades_declaradas: list[str],
         retiradas: list[str],
+        *,
+        vocabulario: Vocabulario | None = None,
     ) -> tuple[list[str], list[str]]:
-        """Separa etiquetas validadas contra vocabulario de actividades fuera del vocabulario."""
-        vocab = Vocabulario(set(etiquetas_contexto))
+        """Separa etiquetas validadas contra vocabulario y alias aprobados de actividades no reconocidas."""
+        vocab = cls._construir_vocabulario_contexto(etiquetas_contexto, vocabulario)
         retiradas_set = set(retiradas)
         validadas = [t for t in etiquetas_llm if t in etiquetas_contexto and t not in retiradas_set]
         no_reconocidos: list[str] = []
@@ -518,13 +671,12 @@ class Entrevistador:
             limpia = actividad.strip()
             if not limpia:
                 continue
-            resueltas, desconocidas = vocab.resolver([limpia])
+            resueltas = cls._resolver_actividad_contra_vocab(vocab, limpia)
             if resueltas:
                 for tag in resueltas:
                     if tag not in retiradas_set and tag not in validadas and len(validadas) < 5:
                         validadas.append(tag)
-            elif desconocidas:
-                # Si alguna etiqueta validada ya cubre literalmente la frase declarada, no duplicar como desconocida.
+            else:
                 act_norm = normalizar(limpia)
                 if (
                     not any(normalizar(tag) == act_norm or normalizar(tag) in act_norm for tag in validadas)
@@ -532,6 +684,26 @@ class Entrevistador:
                 ):
                     no_reconocidos.append(limpia)
         return validadas, no_reconocidos
+
+    @classmethod
+    def _mapear_evidencia_actividades(
+        cls,
+        etiquetas_validadas: list[str],
+        actividades_declaradas: list[str],
+        vocab: Vocabulario,
+    ) -> dict[str, list[str]]:
+        mapa: dict[str, list[str]] = {}
+        for act in actividades_declaradas:
+            limpia = act.strip()
+            if not limpia:
+                continue
+            resueltas = cls._resolver_actividad_contra_vocab(vocab, limpia)
+            for tag in resueltas:
+                if tag in etiquetas_validadas:
+                    lista = mapa.setdefault(tag, [])
+                    if limpia not in lista:
+                        lista.append(limpia)
+        return mapa
 
     @staticmethod
     def _validar_payload_conversacion(
@@ -546,7 +718,8 @@ class Entrevistador:
         claves_legado = {"frase", "transicion", "etiquetas", "redaccion_id", "alerta_bienestar"}
         claves_v2 = claves_legado | {"intencion", "respuesta_duda", "retirar_etiquetas"}
         claves_v3 = claves_v2 | {"actividades_declaradas", "requiere_conservar_turno"}
-        if set(payload) not in (claves_legado, claves_v2, claves_v3):
+        claves_v4 = claves_v3 | {"profundizar", "reformulacion"}
+        if set(payload) not in (claves_legado, claves_v2, claves_v3, claves_v4):
             raise LLMResponseError(f"Contrato conversacional inválido: claves={sorted(payload)}")
 
         validador_base({k: payload[k] for k in ("frase", "etiquetas", "alerta_bienestar")})
@@ -554,12 +727,16 @@ class Entrevistador:
             raise LLMResponseError("Etiquetas fuera del vocabulario de contexto")
         if payload["alerta_bienestar"]:
             return
-        if payload["redaccion_id"] not in redacciones_permitidas:
+        red_id = payload["redaccion_id"]
+        if red_id == "" and payload.get("requiere_conservar_turno") is True:
+            red_id = "base"
+        if red_id not in redacciones_permitidas:
             raise LLMResponseError(f"redaccion_id no autorizada: {payload['redaccion_id']}")
         if "intencion" in payload and payload["intencion"] not in INTENCIONES_CONVERSACION:
             raise LLMResponseError(f"Intención conversacional inválida: {payload.get('intencion')}")
-        if "requiere_conservar_turno" in payload and type(payload["requiere_conservar_turno"]) is not bool:
-            raise LLMResponseError("requiere_conservar_turno debe ser booleano")
+        for flag in ("requiere_conservar_turno", "profundizar"):
+            if flag in payload and type(payload[flag]) is not bool:
+                raise LLMResponseError(f"{flag} debe ser booleano")
 
         if "actividades_declaradas" in payload:
             acts = payload["actividades_declaradas"]
@@ -605,6 +782,17 @@ class Entrevistador:
             if REACCION_INSEGURA.search(duda) or PROHIBIDO_DUDA.search(norm_duda) or ASERCION_IDENTIDAD.search(norm_duda):
                 raise LLMResponseError("Lenguaje no autorizado en respuesta_duda")
 
+        reformulacion = payload.get("reformulacion", "")
+        if not isinstance(reformulacion, str) or len(reformulacion.strip()) > 220:
+            raise LLMResponseError("Longitud inválida en reformulacion")
+        if reformulacion.strip():
+            validar_texto(reformulacion)
+            norm_ref = normalizar(reformulacion)
+            if re.search(r"\d", reformulacion) or CIFRAS_EN_PALABRAS.search(norm_ref):
+                raise LLMResponseError("Cifra no permitida en reformulacion")
+            if REACCION_INSEGURA.search(reformulacion) or PROHIBIDO_DUDA.search(norm_ref) or _PEDIDO_DATO_PERSONAL_REFORMULACION.search(norm_ref):
+                raise LLMResponseError("Lenguaje no autorizado en reformulacion")
+
     @staticmethod
     def _sanitizar_redaccion(
         payload: dict,
@@ -615,7 +803,7 @@ class Entrevistador:
         ajustes: list[str] = []
         frase = payload["frase"].strip()
         transicion = payload["transicion"].strip()
-        red_id = payload["redaccion_id"]
+        red_id = payload["redaccion_id"] or "base"
         duda = duda_in
         if "?" in frase or "¿" in frase:
             frase = respaldo["frase"]
@@ -727,6 +915,8 @@ class Entrevistador:
             metricas_despues = dict(getattr(self.llm, "metrics", {}) or {})
             lat_ms = round((metricas_despues.get("latency_seconds", 0.0) - metricas_antes.get("latency_seconds", 0.0)) * 1000.0, 2)
             toks = int(metricas_despues.get("tokens", 0) - metricas_antes.get("tokens", 0))
+            prov_eff, mod_eff = identificar_proveedor(self.llm)
+            es_alt = bool((getattr(self.llm, "ultimo_uso", None) or {}).get("es_alternativa"))
 
             if payload["alerta_bienestar"]:
                 return {
@@ -736,6 +926,9 @@ class Entrevistador:
                     "alerta_bienestar": True,
                     "traza": {
                         "origen": "llm",
+                        "proveedor": prov_eff,
+                        "modelo": mod_eff,
+                        "respaldo_externo": es_alt,
                         "validacion_ok": True,
                         "motivo_respaldo": None,
                         "latencia_ms": lat_ms,
@@ -750,7 +943,7 @@ class Entrevistador:
 
             intencion_out = payload.get("intencion") or (
                 intencion_local
-                if intencion_local in ("solicitar_explicacion", "desvio", "omitir")
+                if intencion_local in ("solicitar_explicacion", "desvio", "omitir", "respuesta_parcial")
                 else ("responder" if payload["etiquetas"] else "incertidumbre")
             )
             duda_out = payload.get("respuesta_duda", "").strip()
@@ -759,19 +952,35 @@ class Entrevistador:
 
             retiradas_out = list(payload.get("retirar_etiquetas", []))
             actividades_out = [a.strip() for a in payload.get("actividades_declaradas", []) if a.strip()]
+            profundizar_out = bool(payload.get("profundizar", False))
             requiere_turno = bool(payload.get("requiere_conservar_turno", False))
             if intencion_out in ("solicitar_explicacion", "desvio"):
                 requiere_turno = True
+            if profundizar_out:
+                requiere_turno = True
 
-            etiquetas_raw = [] if intencion_out in ("solicitar_explicacion", "desvio", "omitir", "incertidumbre") else list(payload["etiquetas"])
+            etiquetas_raw = (
+                []
+                if intencion_out in ("solicitar_explicacion", "desvio", "omitir", "incertidumbre")
+                else list(payload["etiquetas"])
+            )
             etiquetas_validadas, no_reconocidos = self._fundamentar_contra_vocabulario(
                 etiquetas,
                 etiquetas_raw,
                 actividades_out,
                 retiradas_out,
+                vocabulario=self._vocabulario,
             )
             if intencion_out in ("desvio", "omitir", "incertidumbre"):
                 etiquetas_validadas = []
+
+            vocab_ctx = self._construir_vocabulario_contexto(etiquetas, self._vocabulario)
+            evidencia_mapa = self._mapear_evidencia_actividades(etiquetas_validadas, actividades_out, vocab_ctx)
+            reformulacion_out = payload.get("reformulacion", "").strip()
+            if requiere_turno and not reformulacion_out:
+                reformulacion_out = respaldo.get("reformulacion", "")
+            elif not requiere_turno:
+                reformulacion_out = ""
 
             frase_out, transicion_out, red_id_out, duda_limpia, ajustes_estilo = self._sanitizar_redaccion(
                 payload, respaldo, duda_out
@@ -784,20 +993,28 @@ class Entrevistador:
                 "frase": frase_out,
                 "respuesta_duda": duda_limpia,
                 "transicion": transicion_out,
+                "reformulacion": reformulacion_out,
+                "profundizar": profundizar_out,
                 "etiquetas": etiquetas_validadas,
                 "retirar_etiquetas": retiradas_out,
                 "actividades_declaradas": actividades_out,
                 "no_reconocidos": no_reconocidos,
+                "evidencia_etiquetas": evidencia_mapa,
                 "requiere_conservar_turno": requiere_turno,
                 "redaccion_id": red_id_out,
                 "alerta_bienestar": False,
                 "traza": {
                     "origen": origen_out,
+                    "proveedor": prov_eff,
+                    "modelo": mod_eff,
+                    "respaldo_externo": es_alt,
                     "validacion_ok": True,
                     "motivo_respaldo": motivo_ajuste,
                     "latencia_ms": lat_ms,
                     "tokens": toks,
                     "intencion_detectada": intencion_out,
+                    "profundizar": profundizar_out,
+                    "reformulada": bool(reformulacion_out),
                     "requiere_conservar_turno": requiere_turno,
                     "actividades_declaradas": actividades_out,
                     "etiquetas_validadas": etiquetas_validadas,
@@ -813,6 +1030,9 @@ class Entrevistador:
                 **respaldo,
                 "traza": {
                     "origen": "respaldo",
+                    "proveedor": "determinista",
+                    "modelo": "respaldo",
+                    "respaldo_externo": False,
                     "validacion_ok": False,
                     "motivo_respaldo": motivo,
                     "latencia_ms": lat_ms,
