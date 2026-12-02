@@ -71,7 +71,8 @@ from app.contrato_publico import (
 from app.dialogo import BancoPreguntas, RespuestaChat, SesionConversacion
 from app.modelos import Modelo, Solicitud
 from app.proveedores import MODOS_IA_HTTP, OLLAMA_BASE_LOCAL, combinar_entorno_externo_seguro
-from app.workflows.nodos import ErrorOrientacion
+from app.seguridad import necesita_apoyo, validar_texto
+from app.workflows.nodos import ErrorOrientacion, textos_entrada
 
 log = logging.getLogger("turumbo.api")
 
@@ -392,6 +393,7 @@ def crear_app(
         allow_origins=_origenes(),
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
+        expose_headers=["X-TuRumbo-IA-Modo", "X-TuRumbo-IA-Origen"],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -554,7 +556,8 @@ def crear_app(
             permitir_local = app.state.modo_ia == "ollama_local" and _es_endpoint_ollama_local(llm_ent)
             permitir_sint = app.state.modo_ia == "externo_sintetico" and banco_actual.demostracion
             repositorio = getattr(getattr(flujo_actual, "buscador", None), "repositorio", None)
-            sesion = SesionConversacion(
+            sesion = await asyncio.to_thread(
+                SesionConversacion,
                 banco_actual,
                 flujo_actual.entrevistador,
                 permitir_llm_local=permitir_local,
@@ -563,8 +566,9 @@ def crear_app(
                 catalogo=repositorio,
             )
             cid = app.state.sesiones_chat.crear(sesion)
+            vista_inicial = await asyncio.to_thread(sesion.vista)
             _fijar_cabeceras_ia(response, app.state.modo_ia, "determinista")
-            return {"conversacion_id": cid, **sesion.vista()}
+            return {"conversacion_id": cid, **vista_inicial}
         except ValueError:
             return _error(503, NO_DISPONIBLE)
         except Exception:
@@ -581,7 +585,8 @@ def crear_app(
         sesion = app.state.sesiones_chat.obtener(conversacion_id)
         if sesion is None:
             return _error(410, SESION_CADUCADA)
-        return {"conversacion_id": conversacion_id, **sesion.vista()}
+        vista = await asyncio.to_thread(sesion.vista)
+        return {"conversacion_id": conversacion_id, **vista}
 
     @app.post(
         "/api/conversaciones/{conversacion_id}/respuestas",
@@ -595,7 +600,7 @@ def crear_app(
             return _error(410, SESION_CADUCADA)
         try:
             vista = await asyncio.to_thread(sesion.responder, cuerpo.model_dump())
-            insp = sesion.inspeccion_laboratorio()
+            insp = await asyncio.to_thread(sesion.inspeccion_laboratorio)
             origen = (insp.get("ultima_traza") or {}).get("origen") or "determinista"
             _fijar_cabeceras_ia(response, app.state.modo_ia, str(origen))
             return {"conversacion_id": conversacion_id, **vista}
@@ -629,7 +634,7 @@ def crear_app(
                 diagnosticar=_diagnosticador(),
                 habilitar_aclaraciones=habilitar_aclaraciones,
             )
-            insp = sesion.inspeccion_laboratorio()
+            insp = await asyncio.to_thread(sesion.inspeccion_laboratorio)
             res_ia = insp.get("ultimo_resultado_ia") or {}
             origen = _origen_desde_resultado_orientacion(res_ia, app.state.modo_ia)
             _fijar_cabeceras_ia(response, app.state.modo_ia, origen)
@@ -677,6 +682,36 @@ def crear_app(
         entrada = adaptar_perfil_csv(fila).model_dump()
         return await _ejecutar(lambda f: f.aorientar(entrada), orientacion_publica)
 
+    def _armar_panel_tutor(flujo_actual, perfiles_dict: dict[str, dict]) -> list[dict]:
+        panel = []
+        for perfil_id in sorted(perfiles_dict):
+            entrada = Solicitud.model_validate(adaptar_perfil_csv(perfiles_dict[perfil_id]).model_dump())
+            textos = list(textos_entrada(entrada.model_dump()))
+            if any(necesita_apoyo(t) for t in textos):
+                continue
+            for texto in textos:
+                validar_texto(texto)
+            perfil = flujo_actual.analista.analizar(entrada)
+            if perfil.alerta_bienestar:
+                continue
+            carreras = flujo_actual.buscador.buscar(perfil)
+            panel.append(
+                {
+                    "perfil_id": perfil_id,
+                    "caminos": [
+                        {
+                            "ranking": c.ranking,
+                            "carrera_id": c.carrera_id,
+                            "nombre": c.datos_catalogo["nombre"],
+                            "tipo": c.datos_catalogo["tipo"],
+                            "opcion_para_explorar": c.opcion_para_explorar,
+                        }
+                        for c in carreras
+                    ],
+                }
+            )
+        return panel
+
     @app.get("/api/tutor", tags=["demo"], responses=RESPUESTAS_ERROR,
              summary="Panel de tutor: top 3 de los perfiles ficticios P01–P10 (sin datos personales)")
     async def tutor():
@@ -684,17 +719,20 @@ def crear_app(
         if app.state.flujo is None or not perfiles:
             return _error(503, NO_DISPONIBLE)
         if getattr(app.state, "tutor", None) is None:
-            panel = []
             try:
-                for perfil_id in sorted(perfiles):
-                    resultado = await app.state.flujo.aorientar(adaptar_perfil_csv(perfiles[perfil_id]).model_dump())
-                    publico = orientacion_publica(resultado)
-                    if publico["estado"] != "orientacion":
-                        continue  # los perfiles de apoyo no se listan
-                    panel.append({"perfil_id": perfil_id, "caminos": [
-                        {"ranking": c["ranking"], "carrera_id": c["carrera_id"], "nombre": c["nombre"],
-                         "tipo": c["tipo"], "opcion_para_explorar": c["opcion_para_explorar"]}
-                        for c in publico["caminos"]]})
+                if hasattr(app.state.flujo, "analista") and hasattr(app.state.flujo, "buscador"):
+                    panel = await asyncio.to_thread(_armar_panel_tutor, app.state.flujo, perfiles)
+                else:
+                    panel = []
+                    for perfil_id in sorted(perfiles):
+                        resultado = await app.state.flujo.aorientar(adaptar_perfil_csv(perfiles[perfil_id]).model_dump())
+                        publico = orientacion_publica(resultado)
+                        if publico["estado"] != "orientacion":
+                            continue  # los perfiles de apoyo no se listan
+                        panel.append({"perfil_id": perfil_id, "caminos": [
+                            {"ranking": c["ranking"], "carrera_id": c["carrera_id"], "nombre": c["nombre"],
+                             "tipo": c["tipo"], "opcion_para_explorar": c["opcion_para_explorar"]}
+                            for c in publico["caminos"]]})
             except asyncio.CancelledError:
                 raise
             except Exception:

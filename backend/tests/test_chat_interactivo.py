@@ -117,3 +117,32 @@ def test_laboratorio_identifica_banco_modelo_origen_latencia_y_bloqueo_definitiv
     assert ent_def["banco"].total_preguntas == 11
     assert "programar" in ent_def["vocabulario"].intereses
     ent_def["cliente"].close()
+
+
+def test_laboratorio_api_real_usa_entrevistador_llm_y_env_aislado(monkeypatch, tmp_path):
+    env_tmp = tmp_path / ".env"
+    env_tmp.write_text("GROQ_API_KEY=gsk-clave-ficticia-sintetica\n", encoding="utf-8")
+    monkeypatch.setattr("app.chat_interactivo.RUTA_ENV", env_tmp)
+    monkeypatch.setenv("LLM_EXTERNAL_APPROVED", "true")
+    monkeypatch.setenv("LLM_OPERATION_MODE", "pruebas_sinteticas")
+    monkeypatch.setenv("LLM_PROVIDER", "groq")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("LLM_ENTREVISTADOR_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("LLM_ANALISTA_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("LLM_EXPLICADOR_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setenv("LLM_VERIFICADOR_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setenv("LLM_APPROVED_MODELS", '{"groq":["openai/gpt-oss-120b","qwen/qwen3.8-27b"]}')
+
+    ent_real = construir_entorno_laboratorio(modo="api_real", autorizar_api_real=True)
+    assert ent_real["cliente"] is ent_real["entrevistador"].llm
+    assert ent_real["modelos"] == {
+        "entrevistador": "openai/gpt-oss-120b",
+        "analista": "openai/gpt-oss-120b",
+        "explicador": "qwen/qwen3.8-27b",
+        "verificador": "qwen/qwen3.8-27b",
+    }
+    assert len(ent_real["clientes_agentes"]) == 4
+    ent_real["clientes_agentes"][0].principal.metrics["calls"] = 1
+    ctrl = ControladorChatInteractivo(lambda: ent_real, out=io.StringIO())
+    assert ctrl._metricas_agregadas()["calls"] >= 1
+    ctrl.cerrar()

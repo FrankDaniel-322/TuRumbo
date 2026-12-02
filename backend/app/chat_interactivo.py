@@ -278,11 +278,12 @@ def _leer_env_seguro(ruta: Path = RUTA_ENV) -> dict[str, str]:
 def _modelos_por_agente(entorno: dict) -> dict[str, str]:
     flujo = entorno["flujo"]
     def _nombre(obj) -> str:
-        cfg = getattr(obj, "config", None)
+        base = getattr(obj, "principal", obj)
+        cfg = getattr(base, "config", None)
         return str(getattr(cfg, "model", "determinista")) if cfg is not None else "determinista"
     return {
-        "entrevistador": _nombre(getattr(flujo.entrevistador, "interprete", None)),
-        "analista": _nombre(getattr(flujo.analista.entrevistador, "interprete", None)),
+        "entrevistador": _nombre(getattr(flujo.entrevistador, "llm", None)),
+        "analista": _nombre(getattr(getattr(flujo.analista, "entrevistador", None), "llm", None)),
         "explicador": _nombre(getattr(flujo.explicador, "llm", None)) if getattr(flujo.explicador, "autorizar_envio", False) else "determinista",
         "verificador": _nombre(getattr(flujo.verificador, "llm", None)) if getattr(flujo.verificador, "autorizar_envio", False) else "determinista",
     }
@@ -342,7 +343,7 @@ def construir_entorno_laboratorio(
             max_llamadas=int(values.get("LLM_GLOBAL_MAX_CALLS", "6")),
         )
         entrevistador = flujo.entrevistador
-        cliente = entrevistador.interprete
+        cliente = entrevistador.llm
         autorizar_llm = True
     elif modo == "simulado" and not banco.demostracion:
         cliente = SimpleNamespace(
@@ -400,8 +401,8 @@ def construir_entorno_laboratorio(
     clientes_agentes = [
         obj
         for obj in (
-            getattr(flujo.entrevistador, "interprete", None),
-            getattr(flujo.analista.entrevistador, "interprete", None),
+            getattr(flujo.entrevistador, "llm", None),
+            getattr(getattr(flujo.analista, "entrevistador", None), "llm", None),
             getattr(flujo.explicador, "llm", None),
             getattr(flujo.verificador, "llm", None),
         )
@@ -511,12 +512,13 @@ class ControladorChatInteractivo:
     def _cerrar_clientes(self) -> None:
         vistos: set[int] = set()
         for cli in self.entorno.get("clientes_agentes") or [self.entorno.get("cliente")]:
-            if cli is None or id(cli) in vistos:
-                continue
-            vistos.add(id(cli))
-            cerrar = getattr(cli, "close", None)
-            if cerrar:
-                cerrar()
+            for sub in (cli, getattr(cli, "principal", None), getattr(cli, "alternativa", None)):
+                if sub is None or id(sub) in vistos:
+                    continue
+                vistos.add(id(sub))
+                cerrar = getattr(sub, "close", None)
+                if cerrar:
+                    cerrar()
 
     def _etiqueta_origen(self, raw_origen: str) -> str:
         if self.entorno["modo"] == "simulado" and raw_origen in ("llm", "llm_sanitizado"):
