@@ -94,6 +94,12 @@ export default function Resultados({
         </div>
       )}
 
+      {datos.es_banco_demo && !esSimulacion && (
+        <div className="aviso-verificacion" role="status">
+          Este recorrido usó el banco provisional de preguntas de demostración.
+        </div>
+      )}
+
       <div className="layout-resultados">
         <aside className="probador-atuendo">
           <Mascota

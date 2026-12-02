@@ -85,85 +85,136 @@ export const MOCK_BANCO_DEMO = {
     {
       id: "e1",
       texto: "En tu tiempo libre, ¿qué actividad de ensayo te gustaría explorar?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Pensando en un momento libre, ¿cuál de estas actividades probarías?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e2",
       texto: "En un proyecto de grupo, ¿qué tarea de ensayo escogerías?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Si prepararan algo en equipo, ¿con qué tarea te gustaría empezar?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e3",
       texto: "Para aprender algo nuevo, ¿qué experiencia de ensayo probarías?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "¿Qué forma de explorar algo nuevo te llama más la atención?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e4",
       texto: "Ante un reto práctico, ¿qué actividad de ensayo elegirías?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Si tuvieras un reto por resolver, ¿qué te animarías a probar?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e5",
       texto: "En un taller de demostración, ¿qué estación visitarías?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Imaginando un taller, ¿dónde te gustaría detenerte primero?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e6",
       texto: "Si pudieras practicar una actividad de ensayo, ¿cuál sería?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "De estas actividades, ¿cuál querrías conocer haciendo?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e7",
       texto: "Para un proyecto personal de ensayo, ¿qué opción explorarías?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Si hicieras algo por tu cuenta, ¿con qué opción comenzarías?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
     {
       id: "e8",
       texto: "Antes de ver las alternativas, ¿qué actividad de ensayo quisieras seguir explorando?",
+      redacciones: [
+        {
+          id: "cercana",
+          texto: "Para cerrar esta exploración, ¿qué actividad te gustaría conocer mejor?",
+        },
+      ],
       alternativas: [
-        { id: "crear", texto: "Crear prototipos de ensayo" },
-        { id: "explorar", texto: "Explorar materiales de ensayo" },
-        { id: "no_se", texto: "Todavía no lo sé" },
+        { id: "crear", texto: "Crear prototipos de ensayo", etiquetas: ["crear prototipos"] },
+        { id: "explorar", texto: "Explorar materiales de ensayo", etiquetas: ["explorar materiales"] },
+        { id: "no_se", texto: "Todavía no lo sé", etiquetas: [] },
       ],
       permite_texto_libre: true,
     },
   ],
 };
+
+export const MENSAJE_APOYO_OFICIAL =
+  "Gracias por contarlo. Habla con una persona adulta de confianza o con el personal de apoyo de tu colegio. Si estás en peligro ahora, busca ayuda presencial inmediata.";
 
 export const MOCK_PERFILES_DEMO = {
   P01: MOCK_ORIENTACION_CONTRATO,
@@ -191,10 +242,21 @@ export const MOCK_PERFILES_DEMO = {
   },
 };
 
-export function crearMockOrientacion({ ofrecerAclaracion = false } = {}) {
+export function crearMockOrientacion({
+  ofrecerAclaracion = false,
+  exploratoria = false,
+} = {}) {
+  const caminosMock = exploratoria
+    ? MOCK_ORIENTACION_CONTRATO.caminos.map((camino) => ({
+        ...camino,
+        opcion_para_explorar: true,
+        por_que_tu:
+          "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+      }))
+    : MOCK_ORIENTACION_CONTRATO.caminos.map((camino) => ({ ...camino }));
   const resultado = {
     ...MOCK_ORIENTACION_CONTRATO,
-    caminos: MOCK_ORIENTACION_CONTRATO.caminos.map((camino) => ({ ...camino })),
+    caminos: caminosMock,
   };
   if (!ofrecerAclaracion) return resultado;
   return {

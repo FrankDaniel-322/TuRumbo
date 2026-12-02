@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import preguntasData from "./data/preguntas.json";
 import {
   cargarDemoPerfil,
@@ -7,6 +7,7 @@ import {
   enviarReaccion,
   iniciarConversacion,
   normalizarRespuestaOrientacion,
+  OFRECER_ACLARACION,
   obtenerSimulacionLocal,
   responderTurnoConversacion,
   solicitarOrientacion,
@@ -144,6 +145,14 @@ export default function App() {
   const [errorOrientacion, setErrorOrientacion] = useState(null);
   const [ultimaPeticion, setUltimaPeticion] = useState(null);
   const [conversacion, setConversacion] = useState(null);
+  const operacionesUiRef = useRef(new Set());
+
+  const adquirirOperacion = (clave) => {
+    if (operacionesUiRef.current.has(clave)) return false;
+    operacionesUiRef.current.add(clave);
+    return true;
+  };
+  const liberarOperacion = (clave) => operacionesUiRef.current.delete(clave);
 
   const totalPasosEntrevista = TOTAL_ESCENARIOS_A_MOSTRAR + PASOS_FIJOS_FINALES.length;
 
@@ -192,13 +201,25 @@ export default function App() {
     }));
   };
 
-  const irAPantallaApoyo = (mensaje = "") => {
+  const irAPantallaApoyo = (mensaje = "", alertaSeguridad = true) => {
     setMensajeApoyo(mensaje);
     setPasoAnteriorAntesApoyo(
-      paso === "apoyo" || paso === "cargando" || paso === "error_api"
+      alertaSeguridad ||
+        paso === "apoyo" ||
+        paso === "cargando" ||
+        paso === "error_api"
         ? "bienvenida"
         : paso
     );
+    if (alertaSeguridad) {
+      setConversacion(null);
+      setResultado(null);
+      setRespuestas(crearRespuestasIniciales());
+      setOrdenEscenarios([]);
+      setHistorialPasos(["bienvenida"]);
+      setUltimaPeticion(null);
+      setErrorOrientacion(null);
+    }
     setPaso("apoyo");
   };
 
@@ -217,6 +238,7 @@ export default function App() {
   };
 
   const iniciarEntrevista = async () => {
+    if (!adquirirOperacion("solicitud")) return;
     setCargando(true);
     setConversacion(null);
     setErrorOrientacion(null);
@@ -258,12 +280,14 @@ export default function App() {
       }
       setErrorOrientacion({
         tipo: "conversacion",
+        tipoError: error?.tipoError,
         mensaje:
           error?.message || "No se pudo iniciar la conversación con Rumbo.",
       });
       setPaso("error_api");
     } finally {
       setCargando(false);
+      liberarOperacion("solicitud");
     }
   };
 
@@ -292,6 +316,7 @@ export default function App() {
   };
 
   const ejecutarOrientacion = async (payloadRespuestas) => {
+    if (!adquirirOperacion("solicitud")) return;
     setErrorOrientacion(null);
     setPaso("cargando");
     setCargando(true);
@@ -315,7 +340,7 @@ export default function App() {
       };
       setUltimaPeticion({ tipo: "orientar", payload: payloadLimpio });
       const data = await solicitarOrientacion(payloadLimpio, {
-        ofrecerAclaracion: true,
+        ofrecerAclaracion: OFRECER_ACLARACION,
       });
       if (data?.estado === "apoyo" || data?.alerta_bienestar === true) {
         irAPantallaApoyo(data.mensaje || data.frase || "");
@@ -327,6 +352,7 @@ export default function App() {
     } catch (err) {
       setErrorOrientacion({
         tipo: "orientar",
+        tipoError: err?.tipoError,
         mensaje:
           err?.message || "No se pudo obtener la orientación desde el servidor.",
         payload: payloadRespuestas,
@@ -334,10 +360,12 @@ export default function App() {
       setPaso("error_api");
     } finally {
       setCargando(false);
+      liberarOperacion("solicitud");
     }
   };
 
   const handleDemo = async (perfilId) => {
+    if (!adquirirOperacion("solicitud")) return;
     setErrorOrientacion(null);
     setUltimaPeticion({ tipo: "demo", perfilId });
     setPaso("cargando");
@@ -354,6 +382,7 @@ export default function App() {
     } catch (err) {
       setErrorOrientacion({
         tipo: "demo",
+        tipoError: err?.tipoError,
         mensaje:
           err?.message || `No se pudo cargar el perfil demo ${perfilId}.`,
         perfilId,
@@ -361,22 +390,28 @@ export default function App() {
       setPaso("error_api");
     } finally {
       setCargando(false);
+      liberarOperacion("solicitud");
     }
   };
 
   const handleReintentarUltima = async () => {
+    if (!adquirirOperacion("reintentar")) return;
     const origen = errorOrientacion || ultimaPeticion;
-    if (!origen) return;
-    if (origen.tipo === "demo" && origen.perfilId) {
-      await handleDemo(origen.perfilId);
-      return;
-    }
-    if (origen.tipo === "conversacion") {
-      await iniciarEntrevista();
-      return;
-    }
-    if (origen.payload) {
-      await ejecutarOrientacion(origen.payload);
+    try {
+      if (!origen) return;
+      if (origen.tipo === "demo" && origen.perfilId) {
+        await handleDemo(origen.perfilId);
+        return;
+      }
+      if (origen.tipo === "conversacion") {
+        await iniciarEntrevista();
+        return;
+      }
+      if (origen.payload) {
+        await ejecutarOrientacion(origen.payload);
+      }
+    } finally {
+      liberarOperacion("reintentar");
     }
   };
 
@@ -591,8 +626,8 @@ export default function App() {
       if (resultadoConversacion?.caminos?.length) {
         setResultado({
           ...resultadoConversacion,
-          es_simulacion:
-            USA_MOCKS || respuesta.banco?.demostracion === true,
+          es_simulacion: USA_MOCKS || respuesta.origen_mock === true,
+          es_banco_demo: respuesta.banco?.demostracion === true,
         });
         setResultadoSeq((numero) => numero + 1);
         setConversacion(null);
@@ -667,6 +702,7 @@ export default function App() {
       }
       setErrorOrientacion({
         tipo: "conversacion",
+        tipoError: error?.tipoError,
         mensaje:
           error?.message ||
           "No se pudo continuar la conversación. Puedes volver atrás y usar el cuestionario.",
@@ -676,20 +712,39 @@ export default function App() {
   };
 
   const handleContinuarAclaracion = async (payload) => {
-    if (!resultado?.continuacion_id) {
-      throw new Error("La sesión de aclaración ya no está disponible.");
+    if (!adquirirOperacion("aclaracion")) return;
+    try {
+      if (!resultado?.continuacion_id) {
+        setResultado((anterior) => {
+          if (!anterior?.aclaracion) return anterior;
+          return {
+            ...anterior,
+            aclaracion: {
+              ...anterior.aclaracion,
+              necesita_aclaracion: false,
+              pregunta_aclaracion: null,
+              opciones_aclaracion: [],
+              finalizada: true,
+              motivo_fin: payload?.omitir ? "omitida" : "sin_contexto",
+            },
+          };
+        });
+        return;
+      }
+      const data = await continuarAclaracion(resultado.continuacion_id, payload);
+      if (data?.estado === "apoyo") {
+        irAPantallaApoyo(data.mensaje || "");
+        return;
+      }
+      if (data?.estado === "error") {
+        const error = new Error(data.mensaje || "No se pudo continuar la aclaración.");
+        error.code = data.codigo;
+        throw error;
+      }
+      setResultado((anterior) => ({ ...anterior, ...data }));
+    } finally {
+      liberarOperacion("aclaracion");
     }
-    const data = await continuarAclaracion(resultado.continuacion_id, payload);
-    if (data?.estado === "apoyo") {
-      irAPantallaApoyo(data.mensaje || "");
-      return;
-    }
-    if (data?.estado === "error") {
-      const error = new Error(data.mensaje || "No se pudo continuar la aclaración.");
-      error.code = data.codigo;
-      throw error;
-    }
-    setResultado((anterior) => ({ ...anterior, ...data }));
   };
 
   const handleGuardarFortalezas = (fortalezas, avanzar = false) => {
@@ -719,6 +774,7 @@ export default function App() {
   };
 
   const handleReiniciar = () => {
+    operacionesUiRef.current.clear();
     setRespuestas(crearRespuestasIniciales());
     setOrdenEscenarios([]);
     setHistorialPasos(["bienvenida"]);
@@ -806,6 +862,15 @@ export default function App() {
       tendenciaMascota.pose,
   };
   const conteoPrevio = recalcularConteo(respuestasMascota.escenarios);
+  const etiquetasError = {
+    validacion: ["Revisa los datos ingresados", "Hay información que debemos revisar"],
+    no_disponible: ["Servicio no disponible", "No pudimos preparar tu orientación"],
+    timeout: ["La solicitud tardó demasiado", "No pudimos completar la orientación a tiempo"],
+    red: ["Sin conexión con el servidor", "No pudimos conectar con TuRumbo"],
+  };
+  const textosError =
+    etiquetasError[errorOrientacion?.tipoError] ||
+    ["Sin conexión con el servidor", "No pudimos obtener tu orientación en este momento"];
 
   return (
     <main
@@ -821,7 +886,11 @@ export default function App() {
         <button type="button" className="marca-btn" onClick={handleReiniciar}>
           TuRumbo
         </button>
-        <button type="button" className="enlace-apoyo" onClick={() => irAPantallaApoyo()}>
+        <button
+          type="button"
+          className="enlace-apoyo"
+          onClick={() => irAPantallaApoyo("", false)}
+        >
           Apoyo (Línea 113)
         </button>
       </header>
@@ -880,8 +949,8 @@ export default function App() {
 
       {paso === "error_api" && errorOrientacion && (
         <section className="pantalla error-api-card" role="alert">
-          <span className="etiqueta-alerta">Sin conexión con el servidor</span>
-          <h2>No pudimos obtener tu orientación en este momento</h2>
+          <span className="etiqueta-alerta">{textosError[0]}</span>
+          <h2>{textosError[1]}</h2>
           <p className="subtitulo">{errorOrientacion.mensaje}</p>
           <p className="instruccion">
             Puedes volver a intentarlo o abrir un ejemplo simulado offline (se mostrará
