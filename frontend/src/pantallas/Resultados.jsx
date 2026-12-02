@@ -63,7 +63,11 @@ export default function Resultados({ datos, onReiniciar, onReintentar }) {
 
       <div className="layout-resultados">
         <aside className="probador-atuendo">
-          <Mascota atuendo={caminoActual?.atuendo || null} size={190} />
+          <Mascota
+            atuendo={caminoActual?.atuendo || null}
+            pose="celebra"
+            size={190}
+          />
           <p className="probador-titulo">Probar atuendo por camino:</p>
           <div className="selector-caminos">
             {caminos.map((cam, idx) => (

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import preguntasData from "./data/preguntas.json";
 import {
   cargarDemoPerfil,
@@ -7,6 +7,7 @@ import {
   obtenerSimulacionLocal,
   solicitarOrientacion,
 } from "./services/api";
+import { calcularTendenciaMascota } from "./utils/mascota";
 import Bienvenida from "./pantallas/Bienvenida";
 import Pregunta from "./pantallas/Pregunta";
 import Cargando from "./pantallas/Cargando";
@@ -128,11 +129,6 @@ export default function App() {
   const [cargando, setCargando] = useState(false);
   const [errorOrientacion, setErrorOrientacion] = useState(null);
   const [ultimaPeticion, setUltimaPeticion] = useState(null);
-
-  const conteo = useMemo(
-    () => recalcularConteo(respuestas.escenarios),
-    [respuestas.escenarios]
-  );
 
   const totalPasosEntrevista = TOTAL_ESCENARIOS_A_MOSTRAR + PASOS_FIJOS_FINALES.length;
 
@@ -322,6 +318,8 @@ export default function App() {
               etiquetas_extra: Array.from(new Set(res?.etiquetas || [])),
               frase_reaccion: res?.frase || "",
               error_reaccion: "",
+              atuendo: res?.atuendo ?? null,
+              pose: res?.pose ?? null,
             };
           } catch {
             respFinal = {
@@ -330,6 +328,8 @@ export default function App() {
               texto_reaccionado: "",
               etiquetas_extra: [],
               frase_reaccion: "",
+              atuendo: null,
+              pose: null,
               error_reaccion: "",
             };
           }
@@ -374,6 +374,8 @@ export default function App() {
           etiquetas_extra: etiquetasNuevas,
           frase_reaccion: res?.frase || "",
           error_reaccion: "",
+          atuendo: res?.atuendo ?? null,
+          pose: res?.pose ?? null,
         }),
       }));
     } catch (err) {
@@ -385,6 +387,8 @@ export default function App() {
           texto_reaccionado: "",
           etiquetas_extra: [],
           frase_reaccion: "",
+          atuendo: null,
+          pose: null,
           error_reaccion:
             err?.message ||
             "No pudimos conectar con el entrevistador ahora. Tu texto se conserva y puedes reintentar o continuar.",
@@ -446,6 +450,39 @@ export default function App() {
       TOTAL_ESCENARIOS_A_MOSTRAR + PASOS_FIJOS_FINALES.indexOf(paso) + 1;
   }
 
+  const indiceEscenarioActual = escenarioActual
+    ? ordenEscenarios.indexOf(escenarioActual.id)
+    : -1;
+  const respuestasMascota = {
+    ...respuestas,
+    escenarios:
+      tipoPaso === "escenario" && indiceEscenarioActual >= 0
+        ? respuestas.escenarios.filter(
+            (respuesta) =>
+              ordenEscenarios.indexOf(respuesta.id) < indiceEscenarioActual
+          )
+        : respuestas.escenarios,
+  };
+  const incluirFortalezas = ["cursos", "realidad", "preocupaciones"].includes(
+    tipoPaso
+  );
+  const tendenciaMascota = calcularTendenciaMascota(
+    respuestasMascota,
+    preguntasData,
+    {
+      excluirEscenarioId: escenarioActual?.id ?? null,
+      incluirFortalezas,
+    }
+  );
+  const respuestaServidor = [...respuestasMascota.escenarios]
+    .reverse()
+    .find((respuesta) => respuesta.atuendo || respuesta.pose);
+  const mascotaEstado = {
+    atuendo: respuestaServidor?.atuendo || tendenciaMascota.atuendo,
+    pose: respuestaServidor?.pose || tendenciaMascota.pose,
+  };
+  const conteoPrevio = recalcularConteo(respuestasMascota.escenarios);
+
   return (
     <main
       className={`app-shell ${
@@ -480,7 +517,8 @@ export default function App() {
           escenario={escenarioActual}
           numeroPaso={Math.min(numeroPasoVisible, totalPasosEntrevista)}
           totalPasos={totalPasosEntrevista}
-          conteo={conteo}
+          conteo={conteoPrevio}
+          mascotaEstado={mascotaEstado}
           respuestas={respuestas}
           onGuardarEscenario={handleGuardarEscenario}
           onReaccionLibre={handleReaccionLibre}

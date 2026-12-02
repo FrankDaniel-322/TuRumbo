@@ -446,7 +446,7 @@ body {
 }
 
 /* ==========================================================================
-   3. MASCOTA INTERACTIVA (CAPAS Y PLACEHOLDER TEMPORAL)
+   3. MASCOTA INTERACTIVA
    ========================================================================== */
 .panel-mascota,
 .probador-atuendo {
@@ -464,31 +464,35 @@ body {
   gap: 8px;
 }
 
-/* ( para el rol D ) Ajustar estilo visual definitivo, paleta e ilustraciones en public/mascota/ */
 .mascota {
   position: relative;
-  border-radius: 14px;
   overflow: hidden;
-  background: var(--crema);
+  background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.mascota-placeholder {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-}
-
-.mascota img {
+.mascota-sprite {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+  animation: aparecer-mascota 220ms ease both;
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+@keyframes aparecer-mascota {
+  from {
+    opacity: 0.7;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .mascota-badges {
@@ -513,6 +517,21 @@ body {
 .cargando {
   text-align: center;
   padding: 40px 20px;
+}
+
+.cargando-contenido {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.cargando-contenido .mascota-wrapper {
+  flex: 0 0 auto;
+}
+
+.apoyo > .mascota-wrapper {
+  margin: 0 auto 8px;
 }
 
 .spinner {
@@ -628,6 +647,11 @@ body {
   .layout-entrevista,
   .layout-resultados {
     grid-template-columns: 1fr;
+  }
+
+  .cargando-contenido {
+    flex-direction: column;
+    gap: 8px;
   }
 
   .hero-banner-acciones {

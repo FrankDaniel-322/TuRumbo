@@ -1,8 +1,11 @@
+import Mascota from "../components/Mascota";
+
 export default function Apoyo({ mensaje = "", onVolver }) {
   return (
     <section className="pantalla apoyo">
       <span className="etiqueta-alerta">Canal de apoyo y bienestar</span>
       <h2>Gracias por contarme. Lo que sientes es importante.</h2>
+      <Mascota pose="neutro" size={160} mostrarBadges={false} />
       {mensaje && (
         <p className="mensaje-apoyo">{mensaje}</p>
       )}

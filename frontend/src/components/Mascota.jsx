@@ -1,5 +1,5 @@
-import { useState } from "react";
 import accesorios from "../data/accesorios.json";
+import { resolverSpriteMascota } from "../utils/mascota";
 
 function topAccesorios(conteo = {}, n = 3) {
   return Object.entries(accesorios)
@@ -13,69 +13,33 @@ function topAccesorios(conteo = {}, n = 3) {
     .map(([id]) => id);
 }
 
-function CapaMascota({ src, alt, className = "" }) {
-  const [disponible, setDisponible] = useState(true);
-
-  if (!src || !disponible) return null;
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setDisponible(false)}
-    />
-  );
-}
-
-export default function Mascota({ conteo = {}, atuendo = null, size = 220 }) {
-  const activos = topAccesorios(conteo, 3);
-  // ( para el rol D ) Rutas finales de capas PNG en public/mascota/
-  const srcAtuendo = atuendo ? `/mascota/atuendos/${atuendo}.png` : null;
+export default function Mascota({
+  atuendo = null,
+  pose = "neutro",
+  area = null,
+  conteo = {},
+  size = 220,
+  mostrarBadges = true,
+  alt = null,
+}) {
+  const sprite = resolverSpriteMascota({ atuendo, pose, area });
+  const activos = mostrarBadges && !atuendo ? topAccesorios(conteo, 3) : [];
 
   return (
     <div className="mascota-wrapper">
       <div
         className="mascota"
         style={{ width: `${size}px`, height: `${size}px` }}
-        aria-label={
-          atuendo
-            ? `Mascota con atuendo ${atuendo}`
-            : "Mascota interactiva de orientación"
-        }
       >
-        <div className="mascota-placeholder" aria-hidden="true">
-          <span>{atuendo || activos[0] || "base"}</span>
-        </div>
-
-        <CapaMascota
-          key="/mascota/base.png"
-          src="/mascota/base.png"
-          alt="Mascota base"
-          className="capa-base"
+        <img
+          key={sprite}
+          src={sprite}
+          alt={alt || "Rumbo, mascota de orientación"}
+          className="mascota-sprite"
         />
-
-        {!atuendo &&
-          activos.map((id) => (
-            <CapaMascota
-              key={id}
-              src={`/mascota/accesorios/${id}.png`}
-              alt={`Accesorio ${id}`}
-              className="capa-accesorio"
-            />
-          ))}
-
-        {srcAtuendo && (
-          <CapaMascota
-            key={srcAtuendo}
-            src={srcAtuendo}
-            alt={`Atuendo ${atuendo}`}
-            className="capa-atuendo"
-          />
-        )}
       </div>
 
-      {!atuendo && activos.length > 0 && (
+      {mostrarBadges && !atuendo && activos.length > 0 && (
         <div className="mascota-badges">
           {activos.map((acc) => (
             <span key={acc} className="badge-accesorio">

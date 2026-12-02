@@ -10,6 +10,7 @@ export default function Pregunta({
   numeroPaso,
   totalPasos,
   conteo,
+  mascotaEstado,
   respuestas,
   onGuardarEscenario,
   onReaccionLibre,
@@ -107,6 +108,8 @@ export default function Pregunta({
         etiquetas_extra: mismoTextoReaccionado ? respEsc?.etiquetas_extra || [] : [],
         frase_reaccion: mismoTextoReaccionado ? respEsc?.frase_reaccion || "" : "",
         texto_reaccionado: mismoTextoReaccionado ? respEsc?.texto_reaccionado || "" : "",
+        atuendo: mismoTextoReaccionado ? respEsc?.atuendo ?? null : null,
+        pose: mismoTextoReaccionado ? respEsc?.pose ?? null : null,
         error_reaccion: "",
       },
       false
@@ -214,9 +217,14 @@ export default function Pregunta({
 
       <div className="layout-entrevista">
         <aside className="panel-mascota">
-          <Mascota conteo={conteo} size={190} />
+          <Mascota
+            atuendo={mascotaEstado?.atuendo ?? null}
+            pose={mascotaEstado?.pose ?? "neutro"}
+            conteo={conteo}
+            size={190}
+          />
           <p className="mascota-ayuda">
-            Rumbo ajusta sus pistas según lo que marcas y puedes retroceder cuando quieras.
+            Rumbo actualiza su estilo al avanzar de paso. Puedes retroceder cuando quieras.
           </p>
         </aside>
 
