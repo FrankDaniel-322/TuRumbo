@@ -3,7 +3,7 @@
 import json
 import re
 from pathlib import Path
-from app.agentes.entrevistador import _es_endpoint_ollama_local
+from app.agentes.entrevistador import _soporta_json_schema_estricto
 from app.evidencias import coincidencias_declaradas
 from app.grounding import construir_grounding
 from app.llm import LLMResponseError, LLMUnavailableError
@@ -118,7 +118,7 @@ class Explicador:
                 val_error['activo'] = True
                 raise
 
-        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
+        schema = self._esquema_explicacion(recomendaciones) if _soporta_json_schema_estricto(self.llm) else None
         kwargs = {'validator': validar}
         if schema is not None:
             kwargs['response_schema'] = schema
@@ -151,7 +151,7 @@ class Explicador:
                 val_error['activo'] = True
                 raise
 
-        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
+        schema = self._esquema_explicacion(recomendaciones) if _soporta_json_schema_estricto(self.llm) else None
         kwargs = {'validator': validar}
         if schema is not None:
             kwargs['response_schema'] = schema

@@ -16,7 +16,7 @@ PROHIBIDO = re.compile(
     r'por ser pobre|sin recursos no puedes|no tienes capacidad|no hay futuro|'
     r'no sirves|tu destino|sueldo|salario|dinero facil|trabajo asegurado|'
     r'trabajo al instante|vas a ganar|pension|universidad de|universidad nacional|'
-    r'instituto de|instituto superior|requisito|dura .*ano'
+    r'instituto de|instituto superior|dura .*ano'
 )
 CIFRAS_EN_PALABRAS = re.compile(
     r'\b(?:cero|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|'

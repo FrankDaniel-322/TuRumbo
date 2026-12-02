@@ -70,7 +70,7 @@ from app.contrato_publico import (
 )
 from app.dialogo import BancoPreguntas, RespuestaChat, SesionConversacion
 from app.modelos import Modelo, Solicitud
-from app.proveedores import MODOS_IA_HTTP, OLLAMA_BASE_LOCAL
+from app.proveedores import MODOS_IA_HTTP, OLLAMA_BASE_LOCAL, combinar_entorno_externo_seguro
 from app.workflows.nodos import ErrorOrientacion
 
 log = logging.getLogger("turumbo.api")
@@ -226,14 +226,51 @@ def _modo_ia_configurado(modo_ia: str | None = None) -> str:
     return elegido
 
 
+def _crear_flujo_externo_sintetico(banco: BancoPreguntas | None):
+    """Construye flujo con proveedor externo exclusivamente sobre fixtures sintéticas (sin Manantial)."""
+    from app.chat_interactivo import crear_catalogo_laboratorio
+    from app.integracion import crear_orientacion_externa_sintetica
+    from app.vocabulario import Vocabulario
+
+    if banco is None or not banco.demostracion:
+        log.error("Modo externo_sintetico bloqueado: requiere un banco marcado como demostración")
+        return None
+    ruta_env = Path(__file__).resolve().parents[1] / ".env"
+    try:
+        valores = combinar_entorno_externo_seguro(ruta_env)
+        catalogo = crear_catalogo_laboratorio()
+        etiquetas = {
+            e.strip()
+            for d in catalogo.snapshot().values()
+            for e in str(d.get("intereses_afines", "")).split(";")
+            if e.strip()
+        }
+        vocab = Vocabulario(etiquetas)
+        return crear_orientacion_externa_sintetica(
+            catalogo,
+            vocabulario=vocab,
+            opciones=banco.mapa_opciones(),
+            env=valores,
+            autorizar_redaccion=valores.get("TURUMBO_EXTERNO_REDACCION", "true").strip().lower() != "false",
+            autorizar_verificador_llm=valores.get("TURUMBO_EXTERNO_VERIFICADOR_LLM", "true").strip().lower() != "false",
+            global_timeout_seconds=float(valores.get("LLM_GLOBAL_TIMEOUT_SECONDS", "30")),
+            max_llamadas=int(valores.get("LLM_GLOBAL_MAX_CALLS", "6")),
+        )
+    except Exception:
+        log.exception("No se pudo inicializar el modo externo_sintetico con las variables configuradas")
+        return None
+
+
 def _crear_flujo_local(banco: BancoPreguntas | None = None, *, modo_ia: str | None = None):
-    """Crea el flujo real diferenciando modo determinista y modo Ollama local loopback."""
+    """Crea el flujo real diferenciando determinista, Ollama local loopback o externo sintético."""
     from app.integracion import crear_orientacion_local
 
     modo = _modo_ia_configurado(modo_ia)
     if modo == "externo_sintetico":
-        log.error("Modo externo_sintetico bloqueado al usar el catálogo local de Manantial")
-        return None
+        banco_ext = banco if banco is not None else _cargar_banco(
+            Path(os.getenv("TURUMBO_BANCO_PREGUNTAS") or str(RUTA_BANCO_DEMO))
+        )
+        return _crear_flujo_externo_sintetico(banco_ext)
     if modo == "ollama_local":
         os.environ["LANGSMITH_TRACING"] = "false"
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
@@ -320,7 +357,12 @@ def crear_app(
     @asynccontextmanager
     async def ciclo(app: FastAPI):
         if app.state.banco is None:
-            app.state.banco = _cargar_banco()
+            ruta_banco = (
+                Path(os.getenv("TURUMBO_BANCO_PREGUNTAS") or str(RUTA_BANCO_DEMO))
+                if app.state.modo_ia == "externo_sintetico"
+                else None
+            )
+            app.state.banco = _cargar_banco(ruta_banco)
         if app.state.flujo is None:
             app.state.flujo = _llamar_fabrica(fabrica, app.state.banco, app.state.modo_ia)
         if app.state.perfiles is None:

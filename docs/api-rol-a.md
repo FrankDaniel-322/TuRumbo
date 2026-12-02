@@ -20,6 +20,7 @@ $env:LANGCHAIN_TRACING_V2='false'
 - Modos de IA configurables:
   - Por defecto (`TURUMBO_MODO_IA=determinista`): cero llamadas LLM externas ni locales.
   - Ollama local explícito (`TURUMBO_MODO_IA=ollama_local`, modelo por defecto `qwen3:4b-instruct-2507-q4_K_M` en `http://127.0.0.1:11434/v1`): inferencia local loopback con `LANGSMITH_TRACING=false` y respaldo determinista automático si Ollama no responde.
+  - Nube sintética con Groq (`TURUMBO_MODO_IA=externo_sintetico`, exclusivamente sobre `banco-demo.json` y catálogo sintético sin Manantial CSV ni perfiles): asigna `openai/gpt-oss-120b` a Entrevistador/Analista y `qwen/qwen3.8-27b` a Explicador/Verificador, conservando `LLM_STUDENT_PRODUCTION_APPROVED=false` y `LANGSMITH_TRACING=false`.
   - Cabeceras HTTP informativas (no alteran el JSON): `X-TuRumbo-IA-Modo` (`determinista` / `ollama_local` / `externo_sintetico`) y `X-TuRumbo-IA-Origen` (`llm` / `llm_sanitizado` / `determinista` / `respaldo`).
 - Sin los CSV en `data/`, la API arranca igual pero los endpoints de orientación responden HTTP `503`.
 

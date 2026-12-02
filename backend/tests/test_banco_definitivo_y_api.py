@@ -449,3 +449,93 @@ def test_verificador_no_marca_falso_positivo_si_un_nombre_es_subcadena_de_otro()
     rev = Verificador().verificar(perfil, objs, textos, repositorio=cat)
     assert rev.aprobado is True, rev.errores
 
+
+def test_verificador_acepta_mencion_fiel_de_requisito_del_catalogo():
+    from app.agentes.verificador import Verificador
+    from app.modelos import Carrera, Perfil, Razon, Textos
+
+    cat, _, _ = _catalogo_y_banco_sinteticos()
+    datos = cat.obtener(["SINT-01", "SINT-02", "SINT-03"])
+    perfil = Perfil(intereses=["crear prototipos"])
+    carreras = [
+        Carrera(carrera_id="SINT-01", ranking=1, puntaje=0.9, datos_catalogo=datos["SINT-01"], evidencias=["Intereses en común: crear prototipos"]),
+        Carrera(carrera_id="SINT-02", ranking=2, puntaje=0.4, datos_catalogo=datos["SINT-02"], evidencias=["Alternativa para explorar: sin coincidencias"], opcion_para_explorar=True),
+        Carrera(carrera_id="SINT-03", ranking=3, puntaje=0.3, datos_catalogo=datos["SINT-03"], evidencias=["Alternativa para explorar: sin coincidencias"], opcion_para_explorar=True),
+    ]
+    textos = Textos(
+        explicaciones=[
+            Razon(carrera_id="SINT-01", por_que_tu="Conecta con tu interés por crear prototipos.", siguiente_paso="Revisa el requisito de ingreso con tu familia."),
+            Razon(carrera_id="SINT-02", por_que_tu="Faltan evidencias de afinidad; es una opción para explorar.", siguiente_paso="Revisa sus cursos."),
+            Razon(carrera_id="SINT-03", por_que_tu="Faltan evidencias de afinidad; es una opción para explorar.", siguiente_paso="Consulta su plan."),
+        ],
+        respuesta_preocupacion="Compara opciones con calma.",
+        familia="Conversen sobre estas alternativas.",
+    )
+    rev = Verificador().verificar(perfil, carreras, textos, repositorio=cat)
+    assert rev.aprobado is True, rev.errores
+
+
+def test_configuracion_por_agente_groq_y_bloqueo_externo_con_banco_definitivo(monkeypatch, tmp_path):
+    from app.proveedores import combinar_entorno_externo_seguro
+
+    env_seg = tmp_path / ".env"
+    env_seg.write_text("GROQ_API_KEY=clave-ficticia-test\nLANGSMITH_TRACING=true\n", encoding="utf-8")
+
+    # Bloquea modo estudiantes reales
+    with pytest.raises(ValueError):
+        combinar_entorno_externo_seguro(
+            env_seg,
+            overrides={"LLM_OPERATION_MODE": "produccion_estudiantes"},
+        )
+    with pytest.raises(ValueError):
+        combinar_entorno_externo_seguro(
+            env_seg,
+            overrides={"LLM_STUDENT_PRODUCTION_APPROVED": "true"},
+        )
+
+    combinado = combinar_entorno_externo_seguro(
+        env_seg,
+        overrides={
+            "LLM_EXTERNAL_APPROVED": "true",
+            "LLM_OPERATION_MODE": "pruebas_sinteticas",
+            "LLM_PROVIDER": "groq",
+            "GROQ_MODEL": "openai/gpt-oss-120b",
+            "LLM_ENTREVISTADOR_MODEL": "openai/gpt-oss-120b",
+            "LLM_ANALISTA_MODEL": "openai/gpt-oss-120b",
+            "LLM_EXPLICADOR_MODEL": "qwen/qwen3.8-27b",
+            "LLM_VERIFICADOR_MODEL": "qwen/qwen3.8-27b",
+            "LLM_APPROVED_MODELS": '{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"]}',
+        },
+    )
+    assert combinado["LANGSMITH_TRACING"] == "false"
+    assert combinado["LANGCHAIN_TRACING_V2"] == "false"
+    assert combinado["LLM_STUDENT_PRODUCTION_APPROVED"] == "false"
+
+    catalogo, banco_demo, vocab = _catalogo_y_banco_sinteticos()
+    modelos_creados: list[tuple[str, str | None]] = []
+
+    def fabrica(config: LLMConfig):
+        modelos_creados.append((config.model, config.base_url))
+        return LLMClient(config, _TransporteStub([]))
+
+    flujo = crear_orientacion_externa_sintetica(
+        catalogo,
+        vocabulario=vocab,
+        opciones=banco_demo.mapa_opciones(),
+        env=combinado,
+        fabrica=fabrica,
+    )
+    assert modelos_creados == [
+        ("openai/gpt-oss-120b", "https://api.groq.com/openai/v1"),
+        ("openai/gpt-oss-120b", "https://api.groq.com/openai/v1"),
+        ("qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
+        ("qwen/qwen3.8-27b", "https://api.groq.com/openai/v1"),
+    ]
+    assert flujo.entrevistador is not flujo.analista.entrevistador
+
+    # Banco definitivo (demostracion=False) bloquea arranque de externo_sintetico en FastAPI (HTTP 503)
+    monkeypatch.setenv("TURUMBO_BANCO_PREGUNTAS", str(RUTA_BANCO_POR_DEFECTO))
+    with TestClient(crear_app(modo_ia="externo_sintetico")) as c:
+        assert c.get("/api/salud").json() == {"estado": "ok", "orientacion_disponible": False, "demo_disponible": False}
+        assert c.post("/api/conversaciones").status_code == 503
+

@@ -209,10 +209,21 @@ def _clasificar_intencion_local(texto: str, opciones: list[str]) -> tuple[str, s
 
 
 def _es_endpoint_ollama_local(llm: Any) -> bool:
-    base = str(getattr(getattr(llm, "config", None), "base_url", "") or "").lower()
+    nodo = getattr(llm, "principal", llm)
+    cfg = getattr(nodo, "config", None)
+    base = str(getattr(cfg, "base_url", "") or "").lower()
     return ("127.0.0.1:11434" in base or "localhost:11434" in base) and bool(
-        getattr(getattr(llm, "config", None), "supports_json_mode", True)
+        getattr(cfg, "supports_json_mode", True)
     )
+
+
+def _soporta_json_schema_estricto(llm: Any) -> bool:
+    if _es_endpoint_ollama_local(llm):
+        return True
+    nodo = getattr(llm, "principal", llm)
+    cfg = getattr(nodo, "config", None)
+    base = str(getattr(cfg, "base_url", "") or "").lower()
+    return "api.groq.com" in base and bool(getattr(cfg, "supports_json_mode", True))
 
 
 class Entrevistador:
@@ -318,7 +329,7 @@ class Entrevistador:
             if incluir_detalle:
                 return {**alerta, "retirar_etiquetas": [], "intencion": "responder"}
             return alerta
-        schema_arg = ESQUEMA_REACCION_JSON if (_es_endpoint_ollama_local(self.llm) and not incluir_detalle) else None
+        schema_arg = ESQUEMA_REACCION_JSON if (_soporta_json_schema_estricto(self.llm) and not incluir_detalle) else None
         valido_previo = {"error_validacion": False}
 
         def validar(payload):
@@ -372,7 +383,7 @@ class Entrevistador:
             if incluir_detalle:
                 return {**alerta, "retirar_etiquetas": [], "intencion": "responder"}
             return alerta
-        schema_arg = ESQUEMA_REACCION_JSON if (_es_endpoint_ollama_local(self.llm) and not incluir_detalle) else None
+        schema_arg = ESQUEMA_REACCION_JSON if (_soporta_json_schema_estricto(self.llm) and not incluir_detalle) else None
         valido_previo = {"error_validacion": False}
 
         def validar(payload):
@@ -697,7 +708,7 @@ class Entrevistador:
                 ultimo_error_validacion["motivo"] = f"{type(exc).__name__}: {exc}"
                 raise
 
-        schema_arg = ESQUEMA_CONVERSACION_JSON if _es_endpoint_ollama_local(self.llm) else None
+        schema_arg = ESQUEMA_CONVERSACION_JSON if _soporta_json_schema_estricto(self.llm) else None
         try:
             kwargs_llamada: dict[str, Any] = {"validator": validar, "temperature": 0.2}
             if schema_arg is not None:

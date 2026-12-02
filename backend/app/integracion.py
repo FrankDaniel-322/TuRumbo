@@ -19,6 +19,7 @@ from app.proveedores import (
     OLLAMA_BASE_LOCAL,
     crear_cliente_externo_configurado,
     crear_cliente_ollama_local,
+    crear_cliente_para_agente,
     inspeccionar_ollama_local,
 )
 from app.vocabulario import Vocabulario
@@ -118,26 +119,44 @@ def crear_orientacion_externa_sintetica(
     env=None,
     fabrica=LLMClient,
     autorizar_redaccion: bool = True,
+    autorizar_verificador_llm: bool = True,
     global_timeout_seconds: float = 30.0,
+    max_llamadas: int | None = None,
 ):
     """Construye flujo con proveedor externo exclusivamente sobre fixtures sintéticas sin Manantial."""
     if isinstance(catalogo_sintetico, CatalogoCSV):
         raise ValueError("Proveedores externos bloqueados para catálogos CSV de Manantial")
     vocab = _enriquecer_vocabulario(vocabulario, opciones)
-    cliente = llm_cliente or crear_cliente_externo_configurado(
-        proveedor=proveedor,
-        modelo=modelo,
-        env=env,
-        solo_sintetico=True,
-        fabrica=fabrica,
-    )
-    entrevistador = Entrevistador(cliente, vocab.intereses)
+    if llm_cliente is not None:
+        ent_chat = Entrevistador(llm_cliente, vocab.intereses)
+        ent_analista = ent_chat
+        cli_exp = llm_cliente
+        cli_ver = llm_cliente
+    elif proveedor is not None or modelo is not None:
+        cliente = crear_cliente_externo_configurado(
+            proveedor=proveedor,
+            modelo=modelo,
+            env=env,
+            solo_sintetico=True,
+            fabrica=fabrica,
+        )
+        ent_chat = Entrevistador(cliente, vocab.intereses)
+        ent_analista = ent_chat
+        cli_exp = cliente
+        cli_ver = cliente
+    else:
+        ent_chat = Entrevistador(crear_cliente_para_agente("entrevistador", env, fabrica=fabrica), vocab.intereses)
+        ent_analista = Entrevistador(crear_cliente_para_agente("analista", env, fabrica=fabrica), vocab.intereses)
+        cli_exp = crear_cliente_para_agente("explicador", env, fabrica=fabrica)
+        cli_ver = crear_cliente_para_agente("verificador", env, fabrica=fabrica)
+
     return Orquestador(
-        Analista(vocab, entrevistador, opciones=opciones, regiones=MAPA_REGIONES),
+        Analista(vocab, ent_analista, opciones=opciones, regiones=MAPA_REGIONES),
         Buscador(catalogo_sintetico),
-        Explicador(cliente, autorizar_envio=bool(autorizar_redaccion)),
-        Verificador(cliente, autorizar_envio=bool(autorizar_redaccion)),
+        Explicador(cli_exp, autorizar_envio=bool(autorizar_redaccion)),
+        Verificador(cli_ver, autorizar_envio=bool(autorizar_redaccion and autorizar_verificador_llm)),
         repositorio=catalogo_sintetico,
-        entrevistador=entrevistador,
+        entrevistador=ent_chat,
         segundos=global_timeout_seconds,
+        max_llamadas=max_llamadas,
     )

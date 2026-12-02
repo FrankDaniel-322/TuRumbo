@@ -171,12 +171,12 @@ def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
         for campo in ('API_KEY','BASE_URL','MODEL'):
             values.pop('LLM_'+campo,None)
     for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY','SUPPORTS_JSON_MODE','MAX_OUTPUT_TOKENS','TIMEOUT_SECONDS'):
-        if prefijo+campo in origen:
+        if (origen.get(prefijo + campo) or '').strip():
             values['LLM_'+campo]=origen[prefijo+campo]
     # El fallback por agente también es explícito; no hereda otro destino sin aviso.
     for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY'):
         values.pop('LLM_FALLBACK_'+campo,None)
-        if prefijo+'FALLBACK_'+campo in origen:
+        if (origen.get(prefijo + 'FALLBACK_' + campo) or '').strip():
             values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
     return crear_cliente_aprobado(values,fabrica=fabrica)
 
@@ -293,3 +293,33 @@ def crear_cliente_externo_configurado(
     if values.get("LLM_EXTERNAL_APPROVED", "").strip().lower() != "true":
         raise ValueError("No hay aprobación para un proveedor externo")
     return crear_cliente_aprobado(values, fabrica=fabrica)
+
+
+def combinar_entorno_externo_seguro(
+    ruta_env,
+    *,
+    overrides: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Combina backend/.env en memoria sin imprimir valores ni heredar tracing o modo estudiantes."""
+    import io
+    from pathlib import Path
+    from dotenv import dotenv_values
+
+    valores: dict[str, str] = {}
+    ruta = Path(ruta_env)
+    if ruta.exists():
+        crudo = dotenv_values(stream=io.StringIO(ruta.read_text(encoding="utf-8-sig")), interpolate=False)
+        valores.update({k: v for k, v in crudo.items() if v is not None})
+    for k, v in (overrides if overrides is not None else os.environ).items():
+        if v is not None:
+            valores[k] = v
+    valores["LANGSMITH_TRACING"] = "false"
+    valores["LANGCHAIN_TRACING_V2"] = "false"
+    if (valores.get("LLM_OPERATION_MODE") or "").strip().lower() == "produccion_estudiantes":
+        raise ValueError("Proveedores externos prohibidos para estudiantes reales")
+    if (valores.get("LLM_STUDENT_PRODUCTION_APPROVED") or "").strip().lower() == "true":
+        raise ValueError("Producción externa con estudiantes no autorizada")
+    valores.setdefault("LLM_OPERATION_MODE", "pruebas_sinteticas")
+    valores["LLM_STUDENT_PRODUCTION_APPROVED"] = "false"
+    valores["LLM_STUDENT_ELIGIBLE_PROVIDERS"] = "[]"
+    return valores
