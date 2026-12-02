@@ -35,3 +35,7 @@ Ante errores permanentes (400, 401, 403, 404, 422), `ClienteConAlternativa` **no
 2. Confirmar condiciones legales de mayoría de edad, consentimiento parental (menores de 18 años en Perú) y política de retención cero o mínima de datos.
 3. Configurar presupuesto máximo, alertas de consumo y cuotas RPM/TPM acordes a la concurrencia prevista.
 4. Ejecutar el benchmark independiente con **datos sintéticos únicamente** (nunca enviar los CSV originales de Manantial ni datos de menores a proveedores no autorizados).
+
+Configuración ejecutable de Groq y OpenRouter, sin cambiar la integración local:
+[benchmarks-proveedores.md](benchmarks-proveedores.md). Incluye plantillas con
+credenciales vacías y una prueba simulada que no abre archivos de entorno.

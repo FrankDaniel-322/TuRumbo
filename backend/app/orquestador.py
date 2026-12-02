@@ -23,6 +23,7 @@ class Orquestador:
         entrevistador=None,
         repositorio=None,
         concurrencia=16,
+        permitir_prompts_experimentales=False,
     ):
         segundos = float(os.environ.get('LLM_GLOBAL_TIMEOUT_SECONDS', '30')) if segundos is None else segundos
         max_llamadas = int(os.environ.get('LLM_GLOBAL_MAX_CALLS', '6')) if max_llamadas is None else max_llamadas
@@ -32,6 +33,7 @@ class Orquestador:
         self.explicador, self.verificador = explicador, verificador
         self.entrevistador = entrevistador or getattr(analista, 'entrevistador', None)
         self.segundos, self.max_llamadas = segundos, max_llamadas
+        self.permitir_prompts_experimentales = permitir_prompts_experimentales
         self.repositorio = repositorio or CatalogoEnMemoria(catalogo or {})
         self._admision = asyncio.Semaphore(concurrencia)
         self.grafo = crear_grafo(self)

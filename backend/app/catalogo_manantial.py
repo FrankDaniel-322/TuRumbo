@@ -14,6 +14,10 @@ RUTA_CARRERAS = RAIZ / "data" / "manantial-carreras.csv"
 RUTA_PERFILES = RAIZ / "data" / "manantial-perfiles.csv"
 
 MESES_POR_ANIO = 10  # supuesto: 2 ciclos de 5 meses. Es una estimación, no un dato del CSV.
+NOTA_COSTO_TOTAL = (
+    f"Estimación referencial: pensión mensual × {MESES_POR_ANIO} meses por año × años de duración. "
+    "Solo considera pensiones; no incluye matrícula, materiales ni otros gastos."
+)
 
 # Fortalezas canónicas (guía de desarrollo, sección 8.1).
 FORTALEZAS = [
@@ -58,8 +62,12 @@ def convertir_carrera(fila: dict) -> tuple[str, dict]:
         "salidas_laborales": fila["salidas_laborales"],
         # Derivados (documentados en la guía, sección 5):
         "opcion_publica_o_gratuita": pmin == 0,
+        # Costos totales: ESTIMACIONES, no datos del CSV.
         "costo_total_min_est": pmin * MESES_POR_ANIO * anios,
         "costo_total_max_est": pmax * MESES_POR_ANIO * anios,
+        "costo_total_es_estimado": True,
+        "supuesto_meses_por_anio": MESES_POR_ANIO,
+        "nota_costo_total": NOTA_COSTO_TOTAL,
         "admision_muy_competitiva": "muy competitivo" in requisitos,
         "pide_prueba_aptitud": "aptitud" in requisitos,
         "pide_examen_medico": "examen médico" in requisitos,

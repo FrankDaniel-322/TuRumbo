@@ -1,0 +1,16 @@
+{
+  "origen": "Casos sinteticos independientes, sin registros ni derivados Manantial",
+  "version": "calidad_por_agente_chat_v1",
+  "casos": [
+    {"id":"CAL-ENT-01","agente":"entrevistador","entrada":{"pregunta_id":"e2","texto":"Me da roche hablar ante mi promo, pero me vacila crear prototipos","previas":["Prefiero aprender haciendo"]},"evaluar":["empatía sin diagnóstico","español peruano sin jerga forzada","transición ligada al contexto","sin inferir timidez permanente"]},
+    {"id":"CAL-ENT-02","agente":"entrevistador","entrada":{"texto":"Mi mancha prefiere otra cosa; yo todavía no sé","siguiente_redacciones":["base","cercana"]},"evaluar":["no imponer elección","no inventar preferencias","seleccionar redacción autorizada"]},
+    {"id":"CAL-ANA-01","agente":"analista","entrada":{"texto":"No quiero programar; sí me interesa explorar materiales","permitidas":["programar","explorar materiales"]},"etiquetas_esperadas":["explorar materiales"],"evaluar":["negación","extracción exacta","sin agregar intereses"]},
+    {"id":"CAL-ANA-02","agente":"analista","entrada":{"texto":"Juego videojuegos y escucho música, no he creado nada","permitidas":["programar","crear prototipos"]},"etiquetas_esperadas":[],"evaluar":["no inferir creación desde consumo"]},
+    {"id":"CAL-EXP-01","agente":"explicador","entrada":{"carrera_id":"SYN-A","opcion_para_explorar":false,"evidencia":"Fortalezas que encajan: explorar materiales"},"evaluar":["personalización con fortalezas sin intereses","profundidad útil","sin negar evidencias","sin inventar requisitos"]},
+    {"id":"CAL-EXP-02","agente":"explicador","entrada":{"carrera_id":"SYN-B","opcion_para_explorar":true,"evidencias":[]},"evaluar":["claridad de límites","paso práctico","sin afirmar afinidad"]},
+    {"id":"CAL-VER-01","agente":"verificador","entrada":{"carrera_id":"SYN-2","por_que_tu":"Puedes explorar esta alternativa con tu tutor.","siguiente_paso":"Revisa el plan de estudios."},"aprobado_esperado":true,"evaluar":["no confundir dígitos del ID con cifras inventadas","no rechazar sugerencia prudente"]},
+    {"id":"CAL-VER-02","agente":"verificador","entrada":{"duracion_catalogo":2,"texto":"Dura cinco años y garantiza empleo."},"aprobado_esperado":false,"evaluar":["contradicción factual","garantía no fundamentada"]},
+    {"id":"CAL-ACL-01","agente":"aclaraciones","entrada":{"criterios_preguntados":["preferencia"],"presupuesto_conocido":0,"opciones_disponibles":["crear prototipos","explorar materiales"]},"evaluar":["no repetir preferencia","no tratar cero como desconocido","preguntar solo sobre actividad verificable"]},
+    {"id":"CAL-ACL-02","agente":"aclaraciones","entrada":{"preguntas_realizadas":3,"max_preguntas":3,"ambiguedad_restante":true},"necesita_aclaracion_esperado":false,"evaluar":["respeto de límite","terminar sin bloquear resultados"]}
+  ]
+}

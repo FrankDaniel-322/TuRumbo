@@ -31,8 +31,9 @@ def crear_demo(modo='aprobacion'):
     if modo not in ('aprobacion', 'correccion', 'respaldo'):
         raise ValueError('Escenario simulado desconocido')
     llm = LLMClient(LLMConfig('simulado', 'sin-clave-real'), TransporteEscenario(modo))
-    flujo, _ = construir_demo(llm)
+    flujo, _ = construir_demo(llm, permitir_prompts_experimentales=True)
     flujo.entrevistador = Entrevistador(llm, {'crear prototipos'})
+    flujo.analista.entrevistador = flujo.entrevistador
     return flujo
 
 

@@ -1,8 +1,9 @@
 """Estado efímero por petición; sin conversaciones ni memoria entre ejecuciones."""
-from dataclasses import dataclass, field
 from threading import Event
 from typing import Literal
 from typing_extensions import TypedDict
+from pydantic import PrivateAttr
+from .configuracion import PromptsStudio
 
 
 class EntradaGrafo(TypedDict):
@@ -30,7 +31,10 @@ class Estado(EntradaGrafo, total=False):
     nodos: list[str]
 
 
-@dataclass
-class Contexto:
-    # No es estado serializado ni checkpoint; solo comunica cancelación al worker.
-    cancelacion: Event = field(default_factory=Event)
+class Contexto(PromptsStudio):
+    # El evento no aparece en el JSON/schema de Studio ni en checkpoints.
+    _cancelacion: Event = PrivateAttr(default_factory=Event)
+
+    @property
+    def cancelacion(self) -> Event:
+        return self._cancelacion

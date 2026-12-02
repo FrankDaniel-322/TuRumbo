@@ -8,7 +8,7 @@ import re
 from dataclasses import replace
 from typing import Mapping
 
-from app.llm import LLMClient, LLMConfig, LLMUnavailableError
+from app.llm import LLMClient, LLMConfig, LLMUnavailableError, credencial_proveedor
 
 BASES = {
     "groq": "https://api.groq.com/openai/v1",
@@ -133,10 +133,8 @@ def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
     def construir(prefijo: str) -> LLMConfig:
         proveedor = values.get(prefijo + "PROVIDER", "").strip().lower()
         _validar_modo_operacion(values, proveedor)
-        modelo = values.get(prefijo + "MODEL") or (config.model if prefijo == "LLM_" else "")
-        clave = values.get(prefijo + "API_KEY") or (config.api_key if prefijo == "LLM_" else "")
-        if not clave and proveedor == "bedrock":
-            clave = values.get("AWS_BEARER_TOKEN_BEDROCK", "")
+        modelo = values.get(prefijo + "MODEL") or values.get(proveedor.upper() + '_MODEL', '')
+        clave = credencial_proveedor(values, proveedor, prefijo)
         aprobados = permitidos.get(proveedor, [])
         if proveedor not in BASES or not isinstance(aprobados, list) or modelo not in aprobados or not clave:
             raise ValueError("Proveedor o modelo no aprobado, o credencial ausente")
@@ -151,3 +149,25 @@ def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
     principal = construir("LLM_")
     alternativa = construir("LLM_FALLBACK_") if values.get("LLM_FALLBACK_PROVIDER") else None
     return ClienteConAlternativa(fabrica(principal), fabrica(alternativa) if alternativa else None)
+
+
+def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
+    """Selección independiente; conserva aprobaciones globales y no lee archivos."""
+    if agente not in ('entrevistador','analista','explicador','verificador','aclaraciones'):
+        raise ValueError('Agente no permitido')
+    origen=os.environ if env is None else env
+    values=dict(origen)
+    prefijo='LLM_'+agente.upper()+'_'
+    proveedor=origen.get(prefijo+'PROVIDER')
+    if proveedor and proveedor!=origen.get('LLM_PROVIDER'):
+        for campo in ('API_KEY','BASE_URL','MODEL'):
+            values.pop('LLM_'+campo,None)
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY','SUPPORTS_JSON_MODE','MAX_OUTPUT_TOKENS','TIMEOUT_SECONDS'):
+        if prefijo+campo in origen:
+            values['LLM_'+campo]=origen[prefijo+campo]
+    # El fallback por agente también es explícito; no hereda otro destino sin aviso.
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY'):
+        values.pop('LLM_FALLBACK_'+campo,None)
+        if prefijo+'FALLBACK_'+campo in origen:
+            values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
+    return crear_cliente_aprobado(values,fabrica=fabrica)

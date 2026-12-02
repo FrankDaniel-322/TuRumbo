@@ -45,6 +45,15 @@ class Verificador:
         if PROHIBIDO.search(lenguaje_norm) or INYECCION.search(lenguaje) or PRIVADO.search(lenguaje):
             errores.append('Afirmación no autorizada o lenguaje inseguro')
         for carrera, razon in zip(recomendaciones, textos.explicaciones):
+            razon_norm = normalizar(razon.por_que_tu)
+            if carrera.opcion_para_explorar and re.search(
+                r'tu interes por|coincidencias con tus fortalezas|encaja contigo|tienes afinidad', razon_norm
+            ):
+                errores.append('La explicación afirma afinidad en una opción marcada para explorar')
+            if not carrera.opcion_para_explorar and any(
+                e.startswith(('Intereses en común: ', 'Fortalezas que encajan: ')) for e in carrera.evidencias
+            ) and 'faltan evidencias de afinidad' in razon_norm:
+                errores.append('La explicación niega las evidencias de afinidad del Buscador')
             if not carrera.evidencias and 'afinidad' in normalizar(razon.por_que_tu) and 'faltan' not in normalizar(razon.por_que_tu):
                 errores.append('Afinidad sin evidencia')
         if errores:
@@ -58,24 +67,24 @@ class Verificador:
             resultado.aprobado = False
         return resultado
 
-    def verificar(self, perfil, recomendaciones, textos):
+    def verificar(self, perfil, recomendaciones, textos, *, prompt_sistema=None):
         textos, rechazo = self._validar_local(recomendaciones, textos)
         if rechazo is not None:
             return rechazo
         if self.llm and self.autorizar_envio:
             payload = self.llm.chat_json(
-                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+                PROMPT if prompt_sistema is None else prompt_sistema, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
             )
             return self._finalizar_revision(payload)
         return Revision(aprobado=True)
 
-    async def averificar(self, perfil, recomendaciones, textos):
+    async def averificar(self, perfil, recomendaciones, textos, *, prompt_sistema=None):
         textos, rechazo = self._validar_local(recomendaciones, textos)
         if rechazo is not None:
             return rechazo
         if self.llm and self.autorizar_envio:
             payload = await self.llm.achat_json(
-                PROMPT, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
+                PROMPT if prompt_sistema is None else prompt_sistema, json.dumps(textos.model_dump(), ensure_ascii=False), validator=Revision.model_validate
             )
             return self._finalizar_revision(payload)
         return Revision(aprobado=True)
