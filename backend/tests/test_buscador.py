@@ -7,6 +7,7 @@ from app.agentes.buscador import Buscador
 from app.agentes.verificador import verificar_datos
 from app.catalogo_manantial import (MAPA_REGIONES, RUTA_CARRERAS, RUTA_PERFILES,
                                     cargar_catalogo, vocabulario_manantial)
+from app.conocimiento import CatalogoEnMemoria
 from app.modelos import Perfil
 
 pytestmark = pytest.mark.skipif(
@@ -67,6 +68,21 @@ def test_presupuesto_no_indicado_no_rompe_el_buscador(catalogo):
 def test_notas_faltantes_no_rompen_el_buscador(catalogo):
     perfil = Perfil(intereses=["programar"], notas={})
     assert len(Buscador(catalogo).buscar(perfil)) == 3
+
+
+def test_resultado_no_depende_del_orden_del_csv(catalogo, analista, filas_perfiles):
+    invertido = CatalogoEnMemoria(dict(reversed(list(catalogo.snapshot().items()))))
+    for fila in filas_perfiles:
+        perfil = analista.analizar(adaptar_perfil_csv(fila))
+        normal = [c.carrera_id for c in Buscador(catalogo).buscar(perfil)]
+        al_reves = [c.carrera_id for c in Buscador(invertido).buscar(perfil)]
+        assert normal == al_reves, fila["id"]
+
+
+def test_intereses_desconocidos_se_reportan_como_no_evaluados(analista, catalogo, filas_perfiles):
+    p10 = analista.analizar(adaptar_perfil_csv(filas_perfiles[9]))
+    carreras = Buscador(catalogo).buscar(p10)
+    assert all(any("No evaluado" in e and "intereses" in e for e in c.evidencias) for c in carreras)
 
 
 def test_perfil_sin_intereses_marca_exploracion(catalogo):
