@@ -22,6 +22,18 @@ Adaptado de crear_variables.py. Reglas:
 - Los datos derivados del catálogo (costos estimados, alertas) los calcula
   `catalogo_manantial.convertir_carrera`, para que datos_catalogo sea idéntico
   al registro del repositorio.
+- Cobertura: proporción del peso total que se pudo evaluar (0 a 1). Bajo
+  UMBRAL_COBERTURA la recomendación se considera con información parcial.
+- Afinidad de intereses en dos sentidos: promedia cuánto de la carrera cubre el
+  estudiante y cuánto de los intereses del estudiante cubre la carrera, para no
+  favorecer a carreras con pocos intereses en el catálogo.
+- Presupuesto: las carreras fuera de presupuesto no se descartan, pero van
+  después de las alcanzables. Pensión mínima S/0 indica que existe una opción
+  pública referencial, no que haya vacante garantizada.
+- Preferencias que el catálogo no puede evaluar (p. ej. ubicación) generan un
+  aviso explícito en lugar de ignorarse en silencio.
+
+Ver docs/cambios-buscador-rol-a.md para el detalle de integración.
 """
 import hashlib
 import re
@@ -36,6 +48,14 @@ PESOS = {"intereses": 0.40, "fortalezas": 0.15, "academico": 0.20,
          "asequibilidad": 0.15, "preferencia": 0.10}
 
 UMBRAL_DIVERSIDAD = 0.10  # diferencia máxima de puntaje para reemplazar por diversidad
+UMBRAL_COBERTURA = 0.70  # por debajo: recomendación con información parcial
+
+# Nombre de cada criterio para el estudiante (qué dato falta).
+DATO_DE_CRITERIO = {"intereses": "intereses", "fortalezas": "fortalezas", "academico": "notas",
+                    "asequibilidad": "presupuesto", "preferencia": "preferencia"}
+
+ETIQUETA_PUBLICA = "existe opción pública referencial (no garantiza vacante)"
+ETIQUETA_FUERA = "fuera de presupuesto"
 
 # Criterios de desempate, en orden. La preferencia explícita del estudiante va primero
 # (decisión del equipo). Solo se usan si todas las carreras empatadas tienen el dato.
@@ -95,7 +115,22 @@ def tipo_preferencia(pref: str | None) -> str | None:
         return "universidad"
     if re.search(r"\b(creativ\w*|arte|artistic\w*)\b", p):
         return "creativa"
-    return None  # "cerca de casa", "no sabe": el catálogo no tiene dato para evaluarla
+    if re.search(r"\b(no se|no sabe|todavia no|aun no|ninguna)\b", p):
+        return "sin_preferencia"
+    if re.search(r"\b(cerca|casa|ciudad|region|mudar\w*|distrito)\b", p):
+        return "ubicacion"  # el catálogo no tiene sedes: no se puede evaluar
+    return None
+
+
+def aviso_preferencia(pref: str | None) -> str | None:
+    """Aviso cuando el estudiante expresó una preferencia que el catálogo no permite evaluar."""
+    tipo = tipo_preferencia(pref)
+    if tipo == "ubicacion":
+        return (f'No pudimos considerar tu preferencia "{pref.strip()}" porque el catálogo '
+                "no tiene datos de sedes ni ubicación.")
+    if pref and pref.strip() and tipo is None:
+        return f'No pudimos considerar tu preferencia "{pref.strip()}" porque no la reconocemos.'
+    return None
 
 
 def ajuste_preferencia(pref: str | None, tecnico: bool, publico: bool, area: str,
@@ -121,9 +156,11 @@ def asequibilidad(presupuesto: float | None, minimo: float, maximo: float) -> tu
         return "presupuesto no indicado", None
     if presupuesto >= maximo:
         return "alcanzable en cualquier institución", 1.0
+    if minimo == 0:
+        return ETIQUETA_PUBLICA, 0.7
     if presupuesto >= minimo:
-        return "alcanzable en opciones públicas o económicas", 0.7
-    return "fuera de presupuesto", 0.0
+        return "alcanzable en opciones económicas", 0.7
+    return ETIQUETA_FUERA, 0.0
 
 
 def _redondear(valor: float | None, cifras: int) -> float | None:
@@ -151,7 +188,9 @@ def cruzar(catalogo: pd.DataFrame, perfil: dict) -> pd.DataFrame:
         notas_clave = {cu: notas[cu] for cu in cursos if notas.get(cu) in NOTA_A_NUMERO}
 
         # None = no evaluado (dato desconocido); 0.0 = evaluado y sin coincidencias.
-        afinidad_i = len(match_i) / len(afines) if (afines and intereses) else None
+        # Dos sentidos: cuánto de la carrera cubre el estudiante y cuánto de él cubre la carrera.
+        afinidad_i = ((len(match_i) / len(afines) + len(match_i) / len(intereses)) / 2
+                      if (afines and intereses) else None)
         afinidad_f = min(len(match_f) / len(afines), 1) if (afines and fortalezas_mapeadas) else None
         academico = (sum(NOTA_A_NUMERO[n] for n in notas_clave.values()) / (4 * len(notas_clave))
                      if notas_clave else None)
@@ -181,6 +220,7 @@ def cruzar(catalogo: pd.DataFrame, perfil: dict) -> pd.DataFrame:
             "puntaje_asequibilidad": s_aseq,
             "ajuste_preferencia": _redondear(s_pref, 2),
             "no_evaluados": "; ".join(no_evaluados),
+            "cobertura": round(peso, 2),
             "puntaje_total": round(puntaje, 3),
         })
     tabla = pd.DataFrame(filas).set_index("carrera_id")
@@ -257,10 +297,14 @@ def seleccionar(x: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             if len(cand):
                 elegidos[-1] = cand.index[0]
     relleno = x[~x.index.isin(elegidos)].index[: 3 - len(elegidos)]
-    # Las carreras con afinidad real van siempre antes que las alternativas para explorar;
-    # dentro de cada bloque, mismo orden que en x (puntaje y desempate).
-    sel = x.loc[sorted(elegidos + list(relleno),
-                       key=lambda i: (not x.loc[i, "con_afinidad"], x.index.get_loc(i)))].copy()
+    # Orden por bloques: afines alcanzables (o sin presupuesto indicado), afines fuera de
+    # presupuesto y, al final, alternativas para explorar. Dentro de cada bloque, el orden de x.
+    def bloque(i):
+        if not x.loc[i, "con_afinidad"]:
+            return 2
+        return 1 if x.loc[i, "puntaje_asequibilidad"] == 0 else 0
+
+    sel = x.loc[sorted(elegidos + list(relleno), key=lambda i: (bloque(i), x.index.get_loc(i)))].copy()
     sel["opcion_para_explorar"] = ~sel["con_afinidad"]
     sel["ranking"] = range(1, len(sel) + 1)
     return x, sel.drop(columns="con_afinidad")

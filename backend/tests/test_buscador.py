@@ -148,3 +148,35 @@ def test_pregunta_no_es_requisito_para_obtener_resultados(analista, catalogo, fi
         assert [c.carrera_id for c in r["carreras"]] == [c.carrera_id for c in buscador.buscar(perfil)]
         if r["pregunta"]:
             assert r["pregunta"]["obligatoria"] is False
+
+
+# --- Recomendaciones aplicadas (ver docs/cambios-buscador-rol-a.md) -------------
+
+def test_p09_empatadas_comparten_nivel(analista, catalogo, filas_perfiles):
+    r = _resultado(analista, catalogo, filas_perfiles, 8)
+    assert r["niveles"]["C17"] == r["niveles"]["C37"] == 1
+    assert [c.ranking for c in r["carreras"]] == [1, 2, 3]
+
+
+def test_resultado_incluye_cobertura_y_avisos(analista, catalogo, filas_perfiles):
+    buscador = Buscador(catalogo)
+    for fila in filas_perfiles:
+        r = buscador.buscar_con_pregunta(analista.analizar(adaptar_perfil_csv(fila)))
+        ids = [c.carrera_id for c in r["carreras"]]
+        assert set(r["cobertura"]) == set(r["niveles"]) == set(ids)
+        assert all(0 < v <= 1 for v in r["cobertura"].values())
+        for c in r["carreras"]:
+            assert any(e.startswith("Cobertura de datos:") for e in c.evidencias)
+        assert r["informacion_parcial"] == (min(r["cobertura"].values()) < 0.70)
+        assert r["informacion_parcial"] == any("información parcial" in a for a in r["avisos"])
+
+
+def test_perfil_solo_con_intereses_es_informacion_parcial(catalogo):
+    r = Buscador(catalogo).buscar_con_pregunta(Perfil(intereses=["programar"]))
+    assert r["informacion_parcial"] is True
+    assert {"notas", "presupuesto"} <= set(r["datos_faltantes"])
+
+
+def test_preferencia_cerca_de_casa_avisa_que_no_se_evaluo(catalogo):
+    r = Buscador(catalogo).buscar_con_pregunta(Perfil(intereses=["programar"], preferencia="estudiar cerca de casa"))
+    assert any("estudiar cerca de casa" in a and "ubicación" in a for a in r["avisos"])
