@@ -11,9 +11,11 @@ from app.modelos import Modelo, Perfil, Carrera
 from app.contrato_publico import orientacion_publica
 from app.agentes.explicador import Explicador
 from app.agentes.verificador import Verificador, verificar_datos
+from app.motor_afinidad import tipo_preferencia
 from app.seguridad import validar_texto
 
 MAX_PREGUNTAS_ACLARACION = 3
+TIPOS_DE_PREFERENCIA = {'tecnica', 'universidad', 'universidad_publica'}  # ya distinguen técnica/universitaria
 
 
 def limite_configurado(valor=None):
@@ -247,8 +249,11 @@ def diagnostico_desde_buscador(buscador):
             if sum(1 for v in niveles.values() if v == 1) >= 2:
                 motivo_preferencia = 'empate'
         datos = [c.datos_catalogo for c in carreras]
+        # La preferencia solo desempata si ya es un tipo de carrera; "pública o con beca",
+        # ubicación o vacía no distinguen entre técnica y universitaria: se pregunta.
+        preferencia_de_tipo = tipo_preferencia(perfil.preferencia) in TIPOS_DE_PREFERENCIA
         candidatos = [
-            ('preferencia', motivo_preferencia, not perfil.preferencia,
+            ('preferencia', motivo_preferencia, not preferencia_de_tipo,
              sorted({TIPOS[d['tipo']] for d in datos if d.get('tipo') in TIPOS})),
             ('intereses', 'informacion_insuficiente', not perfil.intereses,
              sorted({t.strip() for d in datos for t in str(d.get('intereses_afines', '')).split(';') if t.strip()})),
