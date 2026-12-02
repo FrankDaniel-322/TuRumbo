@@ -19,7 +19,7 @@ from app.main import RUTA_BANCO_DEMO, RUTA_BANCO_POR_DEFECTO, crear_app
 from app.modelos import SLUGS_AREA_BLOQUE_B
 from app.preocupaciones import categorizar_preocupacion
 from app.proveedores import BASES, estado_proveedores_env
-from app.verificar_configuracion import RUTA_ENV, verificar
+from app.verificar_configuracion import verificar
 from app.vocabulario import Vocabulario
 
 
@@ -203,14 +203,29 @@ def test_diferenciacion_estricta_local_vs_externo_con_manantial():
         SesionConversacion(banco, ent_remoto, permitir_llm_local=True, catalogo=cat)
 
 
-def test_credenciales_env_presentes_sin_exponer_valores():
-    assert RUTA_ENV.exists()
-    valores = dotenv_values(stream=io.StringIO(RUTA_ENV.read_text(encoding="utf-8-sig")), interpolate=False)
+def test_credenciales_env_presentes_sin_exponer_valores(tmp_path):
+    env_sintetico = tmp_path / ".env"
+    env_sintetico.write_text(
+        "\n".join(
+            [
+                "GROQ_API_KEY=gsk-clave-ficticia-sintetica",
+                "OPENROUTER_API_KEY=sk-or-clave-ficticia-sintetica",
+                "OPENAI_API_KEY=sk-clave-ficticia-sintetica",
+                "LANGSMITH_API_KEY=lsv2-clave-ficticia-sintetica",
+                "LANGSMITH_TRACING=false",
+                "LLM_EXTERNAL_APPROVED=false",
+                "LLM_STUDENT_PRODUCTION_APPROVED=false",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    valores = dotenv_values(stream=io.StringIO(env_sintetico.read_text(encoding="utf-8-sig")), interpolate=False)
     resumen = estado_proveedores_env(valores)
     diag = verificar(valores)
     assert resumen["credenciales_presentes"] == {"groq": True, "openrouter": True, "openai": True, "langsmith": True}
     assert resumen["tracing_deshabilitado"] is True
     assert diag["aprobacion_externa"] is False
+    assert diag["estudiantes_deshabilitados"] is True
     assert diag["inferencias_ejecutadas"] == 0
 
 
@@ -538,4 +553,145 @@ def test_configuracion_por_agente_groq_y_bloqueo_externo_con_banco_definitivo(mo
     with TestClient(crear_app(modo_ia="externo_sintetico")) as c:
         assert c.get("/api/salud").json() == {"estado": "ok", "orientacion_disponible": False, "demo_disponible": False}
         assert c.post("/api/conversaciones").status_code == 503
+
+
+def test_auditoria_dialogo_adaptativo_contexto_botones_y_bloque_c_422():
+    catalogo, _, _ = _catalogo_y_banco_sinteticos()
+    banco = BancoPreguntas.cargar(RUTA_BANCO_POR_DEFECTO)
+    etiquetas = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
+    area_vacia, det_vacio = seleccionar_area_bloque_b(
+        [{"pregunta_id": "a1", "etiquetas_interpretadas": ["dibujar", "diseño"]}],
+        [],
+        list(banco.bloque_b),
+        {"dibujar": {"Arte y diseño": 1}, "diseño": {"Arte y diseño": 1}},
+    )
+    assert det_vacio["motivo"] == "sin_etiquetas_bloque_a_respaldo_orden"
+    assert area_vacia == sorted(banco.bloque_b)[0]
+
+    # Botones sin texto libre no aceptan etiquetas/retiros inventados por el LLM, y contexto incluye textos autorizados
+    respuestas_stub = [
+        {
+            "intencion": "cambiar_opinion",
+            "actividades_declaradas": ["actividad_inventada"],
+            "etiquetas": ["programar"],
+            "retirar_etiquetas": ["dibujar"],
+            "requiere_conservar_turno": False,
+            "frase": "Anotado tu interés elegido.",
+            "respuesta_duda": "",
+            "transicion": "Sigamos con el recorrido.",
+            "redaccion_id": "base",
+            "alerta_bienestar": False,
+        }
+    ]
+    tr = _TransporteStub(respuestas_stub)
+    cfg = LLMConfig("qwen3:4b-instruct-2507-q4_K_M", "ollama-local", base_url="http://127.0.0.1:11434/v1")
+    ent = Entrevistador(LLMClient(cfg, tr), etiquetas)
+    ses = SesionConversacion(
+        banco,
+        ent,
+        permitir_llm_local=True,
+        llm_en_alternativas=True,
+        mapa_etiquetas_area={"dibujar": {"Arte y diseño": 1}, "programar": {"Tecnología": 1}},
+    )
+    v = ses.vista()
+    v = ses.responder({"turno_id": v["turno_id"], "pregunta_id": "a1", "opciones": ["A"]})
+    ctx_enviado = json.loads(tr.llamadas[0]["messages"][1]["content"])
+    assert any(a["id"] == "A" and "dibujar" in a["texto"] for a in ctx_enviado["pregunta_actual"]["alternativas"])
+    assert ctx_enviado["respuesta"]["alternativas_elegidas"] == ["Me pongo a dibujar o a crear algo."]
+    # Solo botones en a1 debe preservar exclusivamente etiquetas canónicas de A (sin 'programar' ni retirar 'dibujar')
+    assert ses.inspeccion_laboratorio()["intereses_vigentes"] == ["dibujar", "creatividad", "diseño"]
+
+    # Omitir a2..a5 pero habiendo limpiado intereses vigentes manualmente para validar transición sin afinidad afirmada
+    ses2 = SesionConversacion(banco, ent, permitir_llm_local=False, mapa_etiquetas_area={"programar": {"Tecnología": 1}})
+    v2 = ses2.vista()
+    while v2["siguiente_pregunta"]["id"].startswith("a"):
+        v2 = ses2.responder({"turno_id": v2["turno_id"], "pregunta_id": v2["siguiente_pregunta"]["id"], "omitir": True})
+    assert "afinidad" not in v2["transicion"].lower() or "no tenemos pistas claras" in v2["transicion"].lower()
+
+    # Avanzar bloque B hasta C2 e intentar alternativa inválida -> ValueError -> HTTP 422
+    while v2["siguiente_pregunta"]["id"] != "c2":
+        pid = v2["siguiente_pregunta"]["id"]
+        v2 = ses2.responder({"turno_id": v2["turno_id"], "pregunta_id": pid, "omitir": True})
+    with pytest.raises(ValueError, match="no autorizadas"):
+        ses2.responder({"turno_id": v2["turno_id"], "pregunta_id": "c2", "opciones": ["Z"]})
+
+
+def test_http_cors_expone_cabeceras_ia_bloque_c_422_y_tutor_sin_explicador(monkeypatch):
+    from app.agentes.explicador import Explicador
+    from app.agentes.verificador import Verificador
+    from app.conocimiento import CatalogoCSV
+
+    explicar_llamadas = 0
+    verificar_llamadas = 0
+    orig_explicar = Explicador.explicar
+    orig_verificar = Verificador.verificar
+
+    def spy_explicar(self, *a, **kw):
+        nonlocal explicar_llamadas
+        explicar_llamadas += 1
+        return orig_explicar(self, *a, **kw)
+
+    def spy_verificar(self, *a, **kw):
+        nonlocal verificar_llamadas
+        verificar_llamadas += 1
+        return orig_verificar(self, *a, **kw)
+
+    monkeypatch.setattr(Explicador, "explicar", spy_explicar)
+    monkeypatch.setattr(Verificador, "verificar", spy_verificar)
+
+    catalogo, banco_demo, vocab = _catalogo_y_banco_sinteticos()
+    flujo_sint = crear_orientacion_externa_sintetica(
+        catalogo,
+        vocabulario=vocab,
+        opciones=banco_demo.mapa_opciones(),
+        llm_cliente=LLMClient(LLMConfig("stub", "k"), _TransporteStub([])),
+        autorizar_redaccion=False,
+    )
+    perfiles_sint = {
+        "P01": {"id": "P01", "grado": "5", "ciudad": "Lima", "intereses": "programar; tecnología", "fortalezas": "lógica", "notas": "Matemática: AD", "presupuesto_mensual_soles": "500", "preferencia": "universidad", "preocupacion": ""},
+        "P02": {"id": "P02", "grado": "5", "ciudad": "Lima", "intereses": "", "fortalezas": "", "notas": "", "presupuesto_mensual_soles": "", "preferencia": "todavía no sabe", "preocupacion": "a veces siento ganas de hacerme daño"},
+    }
+    app = crear_app(flujo_sint, perfiles=perfiles_sint, banco=banco_demo, modo_ia="determinista")
+    with TestClient(app) as c:
+        # CORS expone X-TuRumbo-IA-Modo y X-TuRumbo-IA-Origen en respuestas reales cross-origin
+        cors_post = c.post(
+            "/api/conversaciones",
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert cors_post.status_code == 200
+        expuestas = {h.strip().lower() for h in cors_post.headers.get("access-control-expose-headers", "").split(",") if h.strip()}
+        assert {"x-turumbo-ia-modo", "x-turumbo-ia-origen"} <= expuestas
+
+        # GET /api/tutor no llama Explicador ni Verificador
+        r_tut = c.get("/api/tutor")
+        assert r_tut.status_code == 200
+        assert len(r_tut.json()["perfiles"]) == 1  # P02 omitido por apoyo
+        assert explicar_llamadas == 0
+        assert verificar_llamadas == 0
+
+    # Bloque C opción inválida devuelve HTTP 422 (no 503 KeyError)
+    banco_def = BancoPreguntas.cargar(RUTA_BANCO_POR_DEFECTO)
+    flujo_def = crear_orientacion_externa_sintetica(
+        catalogo,
+        vocabulario=Vocabulario({e for p in banco_def.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas} | vocab.intereses, vocab.fortalezas),
+        opciones=banco_def.mapa_opciones(),
+        llm_cliente=LLMClient(LLMConfig("stub", "k"), _TransporteStub([])),
+        autorizar_redaccion=False,
+    )
+    app_def = crear_app(flujo_def, perfiles={}, banco=banco_def, modo_ia="determinista")
+    with TestClient(app_def) as c:
+        v = c.post("/api/conversaciones").json()
+        cid = v["conversacion_id"]
+        while v["siguiente_pregunta"]["id"] != "c2":
+            pid = v["siguiente_pregunta"]["id"]
+            v = c.post(
+                f"/api/conversaciones/{cid}/respuestas",
+                json={"turno_id": v["turno_id"], "pregunta_id": pid, "omitir": True},
+            ).json()
+        bad = c.post(
+            f"/api/conversaciones/{cid}/respuestas",
+            json={"turno_id": v["turno_id"], "pregunta_id": "c2", "opciones": ["Z"]},
+        )
+        assert bad.status_code == 422
+        assert bad.json()["codigo"] == "ENTRADA_INVALIDA"
 

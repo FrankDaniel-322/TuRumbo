@@ -159,7 +159,7 @@ def seleccionar_area_bloque_b(
 
     for turno in historial_bloque_a:
         for etiqueta in turno.get("etiquetas_interpretadas") or []:
-            if vigentes and etiqueta not in vigentes:
+            if etiqueta not in vigentes:
                 continue
             conteos = {a: c for a, c in (mapa_etiquetas_area.get(etiqueta) or {}).items() if a in puntajes and c > 0}
             total = sum(conteos.values())
@@ -189,7 +189,7 @@ def seleccionar_area_bloque_b(
     # Desempate: primera área asociada a la respuesta más reciente del Bloque A (a5 -> a1).
     empatadas_set = set(empatadas)
     for turno in reversed(historial_bloque_a):
-        etiquetas_turno = [t for t in (turno.get("etiquetas_interpretadas") or []) if not vigentes or t in vigentes]
+        etiquetas_turno = [t for t in (turno.get("etiquetas_interpretadas") or []) if t in vigentes]
         peso_turno: Counter[str] = Counter()
         for etiqueta in etiquetas_turno:
             conteos = mapa_etiquetas_area.get(etiqueta) or {}
@@ -402,6 +402,7 @@ class SesionConversacion:
             historial_compacto.append(entrada)
 
         textos_p = {"base": p.texto, **{r.id: r.texto for r in p.redacciones}}
+        opciones_map = {o.id: o.texto for o in p.alternativas}
         siguiente_compacto = (
             {
                 "id": siguiente.id,
@@ -414,10 +415,15 @@ class SesionConversacion:
             "banco_demostracion": self._banco.demostracion,
             "historial": historial_compacto,
             "intereses_vigentes": list(self._intereses_vigentes),
-            "pregunta_actual": {"id": p.id, "texto": textos_p[self._redaccion]},
+            "pregunta_actual": {
+                "id": p.id,
+                "texto": textos_p[self._redaccion],
+                "alternativas": [{"id": o.id, "texto": o.texto} for o in p.alternativas],
+            },
             "respuesta": {
                 "pregunta_id": respuesta.pregunta_id,
                 "opciones": list(respuesta.opciones),
+                "alternativas_elegidas": [opciones_map[o] for o in respuesta.opciones if o in opciones_map],
                 "texto_libre": respuesta.texto_libre,
             },
             "siguiente": siguiente_compacto,
@@ -436,6 +442,8 @@ class SesionConversacion:
         self._detalle_area_adaptativa = detalle
         self._recorrido.extend(self._banco.bloque_b[area])
         self._recorrido.extend(self._banco.bloque_c)
+        if detalle.get("motivo") == "sin_etiquetas_bloque_a_respaldo_orden":
+            return f"Aún no tenemos pistas claras de afinidad; exploremos con calma dos preguntas del área de {area}."
         return f"Se nota afinidad con el área de {area}. Profundicemos con dos preguntas más."
 
     def _responder_bloque_c(self, p: PreguntaBase, respuesta: RespuestaChat, opciones: dict[str, OpcionBase]) -> dict:
@@ -468,6 +476,8 @@ class SesionConversacion:
                 raise ValueError("Esta pregunta no acepta notas por curso")
             if not respuesta.omitir and len(respuesta.opciones) != 1:
                 raise ValueError("Selecciona exactamente una alternativa")
+            if any(o not in opciones for o in respuesta.opciones):
+                raise ValueError("Alternativas o modalidad no autorizadas")
             elegidas = [opciones[o].texto for o in respuesta.opciones]
             if not respuesta.omitir:
                 opt = opciones[respuesta.opciones[0]]
@@ -643,14 +653,28 @@ class SesionConversacion:
                 self._trazas_laboratorio.append(traza)
                 return self._vista()
 
-            intencion = voz.get("intencion", "responder")
-            duda = (voz.get("respuesta_duda") or "").strip()
-            retiradas = list(voz.get("retirar_etiquetas") or [])
-            actividades_decl = list(voz.get("actividades_declaradas") or [])
-            no_reconocidos = list(voz.get("no_reconocidos") or [])
-            etiquetas_turno = list(
-                dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
-            )
+            solo_botones = bool(respuesta.opciones) and not texto.strip()
+            if solo_botones:
+                intencion = "responder"
+                duda = ""
+                retiradas = []
+                actividades_decl = []
+                no_reconocidos = []
+                etiquetas_turno = list(dict.fromkeys(e for o in respuesta.opciones for e in opciones[o].etiquetas))
+                traza["intencion_detectada"] = intencion
+                traza["requiere_conservar_turno"] = False
+                traza["actividades_declaradas"] = []
+                traza["etiquetas_validadas"] = list(etiquetas_turno)
+                traza["intereses_no_reconocidos"] = []
+            else:
+                intencion = voz.get("intencion", "responder")
+                duda = (voz.get("respuesta_duda") or "").strip()
+                retiradas = list(voz.get("retirar_etiquetas") or [])
+                actividades_decl = list(voz.get("actividades_declaradas") or [])
+                no_reconocidos = list(voz.get("no_reconocidos") or [])
+                etiquetas_turno = list(
+                    dict.fromkeys([*voz["etiquetas"], *(e for o in respuesta.opciones for e in opciones[o].etiquetas)])
+                )
             self._actualizar_intereses_vigentes(p.id, intencion, etiquetas_turno, retiradas)
             self._registrar_no_reconocidos(no_reconocidos)
             pausas = self._pausas_pregunta.get(p.id, 0)
