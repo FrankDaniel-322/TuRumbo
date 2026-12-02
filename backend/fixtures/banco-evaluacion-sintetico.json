@@ -1,0 +1,302 @@
+{
+  "version": "evaluacion_conversacional_v1",
+  "demostracion": true,
+  "preguntas": [
+    {
+      "id": "e1",
+      "texto": "Tienes una tarde libre de fin de semana sin tareas pendientes. ¿Qué actividad te sale natural empezar primero?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si hoy tuvieras un par de horas libres solo para ti, ¿con cuál de estas cosas te entretendrías más?"
+        },
+        {
+          "id": "practica",
+          "texto": "Pensando en algo concreto para hacer con tus manos o en la compu, ¿qué actividad elegirías probar primero?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "prog",
+          "texto": "Probar código, automatizar algo o armar un minijuego en la computadora.",
+          "etiquetas": ["programar", "videojuegos"]
+        },
+        {
+          "id": "dis",
+          "texto": "Dibujar bocetos, diseñar portadas o editar imágenes y videos cortos.",
+          "etiquetas": ["dibujar", "diseño visual"]
+        },
+        {
+          "id": "const",
+          "texto": "Armar piezas, experimentar con mecanismos o reparar algún aparato.",
+          "etiquetas": ["construir prototipos", "reparar máquinas"]
+        },
+        {
+          "id": "pers",
+          "texto": "Conversar, organizar una actividad o ayudar a alguien con un tema que domina.",
+          "etiquetas": ["ayudar a personas", "organizar proyectos"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e2",
+      "texto": "En una feria escolar con proyecto abierto, ¿qué rol dentro del equipo disfrutarías más?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si te tocara armar un proyecto con compañeros, ¿de qué parte te encargarías con más gusto?"
+        },
+        {
+          "id": "practica",
+          "texto": "Dentro de un trabajo práctico en grupo, ¿qué tarea sentirías más tuya?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "rob",
+          "texto": "Conectar sensores, armar circuitos o probar cómo responde un prototipo físico.",
+          "etiquetas": ["robótica", "armar circuitos"]
+        },
+        {
+          "id": "med",
+          "texto": "Crear la identidad visual, grabar clips y contar la historia del proyecto.",
+          "etiquetas": ["diseño visual", "producción audiovisual"]
+        },
+        {
+          "id": "dat",
+          "texto": "Ordenar encuestas, comparar cifras y armar el plan para que el proyecto funcione.",
+          "etiquetas": ["analizar datos", "emprender"]
+        },
+        {
+          "id": "lab",
+          "texto": "Investigar cómo reaccionan materiales y verificar hipótesis con pruebas.",
+          "etiquetas": ["experimentos de laboratorio", "explicar temas"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e3",
+      "texto": "Cuando decides aprender una habilidad nueva por tu cuenta, ¿qué tipo de reto te atrapa más?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si tuvieras que aprender algo nuevo desde cero esta semana, ¿qué te daría más curiosidad intentar?"
+        },
+        {
+          "id": "practica",
+          "texto": "Al explorar una herramienta desconocida, ¿qué resultado te motivaría a seguir practicando?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "app",
+          "texto": "Construir una aplicación sencilla o una página web interactiva.",
+          "etiquetas": ["crear aplicaciones", "programar"]
+        },
+        {
+          "id": "maq",
+          "texto": "Entender cómo funciona un equipo por dentro y lograr que vuelva a andar.",
+          "etiquetas": ["reparar máquinas", "construir prototipos"]
+        },
+        {
+          "id": "hist",
+          "texto": "Diseñar gráficos claros o redactar historias que conecten con la gente.",
+          "etiquetas": ["contar historias", "dibujar"]
+        },
+        {
+          "id": "guiar",
+          "texto": "Dominar un tema complejo para luego explicárselo fácil a otras personas.",
+          "etiquetas": ["explicar temas", "ayudar a personas"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e4",
+      "texto": "Alguien cercano tiene un problema práctico esta semana. ¿En cuál de estas situaciones sentirías que aportas mejor?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si un amigo o familiar te pidiera una mano con algo concreto, ¿en qué sentirías que te desenvuelves mejor?"
+        },
+        {
+          "id": "practica",
+          "texto": "¿Qué tipo de ayuda práctica disfrutas dar cuando alguien necesita resolver algo rápido?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "soft",
+          "texto": "Configurar herramientas digitales, automatizar una hoja de cálculo o crear una mini web.",
+          "etiquetas": ["tecnología", "crear aplicaciones"]
+        },
+        {
+          "id": "emp",
+          "texto": "Ayudar a ordenar gastos, cotizar ideas y pensar cómo hacer crecer un pequeño emprendimiento.",
+          "etiquetas": ["emprender", "analizar datos"]
+        },
+        {
+          "id": "vis",
+          "texto": "Mejorar la presentación visual de un afiche, catálogo o video explicativo.",
+          "etiquetas": ["diseño visual", "producción audiovisual"]
+        },
+        {
+          "id": "acomp",
+          "texto": "Escuchar con calma, orientar opciones y acompañar paso a paso hasta resolverlo.",
+          "etiquetas": ["ayudar a personas", "comunicación"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e5",
+      "texto": "Ves un video o artículo corto que realmente te despierta curiosidad. ¿De qué tema suele tratar?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Cuando te quedas viendo algo hasta el final porque te llamó la atención, ¿qué suele mostrar?"
+        },
+        {
+          "id": "practica",
+          "texto": "¿Qué clase de experimentos, inventos o historias te hacen buscar más información después?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "vr",
+          "texto": "Cómo se programan videojuegos, simulaciones o inteligencias artificiales.",
+          "etiquetas": ["videojuegos", "programar"]
+        },
+        {
+          "id": "ing",
+          "texto": "Cómo se fabrican robots, drones, cohetes o estructuras resistentes.",
+          "etiquetas": ["robótica", "construir prototipos"]
+        },
+        {
+          "id": "cien",
+          "texto": "Pruebas científicas, análisis de muestras o cómo funciona el cuerpo y la naturaleza.",
+          "etiquetas": ["experimentos de laboratorio", "analizar datos"]
+        },
+        {
+          "id": "com",
+          "texto": "Detrás de cámaras de animación, diseño sonoro o reportajes bien contados.",
+          "etiquetas": ["producción audiovisual", "contar historias"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e6",
+      "texto": "En medio de un proyecto algo deja de funcionar como esperaban. ¿Cuál suele ser tu primer impulso?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Cuando una actividad se traba o sale un error, ¿qué haces naturalmente antes que el resto?"
+        },
+        {
+          "id": "practica",
+          "texto": "Frente a una falla técnica o de coordinación, ¿cómo prefieres destrabar el problema?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "dep",
+          "texto": "Revisar paso a paso la lógica o los datos hasta encontrar qué condición falló.",
+          "etiquetas": ["programar", "analizar datos"]
+        },
+        {
+          "id": "fis",
+          "texto": "Desarmar con cuidado, probar conexiones y ajustar piezas manualmente.",
+          "etiquetas": ["armar circuitos", "reparar máquinas"]
+        },
+        {
+          "id": "ord",
+          "texto": "Reunir al equipo, escuchar posturas y reordenar prioridades para avanzar.",
+          "etiquetas": ["organizar proyectos", "comunicación"]
+        },
+        {
+          "id": "cre",
+          "texto": "Proponer una salida creativa distinta rediseñando la idea desde otro ángulo.",
+          "etiquetas": ["diseño visual", "emprender"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e7",
+      "texto": "Te invitan gratis a un taller práctico intensivo este sábado. ¿A cuál entrarías primero?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si pudieras pasar una mañana probando un taller sin presión ni notas, ¿cuál escogerías?"
+        },
+        {
+          "id": "practica",
+          "texto": "Entre estas experiencias prácticas breves, ¿en cuál sientes que el tiempo se te pasaría volando?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "t_soft",
+          "texto": "Creación de apps útiles y prototipos de videojuegos.",
+          "etiquetas": ["crear aplicaciones", "videojuegos"]
+        },
+        {
+          "id": "t_rob",
+          "texto": "Robótica básica, armado de circuitos y mecanismos.",
+          "etiquetas": ["robótica", "armar circuitos"]
+        },
+        {
+          "id": "t_art",
+          "texto": "Ilustración digital, diseño visual y narrativa corta.",
+          "etiquetas": ["dibujar", "contar historias"]
+        },
+        {
+          "id": "t_ges",
+          "texto": "Proyectos comunitarios, laboratorio aplicado o emprendimiento joven.",
+          "etiquetas": ["ayudar a personas", "emprender"]
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e8",
+      "texto": "Pensando en lo que más disfrutas hacer cuando estás concentrado, ¿qué combinación sientes más cercana hoy?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Para cerrar esta ronda, ¿con cuál de estos estilos de actividad te sientes más identificado por ahora?"
+        },
+        {
+          "id": "practica",
+          "texto": "Mirando todo lo que conversamos, ¿qué enfoque concreto te gustaría priorizar en tus opciones?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "fin_tec",
+          "texto": "Crear soluciones digitales, código y manejo de tecnología.",
+          "etiquetas": ["tecnología", "programar"]
+        },
+        {
+          "id": "fin_ing",
+          "texto": "Construir prototipos reales, circuitos y máquinas.",
+          "etiquetas": ["construir prototipos", "robótica"]
+        },
+        {
+          "id": "fin_dis",
+          "texto": "Imaginar piezas visuales, dibujar y comunicar ideas.",
+          "etiquetas": ["diseño visual", "comunicación"]
+        },
+        {
+          "id": "fin_soc",
+          "texto": "Analizar información, organizar proyectos y acompañar a personas.",
+          "etiquetas": ["analizar datos", "ayudar a personas"]
+        }
+      ],
+      "permite_texto_libre": true
+    }
+  ]
+}

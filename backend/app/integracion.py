@@ -128,7 +128,7 @@ def crear_orientacion_externa_sintetica(
         raise ValueError("Proveedores externos bloqueados para catálogos CSV de Manantial")
     vocab = _enriquecer_vocabulario(vocabulario, opciones)
     if llm_cliente is not None:
-        ent_chat = Entrevistador(llm_cliente, vocab.intereses)
+        ent_chat = Entrevistador(llm_cliente, vocab.intereses, vocabulario=vocab)
         ent_analista = ent_chat
         cli_exp = llm_cliente
         cli_ver = llm_cliente
@@ -140,13 +140,13 @@ def crear_orientacion_externa_sintetica(
             solo_sintetico=True,
             fabrica=fabrica,
         )
-        ent_chat = Entrevistador(cliente, vocab.intereses)
+        ent_chat = Entrevistador(cliente, vocab.intereses, vocabulario=vocab)
         ent_analista = ent_chat
         cli_exp = cliente
         cli_ver = cliente
     else:
-        ent_chat = Entrevistador(crear_cliente_para_agente("entrevistador", env, fabrica=fabrica), vocab.intereses)
-        ent_analista = Entrevistador(crear_cliente_para_agente("analista", env, fabrica=fabrica), vocab.intereses)
+        ent_chat = Entrevistador(crear_cliente_para_agente("entrevistador", env, fabrica=fabrica), vocab.intereses, vocabulario=vocab)
+        ent_analista = Entrevistador(crear_cliente_para_agente("analista", env, fabrica=fabrica), vocab.intereses, vocabulario=vocab)
         cli_exp = crear_cliente_para_agente("explicador", env, fabrica=fabrica)
         cli_ver = crear_cliente_para_agente("verificador", env, fabrica=fabrica)
 

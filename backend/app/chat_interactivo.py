@@ -47,10 +47,130 @@ from app.proveedores import (
 from app.vocabulario import Vocabulario, normalizar
 
 BANCO_DEMO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-demo.json"
+BANCO_EVALUACION = Path(__file__).resolve().parents[1] / "fixtures" / "banco-evaluacion-sintetico.json"
 BANCO_DEFINITIVO = Path(__file__).resolve().parents[1] / "fixtures" / "banco-turumbo.json"
 RUTA_ENV = Path(__file__).resolve().parents[1] / ".env"
 
 MODOS_LABORATORIO = ("simulado", "modelo_local", "api_real")
+
+ALIAS_EVALUACION_SINTETICA: dict[str, tuple[str, ...]] = {
+    "robots": ("robótica", "construir prototipos"),
+    "armar robots": ("robótica", "armar circuitos"),
+    "robotica": ("robótica",),
+    "drones": ("robótica", "construir prototipos"),
+    "cohetes": ("construir prototipos",),
+    "armar cohetes": ("construir prototipos",),
+    "codigo": ("programar",),
+    "codificar": ("programar",),
+    "software": ("programar", "crear aplicaciones"),
+    "apps": ("crear aplicaciones", "tecnología"),
+    "hacer apps": ("crear aplicaciones", "programar"),
+    "paginas web": ("crear aplicaciones", "diseño visual"),
+    "juegos": ("videojuegos",),
+    "hacer videojuegos": ("videojuegos", "programar"),
+    "computadoras": ("tecnología", "programar"),
+    "arreglar cosas": ("reparar máquinas",),
+    "arreglar celulares": ("reparar máquinas", "armar circuitos"),
+    "mecanica": ("reparar máquinas", "construir prototipos"),
+    "disenar": ("diseño visual",),
+    "dibujos": ("dibujar",),
+    "editar videos": ("producción audiovisual", "diseño visual"),
+    "youtube": ("producción audiovisual", "contar historias"),
+    "datos": ("analizar datos",),
+    "estadisticas": ("analizar datos",),
+    "negocio": ("emprender",),
+    "vender": ("emprender",),
+    "laboratorio": ("experimentos de laboratorio",),
+    "ensenar": ("explicar temas", "ayudar a personas"),
+    "explicar": ("explicar temas",),
+    "ayudar": ("ayudar a personas",),
+}
+
+
+def crear_catalogo_evaluacion_sintetico() -> CatalogoEnMemoria:
+    """Catálogo sintético representativo independiente para evaluar conversaciones (cero filas Manantial)."""
+    filas = [
+        {
+            "id": "SYN-UNI-SOFT",
+            "nombre": "Desarrollo de Aplicaciones y Videojuegos",
+            "tipo": "Carrera universitaria",
+            "area": "Tecnología Digital",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1400",
+            "requisitos": "Secundaria completa y evaluación de aptitud lógica",
+            "cursos_relacionados": "Matemática; Inglés; Educación para el Trabajo",
+            "intereses_afines": "programar; crear aplicaciones; videojuegos; tecnología",
+            "salidas_laborales": "Creación de apps móviles; arquitectura interactiva; simulación digital",
+        },
+        {
+            "id": "SYN-TEC-ROB",
+            "nombre": "Mecatrónica y Automatización Práctica",
+            "tipo": "Programa técnico",
+            "area": "Ingeniería Aplicada",
+            "duracion_anios": "3",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "750",
+            "requisitos": "Secundaria completa",
+            "cursos_relacionados": "Física; Matemática; Educación para el Trabajo",
+            "intereses_afines": "robótica; armar circuitos; construir prototipos; reparar máquinas",
+            "salidas_laborales": "Mantenimiento de sistemas mecatrónicos; ensamblaje electrónico; taller de prototipado",
+        },
+        {
+            "id": "SYN-TEC-DIS",
+            "nombre": "Gráfica Digital y Narrativa Visual",
+            "tipo": "Programa técnico",
+            "area": "Diseño y Medios",
+            "duracion_anios": "3",
+            "pension_mensual_min_soles_ref": "250",
+            "pension_mensual_max_soles_ref": "850",
+            "requisitos": "Secundaria completa y muestra creativa básica",
+            "cursos_relacionados": "Arte y Cultura; Comunicación",
+            "intereses_afines": "dibujar; diseño visual; producción audiovisual; contar historias",
+            "salidas_laborales": "Ilustración comercial; edición multimedia; diseño de interfaces",
+        },
+        {
+            "id": "SYN-UNI-DAT",
+            "nombre": "Analítica Cuantitativa y Gestión",
+            "tipo": "Carrera universitaria",
+            "area": "Datos y Negocios",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1500",
+            "requisitos": "Secundaria completa y examen de ingreso",
+            "cursos_relacionados": "Matemática; Ciencias Sociales; Comunicación",
+            "intereses_afines": "analizar datos; emprender; organizar proyectos; tecnología",
+            "salidas_laborales": "Modelamiento estadístico; planificación operativa; consultoría comercial",
+        },
+        {
+            "id": "SYN-UNI-BIO",
+            "nombre": "Ciencias Experimentales y Ensayo",
+            "tipo": "Carrera universitaria",
+            "area": "Ciencias y Laboratorio",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1200",
+            "requisitos": "Secundaria completa y evaluación de ciencias",
+            "cursos_relacionados": "Ciencia y Tecnología; Química; Biología",
+            "intereses_afines": "experimentos de laboratorio; analizar datos; construir prototipos",
+            "salidas_laborales": "Investigación aplicada; control de calidad; análisis ambiental",
+        },
+        {
+            "id": "SYN-TEC-SOC",
+            "nombre": "Facilitación Educativa y Proyectos",
+            "tipo": "Programa técnico",
+            "area": "Personas y Comunidad",
+            "duracion_anios": "3",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "600",
+            "requisitos": "Secundaria completa",
+            "cursos_relacionados": "Comunicación; Desarrollo Personal",
+            "intereses_afines": "ayudar a personas; explicar temas; comunicación; organizar proyectos",
+            "salidas_laborales": "Tutoría escolar; coordinación comunitaria; acompañamiento formativo",
+        },
+    ]
+    datos = dict(convertir_carrera(f) for f in filas)
+    return CatalogoEnMemoria(datos)
 
 
 def crear_catalogo_laboratorio() -> CatalogoEnMemoria:
@@ -316,6 +436,23 @@ def construir_entorno_laboratorio(
         catalogo = cargar_catalogo(RUTA_CARRERAS)
         catalogo_origen = "manantial_local"
         vocabulario = _enriquecer_vocabulario(vocabulario_manantial(catalogo), banco.mapa_opciones())
+    elif banco.version == "evaluacion_conversacional_v1":
+        catalogo = crear_catalogo_evaluacion_sintetico()
+        catalogo_origen = "sintetico_representativo"
+        etiquetas_cat = {
+            x.strip()
+            for d in catalogo.snapshot().values()
+            for x in str(d.get("intereses_afines", "")).split(";")
+            if x.strip()
+        }
+        etiquetas_banco = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
+        intereses_eval = etiquetas_banco | etiquetas_cat
+        alias_validos = {
+            k: [t for t in destinos if t in intereses_eval]
+            for k, destinos in ALIAS_EVALUACION_SINTETICA.items()
+            if any(t in intereses_eval for t in destinos)
+        }
+        vocabulario = Vocabulario(intereses_eval, alias_aprobados=alias_validos)
     else:
         catalogo = crear_catalogo_laboratorio()
         catalogo_origen = "sintetico"
@@ -358,7 +495,7 @@ def construir_entorno_laboratorio(
             close=lambda: None,
         )
         autorizar_llm = False
-        entrevistador = Entrevistador(InterpreteLocal(), vocabulario.intereses)
+        entrevistador = Entrevistador(InterpreteLocal(), vocabulario.intereses, vocabulario=vocabulario)
         analista = Analista(vocabulario, entrevistador, opciones=banco.mapa_opciones(), regiones=MAPA_REGIONES)
         flujo = Orquestador(
             analista,
@@ -385,7 +522,7 @@ def construir_entorno_laboratorio(
             cliente = crear_cliente_ollama_local(modelo=elegido, base_url=ollama_base_url)
             autorizar_llm = True
 
-        entrevistador = Entrevistador(cliente, vocabulario.intereses)
+        entrevistador = Entrevistador(cliente, vocabulario.intereses, vocabulario=vocabulario)
         analista = Analista(vocabulario, entrevistador, opciones=banco.mapa_opciones(), regiones=MAPA_REGIONES)
         flujo = Orquestador(
             analista,
@@ -583,7 +720,11 @@ class ControladorChatInteractivo:
         if estado == "entrevistando" and vista["siguiente_pregunta"]:
             p = vista["siguiente_pregunta"]
             prog = vista["progreso"]
-            pausa_txt = " (misma pregunta tras consulta/desvío)" if vista.get("esperando_respuesta_misma_pregunta") else ""
+            pausa_txt = (
+                " (profundizando / reformulación)"
+                if vista.get("esperando_respuesta_misma_pregunta")
+                else ""
+            )
             self._emitir(f"\nPregunta {p['id']} ({prog['respondidas']}/{prog['total']}){pausa_txt}: {p['texto']}")
             for idx, alt in enumerate(p["alternativas"], 1):
                 self._emitir(f"  {idx}. {alt['texto']} [{alt['id']}]")
