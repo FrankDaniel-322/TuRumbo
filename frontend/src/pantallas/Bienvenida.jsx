@@ -23,10 +23,9 @@ export default function Bienvenida({
 }) {
   const heroRef = useRef(null);
   const bloquesLandingRef = useRef([]);
-  const bloqueDemoRef = useRef(null);
   const direccionScrollRef = useRef("abajo");
   const [bloquesAnimacion, setBloquesAnimacion] = useState(() =>
-    Array.from({ length: IMAGENES_LANDING.length + 1 }, () => ({
+    Array.from({ length: IMAGENES_LANDING.length }, () => ({
       visible: typeof IntersectionObserver === "undefined",
       direccion: "abajo",
     })),
@@ -125,7 +124,6 @@ export default function Bienvenida({
     bloquesLandingRef.current.forEach((bloque) => {
       if (bloque) observer.observe(bloque);
     });
-    if (bloqueDemoRef.current) observer.observe(bloqueDemoRef.current);
 
     return () => observer.disconnect();
   }, []);
@@ -180,13 +178,7 @@ export default function Bienvenida({
         </div>
       </section>
 
-      <section
-        ref={bloqueDemoRef}
-        data-indice={IMAGENES_LANDING.length}
-        className={`pantalla bienvenida bienvenida-demo${clasesAnimacion(
-          IMAGENES_LANDING.length,
-        )}`}
-      >
+      <section className="pantalla bienvenida bienvenida-demo">
         <div className="bloque-demo">
           <p className="demo-titulo">Probar vista rápida con perfiles demo:</p>
           <div className="demo-grid">

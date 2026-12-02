@@ -458,32 +458,20 @@ body {
     transform 700ms ease;
 }
 
-.bienvenida-demo {
-  opacity: 0;
-  transform: translateY(36px);
-  transition:
-    opacity 700ms ease,
-    transform 700ms ease;
-}
-
-.bienvenida-informacion-bloque.desde-arriba:not(.visible),
-.bienvenida-demo.desde-arriba:not(.visible) {
+.bienvenida-informacion-bloque.desde-arriba:not(.visible) {
   transform: translateY(-36px);
 }
 
-.bienvenida-informacion-bloque.visible,
-.bienvenida-demo.visible {
+.bienvenida-informacion-bloque.visible {
   opacity: 1;
   transform: translateY(0);
 }
 
-.bienvenida-informacion-bloque.visible.desde-abajo,
-.bienvenida-demo.visible.desde-abajo {
+.bienvenida-informacion-bloque.visible.desde-abajo {
   animation: bienvenida-aparecer-desde-abajo 700ms ease both;
 }
 
-.bienvenida-informacion-bloque.visible.desde-arriba,
-.bienvenida-demo.visible.desde-arriba {
+.bienvenida-informacion-bloque.visible.desde-arriba {
   animation: bienvenida-aparecer-desde-arriba 700ms ease both;
 }
 
@@ -574,8 +562,7 @@ body {
     will-change: auto;
   }
 
-  .bienvenida-informacion-bloque,
-  .bienvenida-demo {
+  .bienvenida-informacion-bloque {
     opacity: 1;
     transform: none;
     transition: none;
@@ -584,10 +571,20 @@ body {
 }
 
 .bienvenida-demo {
-  max-width: 1000px;
-  margin: 24px auto 40px;
-  background: rgba(255, 255, 255, 0.32);
-  backdrop-filter: blur(8px);
+  width: min(calc(100% - 3rem), 1080px);
+  max-width: 1080px;
+  margin: clamp(1.5rem, 4vw, 3rem) auto clamp(2rem, 5vw, 3.5rem);
+  padding: clamp(1.25rem, 3vw, 2rem);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 16px 38px rgba(20, 13, 48, 0.2);
+  color: var(--text);
+  opacity: 1;
+  transform: none;
+  transition: none;
+  animation: none;
+  backdrop-filter: none;
 }
 
 .acciones-principales {
@@ -597,13 +594,69 @@ body {
 }
 
 .bloque-demo {
+  width: 100%;
   margin: 0;
+}
+
+.demo-titulo {
+  margin: 0 0 1rem;
+  color: var(--text);
+  font-size: clamp(1.05rem, 2vw, 1.3rem);
+  font-weight: 750;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .demo-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: stretch;
+  gap: clamp(0.65rem, 1.5vw, 1rem);
+}
+
+.btn-demo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-content: stretch;
+  gap: 0.8rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 4.5rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid rgba(75, 50, 195, 0.2);
+  background: #fff;
+  color: var(--text);
+  text-align: left;
+  transition: none;
+}
+
+.btn-demo:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--surface-soft);
+}
+
+.btn-demo:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.btn-demo strong {
+  min-width: 0;
+  font-size: 0.95rem;
+  line-height: 1.35;
+}
+
+.demo-tag {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  min-height: 3.25rem;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 800;
 }
 
 /* ==========================================================================
@@ -1150,7 +1203,8 @@ body {
   }
 
   .bienvenida-demo {
-    margin: 20px 12px 32px;
+    width: calc(100% - 1.5rem);
+    margin: 1.25rem auto 2rem;
   }
 
   .curso-fila {
