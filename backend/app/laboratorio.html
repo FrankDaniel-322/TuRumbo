@@ -130,6 +130,7 @@ function delta(fila, previo) {
 
 function tabla(item, previo) {
   const snap = item.snap, filas = snap.filas;
+  previo = previo && previo.snap;  // cada paso del historial es {etiqueta, snap}
   $("titulo-tabla").textContent = `Top 10 después de: ${item.etiqueta}`;
   $("tabla").innerHTML = `<table><thead><tr><th>#</th><th>Carrera</th><th>Puntaje</th><th>Aporte por criterio</th><th>Cambio</th><th>Cobertura</th></tr></thead><tbody>` +
     filas.map((f) => {
