@@ -45,6 +45,15 @@ class Verificador:
         if PROHIBIDO.search(lenguaje_norm) or INYECCION.search(lenguaje) or PRIVADO.search(lenguaje):
             errores.append('Afirmación no autorizada o lenguaje inseguro')
         for carrera, razon in zip(recomendaciones, textos.explicaciones):
+            razon_norm = normalizar(razon.por_que_tu)
+            if carrera.opcion_para_explorar and re.search(
+                r'tu interes por|coincidencias con tus fortalezas|encaja contigo|tienes afinidad', razon_norm
+            ):
+                errores.append('La explicación afirma afinidad en una opción marcada para explorar')
+            if not carrera.opcion_para_explorar and any(
+                e.startswith(('Intereses en común: ', 'Fortalezas que encajan: ')) for e in carrera.evidencias
+            ) and 'faltan evidencias de afinidad' in razon_norm:
+                errores.append('La explicación niega las evidencias de afinidad del Buscador')
             if not carrera.evidencias and 'afinidad' in normalizar(razon.por_que_tu) and 'faltan' not in normalizar(razon.por_que_tu):
                 errores.append('Afinidad sin evidencia')
         if errores:

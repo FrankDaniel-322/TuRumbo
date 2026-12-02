@@ -36,6 +36,11 @@ Respuesta HTTP 200 normal:
 - `familia`: síntesis para conversar y explorar sin imponer una elección.
 - `verificado`: `true`; nunca se entrega un resultado no verificado como normal.
 
+`opcion_para_explorar: true` exige lenguaje de exploración sin afirmar afinidad.
+Con `false`, una evidencia de fortalezas puede sustentar la explicación aunque
+no haya intereses coincidentes. No implica una garantía de éxito ni una elección
+recomendada de manera definitiva. C debe conservar la bandera al presentar el texto.
+
 Los datos objetivos se copian del catálogo y se comprueban por ID/campo/valor
 en el grafo. Los montos son soles mensuales **referenciales**, no cotizaciones.
 No se exponen puntajes, criterios internos, perfil, originales, desconocidos,
@@ -112,11 +117,32 @@ La fábrica reutiliza la misma instancia para Buscador y verificación.
    futuro y evitar inferir afinidad de datos faltantes.
 4. Revisar con el equipo el estado de aprobación de `PUENTE_FORTALEZAS`, declarado
    como aprobado en el módulo del Rol A; no se añaden nuevos puentes aquí.
+5. Acotar el reemplazo por diversidad: actualmente basta una coincidencia débil
+   del otro tipo para desplazar una opción con mayor puntaje. Acordar el umbral
+   y la relación con asequibilidad antes de cambiar la selección.
+6. Definir un desempate que no dependa del orden de entrada. La ordenación estable
+   actual mantiene ese orden cuando los puntajes son iguales.
+7. Acordar equivalencias de preferencias (por ejemplo, `carrera técnica` no se
+   reconoce como `programa técnico`) y comunicar que no hay cobertura de sedes
+   ni becas confirmadas. No inferir esas condiciones de un costo mínimo cero.
+8. Revisar el salto de asequibilidad al alcanzar el mínimo y cómo declarar el
+   supuesto de diez meses por año de los costos totales estimados. Estos costos
+   continúan excluidos de la respuesta pública.
 
 El adaptador conserva las evidencias originales de A. El Explicador reconoce
 su formato para el respaldo determinista; no fabrica una coincidencia cuando
 `opcion_para_explorar` es verdadera. La preocupación se retira del payload
 del Buscador y se mantiene únicamente para guardrails y explicaciones.
+
+El Explicador transforma la preocupación **localmente** en una categoría cerrada:
+`no_indicada`, `costo`, `familia`, `duracion`, `ciudad`, `rendimiento`,
+`empleabilidad`, `indecision` u `otra`. Solo esa categoría entra en su contexto
+de generación; nunca el texto original. Se usa la primera categoría que coincide
+con reglas simples, en ese orden; no es un diagnóstico ni una interpretación
+semántica completa. Los guardrails de apoyo/PII/inyección se ejecutan antes de
+clasificar. Esta reducción no autoriza inferencia con estudiantes ni el envío
+de evidencias del catálogo real a proveedores. La fábrica local sigue sin LLM.
+El contrato público no añade ningún campo de categoría ni de depuración.
 
 ## Ejemplos y comprobación local
 
@@ -124,6 +150,8 @@ del Buscador y se mantiene únicamente para guardrails y explicaciones.
 para ambos endpoints, incluidos apoyo, 422 y 503. El catálogo de esos ejemplos
 se creó independientemente con IDs `DEMO-*`; no reproduce carreras ni perfiles
 de Manantial. Los casos 503 ilustran el contrato, no simulan una caída real.
+Los ocho casos se contrastan con la ejecución sintética y los errores/proyecciones
+del contrato; no necesitan cambios en su estructura ni en sus valores.
 
 ```powershell
 $env:PYTHONPATH='backend'
