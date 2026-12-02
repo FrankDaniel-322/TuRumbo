@@ -76,7 +76,7 @@ class Razon(Modelo):
 class Textos(Modelo):
     explicaciones: list[Razon] = Field(min_length=1, max_length=3)
     respuesta_preocupacion: str = Field(min_length=1, max_length=500)
-    familia: str = Field(min_length=1, max_length=800)
+    familia: str = Field(min_length=1, max_length=1500)
 
 
 class Revision(Modelo):

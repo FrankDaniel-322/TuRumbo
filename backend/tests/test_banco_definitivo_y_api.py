@@ -695,3 +695,135 @@ def test_http_cors_expone_cabeceras_ia_bloque_c_422_y_tutor_sin_explicador(monke
         assert bad.status_code == 422
         assert bad.json()["codigo"] == "ENTRADA_INVALIDA"
 
+
+def test_failover_groq_a_openrouter_y_respaldo_determinista_final():
+    import json
+    from app.agentes.entrevistador import Entrevistador
+    from app.llm import LLMClient, LLMConfig
+    from app.proveedores import ClienteConAlternativa, configurar_groq_openrouter_sintetico, crear_cliente_para_agente
+
+    class Error429(Exception):
+        status_code = 429
+
+    env_seguro = configurar_groq_openrouter_sintetico(
+        {
+            "GROQ_API_KEY": "gsk-ficticia-demo",
+            "OPENROUTER_API_KEY": "sk-or-ficticia-demo",
+            "LLM_OPERATION_MODE": "simulacion",
+            "LLM_EXTERNAL_APPROVED": "false",
+        },
+        autorizar=True,
+    )
+    assert env_seguro["LLM_EXTERNAL_APPROVED"] == "true"
+    assert env_seguro["LLM_FALLBACK_PROVIDER"] == "openrouter"
+    assert env_seguro["LLM_FALLBACK_MODEL"] == "baidu/ernie-5.5-flash-preview:free"
+
+    creados: list[LLMConfig] = []
+    cli_verificado = crear_cliente_para_agente("entrevistador", env_seguro, fabrica=lambda c: creados.append(c) or c)
+    assert cli_verificado.principal.model == "openai/gpt-oss-120b"
+    assert cli_verificado.alternativa is not None
+    assert cli_verificado.alternativa.model == "baidu/ernie-5.5-flash-preview:free"
+
+    # Failover simulado: Groq 429 -> OpenRouter con json_object estricto y sin response_schema
+    payload_or = {
+        "intencion": "responder",
+        "frase": "Se nota que disfrutas diseñar soluciones paso a paso.",
+        "respuesta_duda": "",
+        "transicion": "Sigamos con otra situacion parecida.",
+        "etiquetas": ["programar"],
+        "retirar_etiquetas": [],
+        "actividades_declaradas": ["armar un robot sencillo"],
+        "requiere_conservar_turno": False,
+        "redaccion_id": "base",
+        "alerta_bienestar": False,
+    }
+    tr_groq = _TransporteStub([Error429("cuota")])
+    tr_or = _TransporteStub([json.dumps(payload_or, ensure_ascii=False)])
+    cli_groq = LLMClient(LLMConfig("openai/gpt-oss-120b", "g", "https://api.groq.com/openai/v1", attempts=1), tr_groq)
+    cli_or = LLMClient(LLMConfig("baidu/ernie-5.5-flash-preview:free", "r", "https://openrouter.ai/api/v1", attempts=1), tr_or)
+    mixto = ClienteConAlternativa(cli_groq, cli_or)
+
+    ent = Entrevistador(mixto, {"programar", "diseño"})
+    ctx = {
+        "pregunta": {"id": "a1", "texto": "Escenario", "alternativas": [{"id": "A", "texto": "Crear"}], "pausas_en_pregunta": 0},
+        "siguiente": {"id": "a2", "texto": "Otro", "alternativas": [], "redacciones": []},
+        "respuesta": {"opciones": [], "texto_libre": "Me gusta armar un robot sencillo"},
+        "intereses_vigentes": [],
+        "intereses_no_reconocidos": [],
+        "historial": [],
+    }
+    res = ent.conversar(ctx, autorizar_envio=True)
+    assert res["etiquetas"] == ["programar"]
+    assert res["traza"]["origen"] == "llm"
+    assert res["traza"]["proveedor"] == "openrouter"
+    assert res["traza"]["modelo"] == "baidu/ernie-5.5-flash-preview:free"
+    assert res["traza"]["respaldo_externo"] is True
+    assert "response_format" in tr_or.llamadas[0]
+    assert tr_or.llamadas[0]["response_format"] == {"type": "json_object"}
+
+    # Si OpenRouter tambien falla con 429 -> cae a respaldo determinista sin romper el flujo
+    mixto_caido = ClienteConAlternativa(
+        LLMClient(LLMConfig("openai/gpt-oss-120b", "g", "https://api.groq.com/openai/v1", attempts=1), _TransporteStub([Error429("cuota")])),
+        LLMClient(LLMConfig("baidu/ernie-5.5-flash-preview:free", "r", "https://openrouter.ai/api/v1", attempts=1), _TransporteStub([Error429("cuota")])),
+    )
+    ent_caido = Entrevistador(mixto_caido, {"programar"})
+    res_caido = ent_caido.conversar(ctx, autorizar_envio=True)
+    assert res_caido["traza"]["origen"] == "respaldo"
+    assert res_caido["traza"]["proveedor"] == "determinista"
+    assert res_caido["frase"]
+
+
+def test_conversacion_y_familia_respaldo_enriquecidos_banco_definitivo():
+    banco = BancoPreguntas.cargar(RUTA_BANCO_POR_DEFECTO)
+    catalogo, _, vocab = _catalogo_y_banco_sinteticos()
+    etiquetas_banco = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
+    flujo = crear_orientacion_externa_sintetica(
+        catalogo,
+        vocabulario=Vocabulario(etiquetas_banco | vocab.intereses, vocab.fortalezas),
+        opciones=banco.mapa_opciones(),
+        llm_cliente=LLMClient(LLMConfig("stub", "k"), _TransporteStub([])),
+        autorizar_redaccion=False,
+    )
+    ses = SesionConversacion(banco, flujo.entrevistador, catalogo=catalogo)
+
+    # 1. Respuesta ambigua pausa la primera vez pidiendo aclaracion y conserva turno
+    v0 = ses.vista()
+    v1 = ses.responder({"turno_id": v0["turno_id"], "pregunta_id": "a1", "texto_libre": "no sé, depende"})
+    assert v1["siguiente_pregunta"]["id"] == "a1"
+    assert v1["esperando_respuesta_misma_pregunta"] is True
+    assert v1["ultima_intencion"] == "incertidumbre"
+
+    # 2. Desvio puntual tambien conserva el turno, y luego avanza al elegir alternativa o texto valido
+    v_desvio = ses.responder({"turno_id": v1["turno_id"], "pregunta_id": "a1", "texto_libre": "cuéntame un chiste"})
+    assert v_desvio["siguiente_pregunta"]["id"] == "a1"
+    assert v_desvio["ultima_intencion"] == "desvio"
+    assert v_desvio["esperando_respuesta_misma_pregunta"] is True
+
+    v_cur = ses.responder({"turno_id": v_desvio["turno_id"], "pregunta_id": "a1", "opciones": ["A"]})
+    assert "a1" in v_cur["siguiente_pregunta"]["id"] or v_cur["siguiente_pregunta"]["id"] == "a2"
+    # Texto libre sin opcion en a2 avanza manteniendo trazabilidad y frase sin eco crudo
+    if v_cur["siguiente_pregunta"]["id"] == "a2":
+        v_cur = ses.responder({"turno_id": v_cur["turno_id"], "pregunta_id": "a2", "texto_libre": "disfruto programar y armar circuitos"})
+        assert v_cur["reaccion_rumbo"]
+        assert "disfruto programar" not in v_cur["reaccion_rumbo"].lower()
+
+    while v_cur["estado_conversacion"] == "entrevistando":
+        pid = v_cur["siguiente_pregunta"]["id"]
+        if pid == "c1":
+            carga = {"turno_id": v_cur["turno_id"], "pregunta_id": "c1", "notas": {"Matemática": "AD", "Comunicación": "A"}}
+        elif pid in ("c2", "c3", "c4"):
+            carga = {"turno_id": v_cur["turno_id"], "pregunta_id": pid, "opciones": ["A"]}
+        else:
+            carga = {"turno_id": v_cur["turno_id"], "pregunta_id": pid, "opciones": [v_cur["siguiente_pregunta"]["alternativas"][0]["id"]]}
+        v_cur = ses.responder(carga)
+
+    salida = ses.orientar(flujo)
+    pub = salida["resultado"]
+    assert pub["estado"] == "orientacion"
+    assert "Síntesis vocacional:" in pub["familia"]
+    assert "Alternativas recomendadas:" in pub["familia"]
+    assert "Consideración económica:" in pub["familia"]
+    assert "Orientaciones para conversar en casa:" in pub["familia"]
+    assert "Recuerda: Rumbo orienta" in pub["familia"]
+    assert len(pub["familia"]) <= 1500
+

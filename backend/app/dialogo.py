@@ -415,6 +415,8 @@ class SesionConversacion:
             "banco_demostracion": self._banco.demostracion,
             "historial": historial_compacto,
             "intereses_vigentes": list(self._intereses_vigentes),
+            "intereses_no_reconocidos": list(self._intereses_no_reconocidos),
+            "pausas_en_pregunta": self._pausas_pregunta.get(p.id, 0),
             "pregunta_actual": {
                 "id": p.id,
                 "texto": textos_p[self._redaccion],

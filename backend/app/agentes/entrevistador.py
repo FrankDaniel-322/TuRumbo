@@ -10,6 +10,7 @@ from typing import Any, Iterable
 
 from app.llm import LLMClient, LLMResponseError, LLMUnavailableError
 from app.modelos import PATRON_ID_PREGUNTA
+from app.proveedores import identificar_proveedor
 from app.seguridad import necesita_apoyo, validar_texto
 from app.vocabulario import Vocabulario, normalizar
 
@@ -141,6 +142,9 @@ _RESPUESTAS_DUDA_VERIFICADAS = {
     "como_funciona": (
         "La pregunta busca conocer qué actividades cotidianas te llaman la atención para explorar opciones educativas; no es un examen ni decide por ti."
     ),
+    "aclaracion_ambigua": (
+        "Si aún dudas o ninguna alternativa encaja del todo, cuéntame qué actividad cotidiana disfrutas más en ese momento o elige la más cercana; también puedes omitirla."
+    ),
 }
 
 _FRASES_RESPALDO = (
@@ -173,15 +177,30 @@ _PATRON_PREGUNTA_CONCEPTUAL = re.compile(
     re.IGNORECASE,
 )
 _PATRON_DESVIO = re.compile(
-    r"\b(?:guerra del pac[ií]fico|tarea de |resum\w*\b|partido de f[uú]tbol|almuerzo|me distraje)\b",
+    r"^(?:hola|holi|ola|buenas|buenos\s+d[ií]as|buenas\s+tardes|qu[eé]\s+tal|c[oó]mo\s+est[aá]s)[!.\s]*$|"
+    r"\b(?:guerra del pac[ií]fico|tarea de |resum\w*\b|partido de f[uú]tbol|almuerzo|me distraje|"
+    r"qu[eé]\s+hora\s+es|cu[eé]ntame\s+un\s+chiste|capital\s+de|tengo\s+sue[ñn]o|tengo\s+hambre)\b",
+    re.IGNORECASE,
+)
+_PATRON_INCERTIDUMBRE = re.compile(
+    r"\b(?:no\s+s[eé]|depende|tal\s+vez|quiz[aá]s?|no\s+estoy\s+segur[oa]|cualquiera|varias?\s+cosas|lo\s+que\s+sea|ningun[ao]|ni\s+idea)\b",
     re.IGNORECASE,
 )
 _PATRON_OMITIR = re.compile(r"\b(?:prefiero\s+(?:saltar|pasar|omitir)|siguiente\s+pregunta|saltar\s+esta)\b", re.IGNORECASE)
 
 
 def _indice_pregunta(pregunta_id: str) -> int:
-    if re.fullmatch(r"e[1-8]", pregunta_id or ""):
-        return int(pregunta_id[1:]) - 1
+    pid = pregunta_id or ""
+    if re.fullmatch(r"e[1-8]", pid):
+        return int(pid[1:]) - 1
+    if re.fullmatch(r"a[1-5]", pid):
+        return int(pid[1:]) - 1
+    if pid.startswith("b1_"):
+        return 5
+    if pid.startswith("b2_"):
+        return 6
+    if re.fullmatch(r"c[1-4]", pid):
+        return 7
     return 0
 
 
@@ -205,6 +224,8 @@ def _clasificar_intencion_local(texto: str, opciones: list[str]) -> tuple[str, s
         return "omitir", ""
     if texto and _PATRON_DESVIO.search(texto) and not opciones:
         return "desvio", ""
+    if texto and _PATRON_INCERTIDUMBRE.search(texto) and not opciones:
+        return "incertidumbre", _RESPUESTAS_DUDA_VERIFICADAS["aclaracion_ambigua"]
     return ("responder" if (opciones or texto.strip()) else "incertidumbre"), ""
 
 
@@ -437,6 +458,10 @@ class Entrevistador:
     def _respaldo_conversacional(contexto: dict, *, intencion: str = "responder", duda: str = "") -> dict[str, Any]:
         actual = contexto.get("pregunta_actual") or {}
         idx = _indice_pregunta(actual.get("id", "e1"))
+        respuesta_ctx = contexto.get("respuesta") or {}
+        opciones = list(respuesta_ctx.get("opciones") or [])
+        pausas = int(contexto.get("pausas_en_pregunta", 0) or 0)
+        vigentes = [str(x).strip() for x in (contexto.get("intereses_vigentes") or []) if str(x).strip()]
         if intencion == "solicitar_explicacion" and duda:
             return {
                 "intencion": "solicitar_explicacion",
@@ -455,8 +480,22 @@ class Entrevistador:
             return {
                 "intencion": "desvio",
                 "frase": "No pasa nada por distraerse un momento; aquí seguimos acompañando tu exploración vocacional.",
-                "respuesta_duda": "",
+                "respuesta_duda": "Esta entrevista explora tus intereses cotidianos; elige una alternativa de esta pregunta o cuéntame qué actividad te atrae.",
                 "transicion": "Retomemos esta misma pregunta cuando gustes para seguir avanzando.",
+                "etiquetas": [],
+                "retirar_etiquetas": [],
+                "actividades_declaradas": [],
+                "no_reconocidos": [],
+                "requiere_conservar_turno": True,
+                "redaccion_id": "base",
+                "alerta_bienestar": False,
+            }
+        if intencion == "incertidumbre" and not opciones and pausas == 0:
+            return {
+                "intencion": "incertidumbre",
+                "frase": "Es totalmente válido dudar mientras exploras opciones; veamos una pista sencilla antes de pasar.",
+                "respuesta_duda": duda or _RESPUESTAS_DUDA_VERIFICADAS["aclaracion_ambigua"],
+                "transicion": "Cuéntame qué actividad disfrutas más o elige la alternativa cercana cuando te sientas listo.",
                 "etiquetas": [],
                 "retirar_etiquetas": [],
                 "actividades_declaradas": [],
@@ -479,9 +518,14 @@ class Entrevistador:
                 "redaccion_id": "base",
                 "alerta_bienestar": False,
             }
+        frase = _FRASES_RESPALDO[idx]
+        if vigentes and respuesta_ctx.get("texto_libre") and idx % 2 == 1:
+            ultimo = vigentes[-1]
+            if not re.search(r"\d", ultimo):
+                frase = f"{frase} Conectamos esto con {ultimo}."[:180]
         return {
             "intencion": intencion,
-            "frase": _FRASES_RESPALDO[idx],
+            "frase": frase,
             "respuesta_duda": "",
             "transicion": _TRANSICIONES_RESPALDO[idx],
             "etiquetas": [],
@@ -727,6 +771,8 @@ class Entrevistador:
             metricas_despues = dict(getattr(self.llm, "metrics", {}) or {})
             lat_ms = round((metricas_despues.get("latency_seconds", 0.0) - metricas_antes.get("latency_seconds", 0.0)) * 1000.0, 2)
             toks = int(metricas_despues.get("tokens", 0) - metricas_antes.get("tokens", 0))
+            prov_eff, mod_eff = identificar_proveedor(self.llm)
+            es_alt = bool((getattr(self.llm, "ultimo_uso", None) or {}).get("es_alternativa"))
 
             if payload["alerta_bienestar"]:
                 return {
@@ -736,6 +782,9 @@ class Entrevistador:
                     "alerta_bienestar": True,
                     "traza": {
                         "origen": "llm",
+                        "proveedor": prov_eff,
+                        "modelo": mod_eff,
+                        "respaldo_externo": es_alt,
                         "validacion_ok": True,
                         "motivo_respaldo": None,
                         "latencia_ms": lat_ms,
@@ -793,6 +842,9 @@ class Entrevistador:
                 "alerta_bienestar": False,
                 "traza": {
                     "origen": origen_out,
+                    "proveedor": prov_eff,
+                    "modelo": mod_eff,
+                    "respaldo_externo": es_alt,
                     "validacion_ok": True,
                     "motivo_respaldo": motivo_ajuste,
                     "latencia_ms": lat_ms,
@@ -813,6 +865,9 @@ class Entrevistador:
                 **respaldo,
                 "traza": {
                     "origen": "respaldo",
+                    "proveedor": "determinista",
+                    "modelo": "respaldo",
+                    "respaldo_externo": False,
                     "validacion_ok": False,
                     "motivo_respaldo": motivo,
                     "latencia_ms": lat_ms,

@@ -146,3 +146,60 @@ def test_laboratorio_api_real_usa_entrevistador_llm_y_env_aislado(monkeypatch, t
     ctrl = ControladorChatInteractivo(lambda: ent_real, out=io.StringIO())
     assert ctrl._metricas_agregadas()["calls"] >= 1
     ctrl.cerrar()
+
+
+def test_laboratorio_api_real_autoconfigura_groq_y_openrouter_desde_env_seguro(monkeypatch, tmp_path):
+    env_tmp = tmp_path / ".env"
+    env_tmp.write_text(
+        "\n".join(
+            [
+                "GROQ_API_KEY=gsk-clave-ficticia-sintetica",
+                "OPENROUTER_API_KEY=sk-or-clave-ficticia-sintetica",
+                "LLM_EXTERNAL_APPROVED=false",
+                "LLM_OPERATION_MODE=simulacion",
+                "LLM_STUDENT_PRODUCTION_APPROVED=false",
+                "LLM_APPROVED_MODELS={}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("app.chat_interactivo.RUTA_ENV", env_tmp)
+    for var in (
+        "LLM_EXTERNAL_APPROVED",
+        "LLM_OPERATION_MODE",
+        "LLM_PROVIDER",
+        "GROQ_MODEL",
+        "OPENROUTER_MODEL",
+        "LLM_APPROVED_MODELS",
+        "LLM_FALLBACK_PROVIDER",
+        "LLM_FALLBACK_MODEL",
+        "LLM_ENTREVISTADOR_MODEL",
+        "LLM_ANALISTA_MODEL",
+        "LLM_EXPLICADOR_MODEL",
+        "LLM_VERIFICADOR_MODEL",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    ent = construir_entorno_laboratorio(modo="api_real", autorizar_api_real=True)
+    assert ent["modelos"] == {
+        "entrevistador": "openai/gpt-oss-120b",
+        "analista": "openai/gpt-oss-20b",
+        "explicador": "openai/gpt-oss-120b",
+        "verificador": "openai/gpt-oss-20b",
+    }
+    cli_ent = ent["entrevistador"].llm
+    assert cli_ent.alternativa is not None
+    assert cli_ent.alternativa.config.model == "baidu/ernie-5.5-flash-preview:free"
+    assert cli_ent.alternativa.config.base_url == "https://openrouter.ai/api/v1"
+
+    salida = io.StringIO()
+    ctrl = ControladorChatInteractivo(lambda: ent, out=salida)
+    ctrl.iniciar()
+    assert ctrl.procesar_linea("1") is True
+    assert ctrl.procesar_linea("/salir") is True or ctrl.activo is False
+    texto = salida.getvalue()
+    assert "proveedor=determinista" in texto
+    assert "tokens=" in texto
+    assert "tokens_totales=" in texto
+    ctrl.cerrar()

@@ -160,22 +160,27 @@ $env:LLM_STUDENT_PRODUCTION_APPROVED='false'
 $env:LLM_PROVIDER='groq'
 $env:GROQ_MODEL='openai/gpt-oss-120b'
 $env:LLM_ENTREVISTADOR_MODEL='openai/gpt-oss-120b'
-$env:LLM_ANALISTA_MODEL='openai/gpt-oss-120b'
-$env:LLM_EXPLICADOR_MODEL='qwen/qwen3.8-27b'
-$env:LLM_VERIFICADOR_MODEL='qwen/qwen3.8-27b'
-$env:LLM_APPROVED_MODELS='{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"]}'
-$env:LLM_MAX_OUTPUT_TOKENS='900'
-$env:LLM_GLOBAL_MAX_CALLS='6'
+$env:LLM_ANALISTA_MODEL='openai/gpt-oss-20b'
+$env:LLM_EXPLICADOR_MODEL='openai/gpt-oss-120b'
+$env:LLM_VERIFICADOR_MODEL='openai/gpt-oss-20b'
+$env:LLM_FALLBACK_PROVIDER='openrouter'
+$env:OPENROUTER_MODEL='baidu/ernie-5.5-flash-preview:free'
+$env:LLM_FALLBACK_MODEL='baidu/ernie-5.5-flash-preview:free'
+$env:LLM_APPROVED_MODELS='{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"],"openrouter":["baidu/ernie-5.5-flash-preview:free","recursive/flint-v1.0:free","nvidia/nemotron-3.5-super-vl:free","openrouter/free"]}'
+$env:LLM_MODEL_CAPABILITIES='{"nvidia/nemotron-3.5-super-vl:free":{"supports_json_mode":false},"openai/gpt-oss-120b":{"reasoning_effort":"low"},"openai/gpt-oss-20b":{"reasoning_effort":"low"}}'
+$env:LLM_MAX_ATTEMPTS='1'
+$env:LLM_MAX_OUTPUT_TOKENS='1500'
+$env:LLM_GLOBAL_MAX_CALLS='8'
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
 
-# 6. Ejecutar el laboratorio interactivo por consola (identifica perfil, banco, modelo, origen y latencia por turno)
+# 6. Ejecutar el laboratorio interactivo por consola (muestra perfil, banco, proveedor efectivo, modelo, origen, latencia y tokens)
 $env:PYTHONPATH='backend'
 # Modo simulado sin consumo externo:
 .\.venv\Scripts\python.exe -m app.chat_interactivo --inspeccionar
 # Modo local con banco definitivo (11 preguntas) y Ollama local:
 # .\.venv\Scripts\python.exe -m app.chat_interactivo --modo modelo_local --banco backend/fixtures/banco-turumbo.json --inspeccionar
-# Modo Groq externo autorizado (con las variables de #5 activas en la sesión, sobre banco-demo.json):
-# .\.venv\Scripts\python.exe -m app.chat_interactivo --modo api_real --autorizar-api-real --inspeccionar
+# Modo Groq principal + OpenRouter gratuito de respaldo (toma claves desde backend/.env en memoria, solo sobre banco-demo.json):
+# .\.venv\Scripts\python.exe -m app.chat_interactivo --groq --autorizar-api-real --inspeccionar
 
 # 7. Consultar Swagger / OpenAPI (con Uvicorn corriendo en puerto 8000)
 Start-Process "http://127.0.0.1:8000/docs"

@@ -29,8 +29,8 @@
             "requisitos": "Condición ficticia de ensayo",
             "salidas_laborales": "Actividad ficticia",
             "opcion_para_explorar": false,
-            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
-            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+            "por_que_tu": "Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo. Puede orientarte hacia Actividad ficticia.",
+            "siguiente_paso": "Revisa la malla de Curso de ensayo y conversa con tu tutor sobre el campo de Actividad ficticia."
           },
           {
             "carrera_id": "DEMO-3",
@@ -44,8 +44,8 @@
             "requisitos": "Condición ficticia de ensayo",
             "salidas_laborales": "Actividad ficticia",
             "opcion_para_explorar": false,
-            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
-            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+            "por_que_tu": "Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo. Puede orientarte hacia Actividad ficticia.",
+            "siguiente_paso": "Revisa la malla de Curso de ensayo y conversa con tu tutor sobre el campo de Actividad ficticia."
           },
           {
             "carrera_id": "DEMO-1",
@@ -59,12 +59,12 @@
             "requisitos": "Condición ficticia de ensayo",
             "salidas_laborales": "Actividad ficticia",
             "opcion_para_explorar": false,
-            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
-            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+            "por_que_tu": "Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo. Puede orientarte hacia Actividad ficticia.",
+            "siguiente_paso": "Revisa la malla de Curso de ensayo y conversa con tu tutor sobre el campo de Actividad ficticia."
           }
         ],
         "respuesta_preocupacion": "Revisa los costos referenciales de cada alternativa y consulta las condiciones de las instituciones antes de decidir.",
-        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "familia": "Síntesis vocacional: se identificaron intereses en crear prototipos.\nAlternativas recomendadas:\n• Ruta ficticia (Programa técnico): Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo.\n• Ruta ficticia (Programa técnico): Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo.\n• Ruta ficticia (Programa técnico): Tu interés por crear prototipos conecta con esta opción de Programa técnico en Área de ensayo.\nConsideración económica: Las opciones mostradas contemplan el presupuesto mensual referido.\nOrientaciones para conversar en casa: comparen los cursos, la duración y los costos mensuales referenciales de cada ficha, escuchen qué actividades entusiasman más sin presionar.\nRecuerda: Rumbo orienta y el estudiante conserva siempre la decisión final.",
         "verificado": true
       }
     },

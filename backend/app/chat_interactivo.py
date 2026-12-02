@@ -38,8 +38,10 @@ from app.orquestador import Orquestador
 from app.proveedores import (
     OLLAMA_BASE_LOCAL,
     combinar_entorno_externo_seguro,
+    configurar_groq_openrouter_sintetico,
     crear_cliente_aprobado,
     crear_cliente_ollama_local,
+    identificar_proveedor,
     inspeccionar_ollama_local,
 )
 from app.vocabulario import Vocabulario, normalizar
@@ -332,6 +334,10 @@ def construir_entorno_laboratorio(
         if not banco.demostracion:
             raise ValueError("api_real bloqueado para bancos no marcados como demostración")
         values = combinar_entorno_externo_seguro(RUTA_ENV)
+        sin_aprobacion_manual = (values.get("LLM_EXTERNAL_APPROVED") or "").strip().lower() != "true"
+        sin_modelos_manuales = (values.get("LLM_APPROVED_MODELS") or "{}").strip() in ("", "{}")
+        if sin_aprobacion_manual or sin_modelos_manuales:
+            values = configurar_groq_openrouter_sintetico(values, autorizar=True)
         flujo = crear_orientacion_externa_sintetica(
             catalogo,
             vocabulario=vocabulario,
@@ -340,7 +346,7 @@ def construir_entorno_laboratorio(
             autorizar_redaccion=values.get("TURUMBO_EXTERNO_REDACCION", "true").strip().lower() != "false",
             autorizar_verificador_llm=values.get("TURUMBO_EXTERNO_VERIFICADOR_LLM", "true").strip().lower() != "false",
             global_timeout_seconds=float(values.get("LLM_GLOBAL_TIMEOUT_SECONDS", "30")),
-            max_llamadas=int(values.get("LLM_GLOBAL_MAX_CALLS", "6")),
+            max_llamadas=int(values.get("LLM_GLOBAL_MAX_CALLS", "8")),
         )
         entrevistador = flujo.entrevistador
         cliente = entrevistador.llm
@@ -483,6 +489,7 @@ class ControladorChatInteractivo:
         self.entorno = self.fabrica_entorno()
         self.ultima_salida: dict | None = None
         self.ultima_orientacion_latencia_ms: float | None = None
+        self.ultima_orientacion_tokens: int = 0
         self.ultimo_grounding: PaqueteGrounding | None = None
         self.activo = True
 
@@ -531,15 +538,23 @@ class ControladorChatInteractivo:
         traza = info.get("ultima_traza") or {}
         if not traza:
             return
-        origen = self._etiqueta_origen(str(traza.get("origen") or "determinista"))
-        modelo = (
-            "determinista (sin llamada LLM)"
-            if origen == "determinista"
-            else self.entorno["modelos"]["entrevistador"]
-        )
+        raw_origen = str(traza.get("origen") or "determinista")
+        origen = self._etiqueta_origen(raw_origen)
+        if raw_origen == "determinista":
+            proveedor = str(traza.get("proveedor") or "determinista")
+            modelo = "determinista (sin llamada LLM)"
+        elif raw_origen == "respaldo":
+            proveedor = str(traza.get("proveedor") or "determinista")
+            modelo = str(traza.get("modelo") or "respaldo")
+        else:
+            prov_cli, mod_cli = identificar_proveedor(getattr(self.entorno.get("entrevistador"), "llm", None))
+            proveedor = str(traza.get("proveedor") or prov_cli)
+            modelo = str(traza.get("modelo") or mod_cli or self.entorno["modelos"]["entrevistador"])
+        tokens = int(traza.get("tokens", 0) or 0)
         self._emitir(
             f"[Meta turno]: perfil={self.entorno['modo']} | banco={self.entorno['banco'].version} | "
-            f"modelo={modelo} | origen={origen} | latencia={float(traza.get('latencia_ms', 0.0)):.1f} ms"
+            f"proveedor={proveedor} | modelo={modelo} | origen={origen} | "
+            f"latencia={float(traza.get('latencia_ms', 0.0)):.1f} ms | tokens={tokens}"
         )
 
     def iniciar(self) -> None:
@@ -657,11 +672,21 @@ class ControladorChatInteractivo:
         else:
             raw_origen = "determinista"
         modelos = self.entorno["modelos"]
+        flujo = self.entorno["flujo"]
+        if raw_origen in ("determinista", "respaldo"):
+            prov_exp = "determinista"
+            mod_exp = raw_origen if raw_origen == "respaldo" else modelos["explicador"]
+            mod_ver = raw_origen if raw_origen == "respaldo" else modelos["verificador"]
+        else:
+            prov_exp, mod_exp = identificar_proveedor(getattr(flujo.explicador, "llm", None))
+            _, mod_ver = identificar_proveedor(getattr(flujo.verificador, "llm", None))
+        agg = self._metricas_agregadas()
         lat_txt = f"{self.ultima_orientacion_latencia_ms:.1f} ms" if self.ultima_orientacion_latencia_ms is not None else "n/d"
         self._emitir(
             f"\n[Meta orientación]: perfil={self.entorno['modo']} | banco={self.entorno['banco'].version} | "
-            f"explicador={modelos['explicador']} | verificador={modelos['verificador']} | "
-            f"origen={self._etiqueta_origen(raw_origen)} | latencia={lat_txt} | llamadas_llm={ia_res.get('llamadas', 0)}"
+            f"proveedor={prov_exp} | explicador={mod_exp} | verificador={mod_ver} | "
+            f"origen={self._etiqueta_origen(raw_origen)} | latencia={lat_txt} | "
+            f"llamadas_llm={ia_res.get('llamadas', 0)} | tokens={self.ultima_orientacion_tokens} | tokens_sesion={agg['tokens']}"
         )
         self._emitir("\n=== Recomendaciones verificadas ===")
         for cam in res.get("caminos", []):
@@ -693,9 +718,12 @@ class ControladorChatInteractivo:
             if self.entorno.get("catalogo_origen") == "manantial_local"
             else diagnostico_laboratorio
         )
+        tokens_antes = int(self._metricas_agregadas().get("tokens", 0) or 0)
         t0 = time.perf_counter()
         salida = ses.orientar(flujo, habilitar_aclaraciones=True, diagnosticar=diag)
         self.ultima_orientacion_latencia_ms = (time.perf_counter() - t0) * 1000.0
+        tokens_despues = int(self._metricas_agregadas().get("tokens", 0) or 0)
+        self.ultima_orientacion_tokens = max(0, tokens_despues - tokens_antes)
         # Reconstruye el paquete de grounding para inspección sin repetir llamadas al LLM.
         solicitud_local = ses._construir_solicitud(reinterpretar_texto=False)
         perfil = flujo.analista.analizar(solicitud_local)
@@ -719,6 +747,7 @@ class ControladorChatInteractivo:
         self.entorno = self.fabrica_entorno()
         self.ultima_salida = None
         self.ultima_orientacion_latencia_ms = None
+        self.ultima_orientacion_tokens = 0
         self.ultimo_grounding = None
         self._emitir("\nConversación reiniciada desde la primera pregunta.")
         self._mostrar_turno_actual()
@@ -730,7 +759,12 @@ class ControladorChatInteractivo:
             return True
         if cmd == "/salir":
             self.activo = False
-            self._emitir("Sesión interactiva finalizada.")
+            m = self._metricas_agregadas()
+            prov, mod = identificar_proveedor(getattr(self.entorno.get("entrevistador"), "llm", None))
+            self._emitir(
+                f"Sesión interactiva finalizada. (perfil={self.entorno['modo']} | proveedor_actual={prov} | "
+                f"modelo_actual={mod} | llamadas_llm={m['calls']} | tokens_totales={m['tokens']} | latencia_llm={m['latency_seconds']:.2f}s)"
+            )
             return False
         if cmd == "/ayuda":
             self._emitir("Opciones: número de alternativa ('1' o '1,2'), texto libre, '1 | texto', '/omitir', '/inspeccionar', '/estado', '/modo', '/reiniciar', '/salir'.")
@@ -789,9 +823,12 @@ class ControladorChatInteractivo:
             else:
                 self._emitir("[Aviso]: Elige un número válido de aclaración o escribe /omitir.")
                 return True
+            tokens_antes = int(self._metricas_agregadas().get("tokens", 0) or 0)
             t0 = time.perf_counter()
             salida = ses.aclarar(payload)
             self.ultima_orientacion_latencia_ms = (time.perf_counter() - t0) * 1000.0
+            tokens_despues = int(self._metricas_agregadas().get("tokens", 0) or 0)
+            self.ultima_orientacion_tokens = max(0, tokens_despues - tokens_antes)
             self._mostrar_resultados(salida)
             if salida["conversacion"]["estado_conversacion"] == "aclarando":
                 self._mostrar_turno_actual()
@@ -809,6 +846,7 @@ class ControladorChatInteractivo:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Laboratorio interactivo de Rumbo sin consumo externo por defecto")
     parser.add_argument("--modo", choices=MODOS_LABORATORIO, default="simulado")
+    parser.add_argument("--groq", action="store_true", help="Atajo para --modo api_real con Groq principal y OpenRouter de respaldo (requiere --autorizar-api-real)")
     parser.add_argument("--banco", type=Path, default=BANCO_DEMO)
     parser.add_argument("--modelo-local", help="Modelo de Ollama local ya descargado (ej. qwen3:4b-instruct-2507-q4_K_M)")
     parser.add_argument("--ollama-url", default=OLLAMA_BASE_LOCAL)
@@ -816,6 +854,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--inspeccionar", action="store_true", help="Muestra etiquetas, grounding y verificador por turno")
     parser.add_argument("--diagnostico-ollama", action="store_true", help="Solo inspecciona Ollama local sin iniciar chat")
     args = parser.parse_args(argv)
+    if args.groq:
+        args.modo = "api_real"
 
     os.environ["LANGSMITH_TRACING"] = "false"
     os.environ["LANGCHAIN_TRACING_V2"] = "false"

@@ -66,6 +66,7 @@ class LLMConfig:
     attempts: int = 2
     max_tokens: int = 600
     supports_json_mode: bool = True
+    reasoning_effort: str | None = None
 
     def __post_init__(self):
         if not 0 < self.timeout_seconds <= 120 or not 1 <= self.attempts <= 3 or not 1 <= self.max_tokens <= 4096:
@@ -196,6 +197,8 @@ class LLMClient:
                 kwargs["response_format"] = {"type": "json_schema", "json_schema": response_schema}
             else:
                 kwargs["response_format"] = {"type": "json_object"}
+        if self.config.reasoning_effort is not None:
+            kwargs["reasoning_effort"] = self.config.reasoning_effort
         return kwargs
 
     def _clasificar_excepcion(self, exc: Exception, attempt: int, budget: PresupuestoLLM | None) -> float:
