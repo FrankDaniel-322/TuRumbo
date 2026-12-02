@@ -231,9 +231,12 @@ def test_fallo_transporte_y_json_invalido_marcan_origen_respaldo_sin_inventar_in
     insp = sesion.inspeccion_laboratorio()
     traza = insp["ultima_traza"]
 
-    assert vista["progreso"]["respondidas"] == 1
+    assert vista["progreso"]["respondidas"] == 0
+    assert vista["ultima_intencion"] == "error_tecnico"
+    assert vista["siguiente_pregunta"].get("entrada_retenida") is True
     assert traza["origen"] == "respaldo"
     assert traza["validacion_ok"] is False
+    assert traza["fallo_tecnico"] is True
     assert traza["motivo_respaldo"]
     assert traza["etiquetas_validadas"] == []
     assert traza["actividades_declaradas"] == []

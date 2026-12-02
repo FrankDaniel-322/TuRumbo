@@ -116,14 +116,25 @@ class ClienteConAlternativa:
             limpios.pop("response_schema", None)
         return limpios
 
-    def _registrar_uso(self, cliente, *, es_alternativa: bool, motivo: str | None = None) -> None:
+    def _registrar_uso(
+        self,
+        cliente,
+        *,
+        es_alternativa: bool,
+        motivo: str | None = None,
+        error_principal: LLMUnavailableError | None = None,
+    ) -> None:
         prov, mod = identificar_proveedor(cliente)
-        self.ultimo_uso = {
+        info: dict[str, object] = {
             "proveedor": prov,
             "modelo": mod,
             "es_alternativa": es_alternativa,
             "motivo_fallback": motivo,
         }
+        if error_principal is not None:
+            info["error_principal_categoria"] = getattr(error_principal, "categoria", "indisponible")
+            info["error_principal_status"] = getattr(error_principal, "status_code", None)
+        self.ultimo_uso = info
 
     def chat_json(self, *args, **kwargs):
         try:
@@ -133,8 +144,9 @@ class ClienteConAlternativa:
         except LLMUnavailableError as exc:
             if self.alternativa is None or exc.permanente:
                 raise
+            motivo = getattr(exc, "categoria", None) or "principal_no_disponible"
             res = self.alternativa.chat_json(*args, **self._kwargs_alternativa(kwargs))
-            self._registrar_uso(self.alternativa, es_alternativa=True, motivo="principal_no_disponible")
+            self._registrar_uso(self.alternativa, es_alternativa=True, motivo=motivo, error_principal=exc)
             return res
 
     async def achat_json(self, *args, **kwargs):
@@ -145,8 +157,9 @@ class ClienteConAlternativa:
         except LLMUnavailableError as exc:
             if self.alternativa is None or exc.permanente:
                 raise
+            motivo = getattr(exc, "categoria", None) or "principal_no_disponible"
             res = await self.alternativa.achat_json(*args, **self._kwargs_alternativa(kwargs))
-            self._registrar_uso(self.alternativa, es_alternativa=True, motivo="principal_no_disponible")
+            self._registrar_uso(self.alternativa, es_alternativa=True, motivo=motivo, error_principal=exc)
             return res
 
     def close(self):
@@ -408,6 +421,7 @@ def configurar_groq_openrouter_sintetico(
     values: Mapping[str, str],
     *,
     autorizar: bool = False,
+    forzar_preset: bool = False,
     modelo_groq_rapido: str = "openai/gpt-oss-120b",
     modelo_groq_ligero: str = "openai/gpt-oss-20b",
     modelo_groq_redaccion: str = "openai/gpt-oss-120b",
@@ -430,11 +444,11 @@ def configurar_groq_openrouter_sintetico(
     res["LLM_OPERATION_MODE"] = "pruebas_sinteticas"
     res["LLM_EXTERNAL_APPROVED"] = "true"
 
-    if not (res.get("LLM_PROVIDER") or "").strip():
+    if forzar_preset or not (res.get("LLM_PROVIDER") or "").strip():
         res["LLM_PROVIDER"] = "groq"
-    if not (res.get("GROQ_MODEL") or "").strip():
+    if forzar_preset or not (res.get("GROQ_MODEL") or "").strip():
         res["GROQ_MODEL"] = modelo_groq_rapido
-    if not (res.get("LLM_MODEL") or "").strip():
+    if forzar_preset or not (res.get("LLM_MODEL") or "").strip():
         res["LLM_MODEL"] = res["GROQ_MODEL"] if res["LLM_PROVIDER"].strip().lower() == "groq" else modelo_groq_rapido
 
     defaults_agente = {
@@ -444,8 +458,13 @@ def configurar_groq_openrouter_sintetico(
         "LLM_VERIFICADOR_MODEL": modelo_groq_ligero,
     }
     for clave, valor in defaults_agente.items():
-        if not (res.get(clave) or "").strip():
+        if forzar_preset or not (res.get(clave) or "").strip():
             res[clave] = valor
+    if forzar_preset:
+        for agente in ("ENTREVISTADOR", "ANALISTA", "EXPLICADOR", "VERIFICADOR", "ACLARACIONES"):
+            res.pop(f"LLM_{agente}_PROVIDER", None)
+            res.pop(f"LLM_{agente}_FALLBACK_PROVIDER", None)
+            res.pop(f"LLM_{agente}_FALLBACK_MODEL", None)
 
     permitidos_actual = json.loads(res.get("LLM_APPROVED_MODELS") or "{}")
     if not isinstance(permitidos_actual, dict):
@@ -469,17 +488,115 @@ def configurar_groq_openrouter_sintetico(
     caps_actual.setdefault("openai/gpt-oss-20b", {"reasoning_effort": "low"})
     res["LLM_MODEL_CAPABILITIES"] = json.dumps(caps_actual, ensure_ascii=False)
 
-    if incluir_openrouter and (res.get("OPENROUTER_API_KEY") or "").strip() and not (res.get("LLM_FALLBACK_PROVIDER") or "").strip():
+    if incluir_openrouter and (res.get("OPENROUTER_API_KEY") or "").strip() and (
+        forzar_preset or not (res.get("LLM_FALLBACK_PROVIDER") or "").strip()
+    ):
         res["LLM_FALLBACK_PROVIDER"] = "openrouter"
-        if not (res.get("OPENROUTER_MODEL") or "").strip():
+        if forzar_preset or not (res.get("OPENROUTER_MODEL") or "").strip():
             res["OPENROUTER_MODEL"] = modelo_openrouter_respaldo
-        if not (res.get("LLM_FALLBACK_MODEL") or "").strip():
+        if forzar_preset or not (res.get("LLM_FALLBACK_MODEL") or "").strip():
             res["LLM_FALLBACK_MODEL"] = res["OPENROUTER_MODEL"]
 
     if (res.get("LLM_FALLBACK_PROVIDER") or "").strip() and res.get("LLM_MAX_ATTEMPTS", "").strip() in ("", "2"):
         res["LLM_MAX_ATTEMPTS"] = "1"
     if not (res.get("LLM_MAX_OUTPUT_TOKENS") or "").strip() or int(res.get("LLM_MAX_OUTPUT_TOKENS", "600")) < 1500:
         res["LLM_MAX_OUTPUT_TOKENS"] = "1500"
+    for clave_tok, lim_tok in (
+        ("LLM_ENTREVISTADOR_MAX_OUTPUT_TOKENS", "450"),
+        ("LLM_ANALISTA_MAX_OUTPUT_TOKENS", "350"),
+        ("LLM_EXPLICADOR_MAX_OUTPUT_TOKENS", "850"),
+        ("LLM_VERIFICADOR_MAX_OUTPUT_TOKENS", "350"),
+    ):
+        if forzar_preset or not (res.get(clave_tok) or "").strip():
+            res[clave_tok] = lim_tok
     if not (res.get("LLM_GLOBAL_MAX_CALLS") or "").strip() or int(res.get("LLM_GLOBAL_MAX_CALLS", "6")) < 8:
         res["LLM_GLOBAL_MAX_CALLS"] = "8"
     return res
+
+
+def diagnosticar_configuracion_externa(
+    ruta_env,
+    *,
+    overrides: Mapping[str, str] | None = None,
+    preset_groq: bool = False,
+    values_efectivos: Mapping[str, str] | None = None,
+) -> dict:
+    """Devuelve precedencia y resolución por agente sin exponer credenciales ni secretos."""
+    import io
+    from pathlib import Path
+    from dotenv import dotenv_values
+
+    ruta = Path(ruta_env)
+    env_archivo: dict[str, str] = {}
+    if ruta.exists():
+        crudo = dotenv_values(stream=io.StringIO(ruta.read_text(encoding="utf-8-sig")), interpolate=False)
+        env_archivo = {k: v for k, v in crudo.items() if v is not None}
+    env_proceso = dict(overrides if overrides is not None else os.environ)
+    efectivos = dict(values_efectivos) if values_efectivos is not None else combinar_entorno_externo_seguro(
+        ruta, overrides=env_proceso
+    )
+
+    def _origen_clave(clave: str, valor_final: str, *, forzada_por_preset: bool = False) -> str:
+        if forzada_por_preset:
+            return "preset_groq"
+        if (env_proceso.get(clave) or "").strip() == valor_final and valor_final:
+            return "env_proceso"
+        if (env_archivo.get(clave) or "").strip() == valor_final and valor_final:
+            return "archivo_env"
+        return "default_sintetico" if valor_final else "no_definido"
+
+    prov_global = (efectivos.get("LLM_PROVIDER") or "").strip().lower() or "no_definido"
+    mod_global = (efectivos.get("LLM_MODEL") or efectivos.get(f"{prov_global.upper()}_MODEL") or "").strip()
+    respaldo_global_prov = (efectivos.get("LLM_FALLBACK_PROVIDER") or "").strip().lower() or None
+    respaldo_global_mod = (
+        efectivos.get("LLM_FALLBACK_MODEL")
+        or (efectivos.get(f"{respaldo_global_prov.upper()}_MODEL") if respaldo_global_prov else "")
+        or ""
+    ).strip() or None
+
+    agentes: dict[str, dict] = {}
+    for agente in ("entrevistador", "analista", "explicador", "verificador"):
+        pref = f"LLM_{agente.upper()}_"
+        prov_ag = (efectivos.get(pref + "PROVIDER") or "").strip().lower() or prov_global
+        clave_mod = pref + "MODEL"
+        mod_ag = (efectivos.get(clave_mod) or "").strip() or (
+            (efectivos.get(f"{prov_ag.upper()}_MODEL") or "").strip() if prov_ag != prov_global else mod_global
+        )
+        en_archivo = (env_archivo.get(clave_mod) or "").strip() or None
+        en_proceso = (env_proceso.get(clave_mod) or "").strip() or None
+        forzada = bool(preset_groq and (en_proceso or en_archivo) and (en_proceso != mod_ag or en_archivo != mod_ag))
+        origen = _origen_clave(
+            clave_mod if (efectivos.get(clave_mod) or "").strip() else "LLM_MODEL",
+            mod_ag,
+            forzada_por_preset=bool(preset_groq and not (en_proceso == mod_ag and not forzada)),
+        )
+        if preset_groq:
+            origen = "preset_groq"
+        cambio_prov = prov_ag != prov_global
+        resp_prov = (efectivos.get(pref + "FALLBACK_PROVIDER") or "").strip().lower() or (
+            None if cambio_prov else respaldo_global_prov
+        )
+        resp_mod = (efectivos.get(pref + "FALLBACK_MODEL") or "").strip() or (
+            None if cambio_prov else respaldo_global_mod
+        )
+        agentes[agente] = {
+            "proveedor": prov_ag,
+            "modelo": mod_ag or "no_definido",
+            "origen": origen,
+            "respaldo": f"{resp_prov}:{resp_mod}" if resp_prov and resp_mod else (resp_prov or "ninguno"),
+            "override_previo_detectado": bool(forzada or (en_proceso and en_proceso != en_archivo)),
+        }
+
+    return {
+        "precedencia": (
+            "preset_groq (--groq) > variables del proceso > backend/.env > defaults_sinteticos"
+            if preset_groq
+            else "variables del proceso > backend/.env > defaults_sinteticos"
+        ),
+        "preset_groq_activo": preset_groq,
+        "credenciales_presentes": {
+            prov: bool((efectivos.get(f"{prov.upper()}_API_KEY") or "").strip())
+            for prov in PROVEEDORES_EXTERNOS_CONFIGURABLES
+        },
+        "agentes": agentes,
+    }

@@ -202,7 +202,19 @@ _PATRON_INCERTIDUMBRE = re.compile(
     r"\b(?:no\s+s[eé]|depende|tal\s+vez|quiz[aá]s?|no\s+estoy\s+segur[oa]|cualquiera|varias?\s+cosas|lo\s+que\s+sea|ningun[ao]|ni\s+idea|no\s+me\s+convence)\b",
     re.IGNORECASE,
 )
-_PATRON_OMITIR = re.compile(r"\b(?:prefiero\s+(?:saltar|pasar|omitir)|siguiente\s+pregunta|saltar\s+esta)\b", re.IGNORECASE)
+_PATRON_OMITIR = re.compile(
+    r"\b(?:prefiero\s+(?:saltar|pasar|omitir)|siguiente\s+pregunta|saltar\s+esta|pas[aá]la|s[aá]ltala|omitir\s+esta|deja\s+esta)\b",
+    re.IGNORECASE,
+)
+_PATRON_YA_RESPONDIO = re.compile(
+    r"\b(?:ya\s+(?:te\s+|lo\s+|la\s+)?(?:respond[ií]|contest[eé]|dije)|eso\s+ya\s+lo\s+dije)\b",
+    re.IGNORECASE,
+)
+_PATRON_RETIRO_OPINION = re.compile(
+    r"\b(?:ya\s+no\s+me\s+(?:interesa|gusta|llama)|mejor\s+(?:saca|quita|dejo|deja)|cambi[eé]\s+de\s+opini[oó]n|"
+    r"me\s+arrepent[ií]|dejo\s+lo\s+de|no\s+quiero\s+lo\s+de|quita\s+lo\s+de|saca\s+lo\s+de)\b",
+    re.IGNORECASE,
+)
 
 
 def _indice_pregunta(pregunta_id: str) -> int:
@@ -245,6 +257,12 @@ def _clasificar_intencion_local(texto: str, opciones: list[str]) -> tuple[str, s
     if texto and _PATRON_INCERTIDUMBRE.search(texto) and not opciones:
         return "incertidumbre", _RESPUESTAS_DUDA_VERIFICADAS["aclaracion_ambigua"]
     return ("responder" if (opciones or texto.strip()) else "incertidumbre"), ""
+
+
+_PATRON_NEGACION_HABILIDAD = re.compile(
+    r"(?i)^\s*(?:todav[ií]a\s+|a[uú]n\s+|pero\s+)?(?:no\s+s[eé]|nunca\s+(?:hice|arm[eé]|tuve)|"
+    r"no\s+he\s+(?:hecho|armado|probado)|sin\s+experiencia\s+en)\b"
+)
 
 
 def _es_endpoint_ollama_local(llm: Any) -> bool:
@@ -686,6 +704,66 @@ class Entrevistador:
         return validadas, no_reconocidos
 
     @classmethod
+    def _resolver_retiros_semanticos(
+        cls,
+        *,
+        texto_libre: str,
+        intencion: str,
+        retiradas_llm: list[str],
+        intereses_vigentes: list[str],
+        etiquetas_contexto: frozenset[str],
+        evidencias_vigentes: dict[str, list[str]] | None = None,
+        vocabulario: Vocabulario | None = None,
+    ) -> list[str]:
+        """Resuelve retiros por sinónimos o actividades asociadas aunque el estudiante no use la etiqueta exacta."""
+        vigentes_set = set(intereses_vigentes)
+        retiradas: list[str] = []
+        for tag in retiradas_llm:
+            if tag in etiquetas_contexto and (not vigentes_set or tag in vigentes_set) and tag not in retiradas:
+                retiradas.append(tag)
+        if not texto_libre.strip():
+            return retiradas
+        hay_senal_retiro = bool(_PATRON_RETIRO_OPINION.search(texto_libre)) or intencion in (
+            "cambiar_opinion",
+            "rechazar",
+        )
+        if not hay_senal_retiro or not vigentes_set:
+            return retiradas
+
+        segmentos = [texto_libre]
+        for match in re.finditer(
+            r"(?i)(?:ya\s+no\s+me\s+(?:interesa|gusta|llama)|mejor\s+(?:saca|quita|dejo|deja)|"
+            r"dejo\s+(?:lo\s+de\s+)?|quita\s+(?:lo\s+de\s+)?|saca\s+(?:lo\s+de\s+)?|"
+            r"no\s+quiero\s+(?:lo\s+de\s+)?|sin\s+)([^,.;]+)",
+            texto_libre,
+        ):
+            seg = match.group(1).strip()
+            if seg:
+                segmentos.append(seg)
+
+        vocab = cls._construir_vocabulario_contexto(etiquetas_contexto, vocabulario)
+        for seg in segmentos:
+            resueltas = cls._resolver_actividad_contra_vocab(vocab, seg)
+            for tag in resueltas:
+                if tag in vigentes_set and tag not in retiradas:
+                    retiradas.append(tag)
+            seg_norm = normalizar(seg)
+            for tag in intereses_vigentes:
+                tag_norm = normalizar(tag)
+                if tag_norm and re.search(rf"\b{re.escape(tag_norm)}\b", seg_norm) and tag not in retiradas:
+                    retiradas.append(tag)
+            if evidencias_vigentes:
+                for tag, evid_list in evidencias_vigentes.items():
+                    if tag not in vigentes_set or tag in retiradas:
+                        continue
+                    for ev in evid_list:
+                        ev_norm = normalizar(ev)
+                        if any(len(tok) >= 4 and tok in ev_norm for tok in seg_norm.split()):
+                            retiradas.append(tag)
+                            break
+        return retiradas
+
+    @classmethod
     def _mapear_evidencia_actividades(
         cls,
         etiquetas_validadas: list[str],
@@ -819,7 +897,15 @@ class Entrevistador:
             ajustes.append("signo_pregunta_en_respuesta_duda")
         return frase, transicion, red_id, duda, ajustes
 
-    def conversar(self, contexto, *, autorizar_envio=False, prompt_sistema=None, etiquetas_contexto=None):
+    def conversar(
+        self,
+        contexto,
+        *,
+        autorizar_envio=False,
+        prompt_sistema=None,
+        etiquetas_contexto=None,
+        evidencias_vigentes: dict[str, list[str]] | None = None,
+    ):
         """Extensión conversacional con separación de responsabilidades y observabilidad interna."""
         respuesta_ctx = contexto.get("respuesta") or {}
         texto_usuario = respuesta_ctx.get("texto_libre") or ""
@@ -950,13 +1036,34 @@ class Entrevistador:
             if intencion_out == "solicitar_explicacion" and not duda_out and duda_local:
                 duda_out = duda_local
 
-            retiradas_out = list(payload.get("retirar_etiquetas", []))
-            actividades_out = [a.strip() for a in payload.get("actividades_declaradas", []) if a.strip()]
-            profundizar_out = bool(payload.get("profundizar", False))
+            retiradas_out = self._resolver_retiros_semanticos(
+                texto_libre=texto_usuario,
+                intencion=intencion_out,
+                retiradas_llm=list(payload.get("retirar_etiquetas", [])),
+                intereses_vigentes=list(contexto.get("intereses_vigentes") or []),
+                etiquetas_contexto=etiquetas,
+                evidencias_vigentes=evidencias_vigentes,
+                vocabulario=self._vocabulario,
+            )
+            actividades_out = [
+                a.strip()
+                for a in payload.get("actividades_declaradas", [])
+                if a.strip() and (not _PATRON_NEGACION_HABILIDAD.search(a) or "quiero aprender" in normalizar(a) or "me gustaria" in normalizar(a))
+            ]
+            pausas_actuales = int((contexto.get("estado_pregunta") or {}).get("pausas") or 0)
+            profundizar_out = (
+                bool(payload.get("profundizar", False))
+                and intencion_out == "respuesta_parcial"
+                and pausas_actuales == 0
+            )
             requiere_turno = bool(payload.get("requiere_conservar_turno", False))
             if intencion_out in ("solicitar_explicacion", "desvio"):
+                profundizar_out = False
                 requiere_turno = True
-            if profundizar_out:
+            elif intencion_out in ("responder", "omitir", "cambiar_opinion", "rechazar"):
+                profundizar_out = False
+                requiere_turno = False
+            elif profundizar_out:
                 requiere_turno = True
 
             etiquetas_raw = (
@@ -1003,6 +1110,8 @@ class Entrevistador:
                 "requiere_conservar_turno": requiere_turno,
                 "redaccion_id": red_id_out,
                 "alerta_bienestar": False,
+                "fallo_tecnico": False,
+                "categoria_error": None,
                 "traza": {
                     "origen": origen_out,
                     "proveedor": prov_eff,
@@ -1010,6 +1119,8 @@ class Entrevistador:
                     "respaldo_externo": es_alt,
                     "validacion_ok": True,
                     "motivo_respaldo": motivo_ajuste,
+                    "fallo_tecnico": False,
+                    "categoria_error": None,
                     "latencia_ms": lat_ms,
                     "tokens": toks,
                     "intencion_detectada": intencion_out,
@@ -1026,8 +1137,16 @@ class Entrevistador:
             lat_ms = round((metricas_despues.get("latency_seconds", 0.0) - metricas_antes.get("latency_seconds", 0.0)) * 1000.0, 2)
             toks = int(metricas_despues.get("tokens", 0) - metricas_antes.get("tokens", 0))
             motivo = ultimo_error_validacion["motivo"] or f"{type(exc).__name__}: {exc}"
+            if isinstance(exc, LLMUnavailableError):
+                cat_err = getattr(exc, "categoria", None) or "indisponible"
+            elif isinstance(exc, LLMResponseError):
+                cat_err = "contrato_json"
+            else:
+                cat_err = "error_validacion"
             return {
                 **respaldo,
+                "fallo_tecnico": True,
+                "categoria_error": cat_err,
                 "traza": {
                     "origen": "respaldo",
                     "proveedor": "determinista",
@@ -1035,6 +1154,9 @@ class Entrevistador:
                     "respaldo_externo": False,
                     "validacion_ok": False,
                     "motivo_respaldo": motivo,
+                    "fallo_tecnico": True,
+                    "categoria_error": cat_err,
+                    "status_code": getattr(exc, "status_code", None),
                     "latencia_ms": lat_ms,
                     "tokens": toks,
                     "intencion_detectada": respaldo["intencion"],

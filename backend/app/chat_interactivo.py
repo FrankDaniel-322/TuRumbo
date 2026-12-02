@@ -41,6 +41,7 @@ from app.proveedores import (
     configurar_groq_openrouter_sintetico,
     crear_cliente_aprobado,
     crear_cliente_ollama_local,
+    diagnosticar_configuracion_externa,
     identificar_proveedor,
     inspeccionar_ollama_local,
 )
@@ -54,119 +55,166 @@ RUTA_ENV = Path(__file__).resolve().parents[1] / ".env"
 MODOS_LABORATORIO = ("simulado", "modelo_local", "api_real")
 
 ALIAS_EVALUACION_SINTETICA: dict[str, tuple[str, ...]] = {
-    "robots": ("robótica", "construir prototipos"),
-    "armar robots": ("robótica", "armar circuitos"),
-    "robotica": ("robótica",),
-    "drones": ("robótica", "construir prototipos"),
-    "cohetes": ("construir prototipos",),
-    "armar cohetes": ("construir prototipos",),
-    "codigo": ("programar",),
-    "codificar": ("programar",),
-    "software": ("programar", "crear aplicaciones"),
-    "apps": ("crear aplicaciones", "tecnología"),
-    "hacer apps": ("crear aplicaciones", "programar"),
-    "paginas web": ("crear aplicaciones", "diseño visual"),
-    "juegos": ("videojuegos",),
-    "hacer videojuegos": ("videojuegos", "programar"),
-    "computadoras": ("tecnología", "programar"),
-    "arreglar cosas": ("reparar máquinas",),
-    "arreglar celulares": ("reparar máquinas", "armar circuitos"),
-    "mecanica": ("reparar máquinas", "construir prototipos"),
-    "disenar": ("diseño visual",),
-    "dibujos": ("dibujar",),
-    "editar videos": ("producción audiovisual", "diseño visual"),
-    "youtube": ("producción audiovisual", "contar historias"),
-    "datos": ("analizar datos",),
-    "estadisticas": ("analizar datos",),
-    "negocio": ("emprender",),
-    "vender": ("emprender",),
-    "laboratorio": ("experimentos de laboratorio",),
-    "ensenar": ("explicar temas", "ayudar a personas"),
-    "explicar": ("explicar temas",),
+    "dibujar": ("dibujo y diseño",),
+    "pintar": ("dibujo y diseño",),
+    "diseno": ("dibujo y diseño",),
+    "manualidades": ("dibujo y diseño", "armar y reparar objetos"),
+    "musica": ("música y sonido",),
+    "escuchar musica": ("música y sonido",),
+    "canciones": ("música y sonido",),
+    "leer": ("lectura e historias",),
+    "novelas": ("lectura e historias",),
+    "cuentos": ("lectura e historias",),
+    "peliculas": ("lectura e historias",),
+    "ciencia ficcion": ("lectura e historias",),
+    "deporte": ("deporte y movimiento",),
+    "futbol": ("deporte y movimiento",),
+    "entrenar": ("deporte y movimiento", "salud y bienestar"),
+    "correr": ("deporte y movimiento",),
+    "cocina": ("cocina y alimentos",),
+    "cocinar": ("cocina y alimentos",),
+    "reposteria": ("cocina y alimentos",),
+    "naturaleza": ("naturaleza y seres vivos",),
+    "animales": ("naturaleza y seres vivos",),
+    "mascotas": ("naturaleza y seres vivos",),
+    "plantas": ("naturaleza y seres vivos",),
+    "salud": ("salud y bienestar",),
+    "cuidar personas": ("salud y bienestar", "ayudar a personas"),
     "ayudar": ("ayudar a personas",),
+    "ensenar": ("enseñar y explicar",),
+    "explicar": ("enseñar y explicar",),
+    "presupuesto": ("organizar dinero y ventas",),
+    "cuentas": ("organizar dinero y ventas",),
+    "ahorro": ("organizar dinero y ventas",),
+    "ventas": ("organizar dinero y ventas", "emprender"),
+    "negocio": ("emprender",),
+    "emprendimiento": ("emprender",),
+    "organizar eventos": ("organizar grupos y eventos",),
+    "organizar grupos": ("organizar grupos y eventos",),
+    "reparar": ("armar y reparar objetos",),
+    "arreglar cosas": ("armar y reparar objetos",),
+    "armar muebles": ("armar y reparar objetos",),
+    "robots": ("robótica",),
+    "robotica": ("robótica",),
+    "videojuegos": ("videojuegos",),
+    "juegos": ("videojuegos",),
+    "celular": ("tecnología digital",),
+    "computadoras": ("tecnología digital",),
+    "internet": ("tecnología digital",),
+    "tecnologia": ("tecnología digital",),
+    "codigo": ("programación",),
+    "programar": ("programación",),
+    "crear apps": ("programación", "tecnología digital"),
+    "hacer juegos": ("programación", "videojuegos"),
 }
 
 
 def crear_catalogo_evaluacion_sintetico() -> CatalogoEnMemoria:
-    """Catálogo sintético representativo independiente para evaluar conversaciones (cero filas Manantial)."""
+    """Catálogo sintético diverso y representativo para evaluar conversaciones (cero filas Manantial)."""
     filas = [
         {
-            "id": "SYN-UNI-SOFT",
-            "nombre": "Desarrollo de Aplicaciones y Videojuegos",
+            "id": "SYN-UNI-ART",
+            "nombre": "Comunicación Creativa y Arte Sonoro",
             "tipo": "Carrera universitaria",
-            "area": "Tecnología Digital",
-            "duracion_anios": "5",
-            "pension_mensual_min_soles_ref": "0",
-            "pension_mensual_max_soles_ref": "1400",
-            "requisitos": "Secundaria completa y evaluación de aptitud lógica",
-            "cursos_relacionados": "Matemática; Inglés; Educación para el Trabajo",
-            "intereses_afines": "programar; crear aplicaciones; videojuegos; tecnología",
-            "salidas_laborales": "Creación de apps móviles; arquitectura interactiva; simulación digital",
-        },
-        {
-            "id": "SYN-TEC-ROB",
-            "nombre": "Mecatrónica y Automatización Práctica",
-            "tipo": "Programa técnico",
-            "area": "Ingeniería Aplicada",
-            "duracion_anios": "3",
-            "pension_mensual_min_soles_ref": "0",
-            "pension_mensual_max_soles_ref": "750",
-            "requisitos": "Secundaria completa",
-            "cursos_relacionados": "Física; Matemática; Educación para el Trabajo",
-            "intereses_afines": "robótica; armar circuitos; construir prototipos; reparar máquinas",
-            "salidas_laborales": "Mantenimiento de sistemas mecatrónicos; ensamblaje electrónico; taller de prototipado",
-        },
-        {
-            "id": "SYN-TEC-DIS",
-            "nombre": "Gráfica Digital y Narrativa Visual",
-            "tipo": "Programa técnico",
-            "area": "Diseño y Medios",
-            "duracion_anios": "3",
-            "pension_mensual_min_soles_ref": "250",
-            "pension_mensual_max_soles_ref": "850",
-            "requisitos": "Secundaria completa y muestra creativa básica",
-            "cursos_relacionados": "Arte y Cultura; Comunicación",
-            "intereses_afines": "dibujar; diseño visual; producción audiovisual; contar historias",
-            "salidas_laborales": "Ilustración comercial; edición multimedia; diseño de interfaces",
-        },
-        {
-            "id": "SYN-UNI-DAT",
-            "nombre": "Analítica Cuantitativa y Gestión",
-            "tipo": "Carrera universitaria",
-            "area": "Datos y Negocios",
-            "duracion_anios": "5",
-            "pension_mensual_min_soles_ref": "0",
-            "pension_mensual_max_soles_ref": "1500",
-            "requisitos": "Secundaria completa y examen de ingreso",
-            "cursos_relacionados": "Matemática; Ciencias Sociales; Comunicación",
-            "intereses_afines": "analizar datos; emprender; organizar proyectos; tecnología",
-            "salidas_laborales": "Modelamiento estadístico; planificación operativa; consultoría comercial",
-        },
-        {
-            "id": "SYN-UNI-BIO",
-            "nombre": "Ciencias Experimentales y Ensayo",
-            "tipo": "Carrera universitaria",
-            "area": "Ciencias y Laboratorio",
+            "area": "Arte y Comunicación",
             "duracion_anios": "5",
             "pension_mensual_min_soles_ref": "0",
             "pension_mensual_max_soles_ref": "1200",
-            "requisitos": "Secundaria completa y evaluación de ciencias",
-            "cursos_relacionados": "Ciencia y Tecnología; Química; Biología",
-            "intereses_afines": "experimentos de laboratorio; analizar datos; construir prototipos",
-            "salidas_laborales": "Investigación aplicada; control de calidad; análisis ambiental",
+            "requisitos": "Secundaria completa y muestra creativa básica",
+            "cursos_relacionados": "Arte y Cultura; Comunicación",
+            "intereses_afines": "dibujo y diseño; música y sonido; lectura e historias",
+            "salidas_laborales": "Ilustración editorial; creación de relatos visuales; gestión cultural",
         },
         {
-            "id": "SYN-TEC-SOC",
-            "nombre": "Facilitación Educativa y Proyectos",
+            "id": "SYN-TEC-SAL",
+            "nombre": "Actividad Física y Cuidado Integral",
             "tipo": "Programa técnico",
-            "area": "Personas y Comunidad",
+            "area": "Salud y Deporte",
             "duracion_anios": "3",
             "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "700",
+            "requisitos": "Secundaria completa",
+            "cursos_relacionados": "Educación Física; Ciencia y Tecnología",
+            "intereses_afines": "deporte y movimiento; salud y bienestar; ayudar a personas",
+            "salidas_laborales": "Promoción de hábitos saludables; apoyo en centros deportivos; bienestar comunitario",
+        },
+        {
+            "id": "SYN-UNI-EDU",
+            "nombre": "Acompañamiento Formativo y Educación",
+            "tipo": "Carrera universitaria",
+            "area": "Educación y Personas",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1000",
+            "requisitos": "Secundaria completa y evaluación de ingreso",
+            "cursos_relacionados": "Comunicación; Desarrollo Personal; Ciencias Sociales",
+            "intereses_afines": "enseñar y explicar; ayudar a personas; lectura e historias; organizar grupos y eventos",
+            "salidas_laborales": "Docencia escolar; tutoría juvenil; diseño de materiales educativos",
+        },
+        {
+            "id": "SYN-TEC-GAS",
+            "nombre": "Arte Culinario y Nutrición Aplicada",
+            "tipo": "Programa técnico",
+            "area": "Gastronomía y Servicios",
+            "duracion_anios": "2",
+            "pension_mensual_min_soles_ref": "180",
+            "pension_mensual_max_soles_ref": "750",
+            "requisitos": "Secundaria completa",
+            "cursos_relacionados": "Ciencia y Tecnología; Educación para el Trabajo",
+            "intereses_afines": "cocina y alimentos; emprender; salud y bienestar",
+            "salidas_laborales": "Preparación culinaria; planificación de menús; emprendimiento gastronómico",
+        },
+        {
+            "id": "SYN-UNI-NAT",
+            "nombre": "Conservación Ambiental y Vida Silvestre",
+            "tipo": "Carrera universitaria",
+            "area": "Naturaleza y Ambiente",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1100",
+            "requisitos": "Secundaria completa y examen general",
+            "cursos_relacionados": "Ciencia y Tecnología; Geografía",
+            "intereses_afines": "naturaleza y seres vivos; salud y bienestar",
+            "salidas_laborales": "Cuidado de áreas naturales; manejo de flora y fauna; educación ambiental",
+        },
+        {
+            "id": "SYN-TEC-ADM",
+            "nombre": "Organización Financiera y Emprendimiento",
+            "tipo": "Programa técnico",
+            "area": "Negocios y Gestión",
+            "duracion_anios": "3",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "650",
+            "requisitos": "Secundaria completa",
+            "cursos_relacionados": "Matemática; Ciencias Sociales; Comunicación",
+            "intereses_afines": "organizar dinero y ventas; emprender; organizar grupos y eventos",
+            "salidas_laborales": "Control de presupuestos; coordinación de pequeños negocios; atención comercial",
+        },
+        {
+            "id": "SYN-TEC-OF",
+            "nombre": "Mantenimiento Práctico y Diseño de Objetos",
+            "tipo": "Programa técnico",
+            "area": "Diseño y Oficios Prácticos",
+            "duracion_anios": "2",
+            "pension_mensual_min_soles_ref": "100",
             "pension_mensual_max_soles_ref": "600",
             "requisitos": "Secundaria completa",
-            "cursos_relacionados": "Comunicación; Desarrollo Personal",
-            "intereses_afines": "ayudar a personas; explicar temas; comunicación; organizar proyectos",
-            "salidas_laborales": "Tutoría escolar; coordinación comunitaria; acompañamiento formativo",
+            "cursos_relacionados": "Educación para el Trabajo; Matemática; Arte y Cultura",
+            "intereses_afines": "armar y reparar objetos; dibujo y diseño; robótica",
+            "salidas_laborales": "Reparación de equipos cotidianos; fabricación artesanal; mantenimiento técnico",
+        },
+        {
+            "id": "SYN-UNI-DIG",
+            "nombre": "Creación Digital y Sistemas Interactivos",
+            "tipo": "Carrera universitaria",
+            "area": "Tecnología y Medios",
+            "duracion_anios": "5",
+            "pension_mensual_min_soles_ref": "0",
+            "pension_mensual_max_soles_ref": "1400",
+            "requisitos": "Secundaria completa y prueba lógica",
+            "cursos_relacionados": "Matemática; Inglés; Arte y Cultura",
+            "intereses_afines": "tecnología digital; programación; videojuegos; robótica",
+            "salidas_laborales": "Desarrollo de aplicaciones; experiencias interactivas; soporte de software",
         },
     ]
     datos = dict(convertir_carrera(f) for f in filas)
@@ -426,6 +474,7 @@ def construir_entorno_laboratorio(
     modelo_local: str | None = None,
     ollama_base_url: str = OLLAMA_BASE_LOCAL,
     autorizar_api_real: bool = False,
+    preset_groq: bool = False,
 ) -> dict:
     """Construye los agentes reales de TuRumbo según el perfil de ejecución seleccionado."""
     if modo not in MODOS_LABORATORIO:
@@ -465,6 +514,7 @@ def construir_entorno_laboratorio(
         etiquetas_banco = {e for p in banco.todas_las_preguntas() for o in p.alternativas for e in o.etiquetas}
         vocabulario = Vocabulario(etiquetas_banco | etiquetas_cat)
 
+    diagnostico_config = None
     if modo == "api_real":
         if not autorizar_api_real:
             raise ValueError("El perfil api_real exige confirmación explícita mediante --autorizar-api-real")
@@ -473,8 +523,17 @@ def construir_entorno_laboratorio(
         values = combinar_entorno_externo_seguro(RUTA_ENV)
         sin_aprobacion_manual = (values.get("LLM_EXTERNAL_APPROVED") or "").strip().lower() != "true"
         sin_modelos_manuales = (values.get("LLM_APPROVED_MODELS") or "{}").strip() in ("", "{}")
-        if sin_aprobacion_manual or sin_modelos_manuales:
-            values = configurar_groq_openrouter_sintetico(values, autorizar=True)
+        if preset_groq or sin_aprobacion_manual or sin_modelos_manuales:
+            values = configurar_groq_openrouter_sintetico(
+                values,
+                autorizar=True,
+                forzar_preset=preset_groq,
+            )
+        diagnostico_config = diagnosticar_configuracion_externa(
+            RUTA_ENV,
+            preset_groq=preset_groq,
+            values_efectivos=values,
+        )
         flujo = crear_orientacion_externa_sintetica(
             catalogo,
             vocabulario=vocabulario,
@@ -563,9 +622,58 @@ def construir_entorno_laboratorio(
         "entrevistador": entrevistador,
         "flujo": flujo,
         "sesion": sesion,
+        "diagnostico_config": diagnostico_config,
     }
     entorno["modelos"] = _modelos_por_agente(entorno)
     return entorno
+
+
+_PATRON_SELECCION_OPCION = re.compile(
+    r"(?i)\b(?:(?:elijo|escojo|selecciono|tomo|prefiero|me\s+quedo\s+con|vamos\s+con|ir[ií]a\s+por|ser[ií]a|es)\s+)?"
+    r"(?:(?:la|las)\s+)?(?:opci[oó]n(?:es)?|alternativa(?:s)?)\s+([1-9](?:\s*(?:,|y|e)\s*[1-9])*)\b"
+)
+_PATRON_SELECCION_NUMERAL = re.compile(
+    r"(?i)\b(?:elijo|escojo|selecciono|prefiero|me\s+quedo\s+con|vamos\s+con|ir[ií]a\s+por)\s+(?:la\s+|las\s+)?([1-9](?:\s*(?:,|y|e)\s*[1-9])*)\b"
+)
+_PATRON_CLAUSULA_NEGATIVA = re.compile(
+    r"(?i)\b(?:no|ni|ninguna?|ning[uú]n|tampoco|descarto|quito|retiro|sin|excepto|menos)\b"
+)
+_MULETILLAS_CONFIRMACION = frozenset({
+    "ayaa", "aya", "aja", "ah ya", "ah ok", "ok", "okey", "okay", "vale",
+    "si", "claro", "bueno", "listo", "perfecto", "esa", "eso", "va", "dale",
+})
+
+
+def _extraer_opciones_naturales(texto: str, alternativas: list[dict]) -> tuple[list[str], str]:
+    elegidas: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for patron in (_PATRON_SELECCION_OPCION, _PATRON_SELECCION_NUMERAL):
+        for match in patron.finditer(texto):
+            if any(a <= match.start() < b or a < match.end() <= b for a, b in spans):
+                continue
+            clausula_previa = re.split(r"[,.;!?]|\bpero\b|\baunque\b", texto[: match.start()], flags=re.I)[-1]
+            if _PATRON_CLAUSULA_NEGATIVA.search(clausula_previa):
+                continue
+            nums = [int(n) for n in re.findall(r"\d+", match.group(1))]
+            if not nums or any(not (1 <= n <= len(alternativas)) for n in nums):
+                continue
+            for n in nums:
+                op_id = alternativas[n - 1]["id"]
+                if op_id not in elegidas:
+                    elegidas.append(op_id)
+            spans.append(match.span())
+    if not elegidas:
+        return [], texto
+    partes: list[str] = []
+    cursor = 0
+    for ini, fin in sorted(spans):
+        partes.append(texto[cursor:ini])
+        cursor = fin
+    partes.append(texto[cursor:])
+    remanente = re.sub(r"\s{2,}", " ", " ".join(partes)).strip(" ,.;:-")
+    if normalizar(remanente) in _MULETILLAS_CONFIRMACION:
+        remanente = ""
+    return elegidas, remanente
 
 
 def _parsear_entrada_pregunta(texto: str, vista: dict) -> dict:
@@ -607,6 +715,16 @@ def _parsear_entrada_pregunta(texto: str, vista: dict) -> dict:
             "pregunta_id": pregunta["id"],
             "opciones": elegidas,
             "texto_libre": parte_libre or None,
+        }
+
+    elegidas_nat, remanente = _extraer_opciones_naturales(parte_op, alternativas)
+    if elegidas_nat:
+        texto_extra = " | ".join(p for p in (remanente, parte_libre) if p).strip()
+        return {
+            "turno_id": vista["turno_id"],
+            "pregunta_id": pregunta["id"],
+            "opciones": elegidas_nat,
+            "texto_libre": texto_extra or None,
         }
 
     return {
@@ -688,11 +806,28 @@ class ControladorChatInteractivo:
             proveedor = str(traza.get("proveedor") or prov_cli)
             modelo = str(traza.get("modelo") or mod_cli or self.entorno["modelos"]["entrevistador"])
         tokens = int(traza.get("tokens", 0) or 0)
+        extra_error = (
+            f" | error={traza.get('categoria_error')}"
+            if traza.get("categoria_error")
+            else ""
+        )
         self._emitir(
             f"[Meta turno]: perfil={self.entorno['modo']} | banco={self.entorno['banco'].version} | "
-            f"proveedor={proveedor} | modelo={modelo} | origen={origen} | "
+            f"proveedor={proveedor} | modelo={modelo} | origen={origen}{extra_error} | "
             f"latencia={float(traza.get('latencia_ms', 0.0)):.1f} ms | tokens={tokens}"
         )
+
+    def _emitir_precedencia_config(self) -> None:
+        diag = self.entorno.get("diagnostico_config")
+        if not isinstance(diag, dict):
+            return
+        self._emitir(f"Precedencia config: {diag.get('precedencia')}")
+        resumen_ag = ", ".join(
+            f"{ag}={info['proveedor']}:{info['modelo']}({info['origen']})"
+            for ag, info in (diag.get("agentes") or {}).items()
+        )
+        if resumen_ag:
+            self._emitir(f"Resolución agentes: {resumen_ag}")
 
     def iniciar(self) -> None:
         modelos = self.entorno["modelos"]
@@ -703,6 +838,7 @@ class ControladorChatInteractivo:
             f"Modelos: Entrevistador={modelos['entrevistador']} | Analista={modelos['analista']} | "
             f"Explicador={modelos['explicador']} | Verificador={modelos['verificador']}"
         )
+        self._emitir_precedencia_config()
         self._emitir("Comandos: /omitir | /inspeccionar | /estado | /modo | /reiniciar | /ayuda | /salir")
         self._mostrar_turno_actual()
 
@@ -726,6 +862,10 @@ class ControladorChatInteractivo:
                 else ""
             )
             self._emitir(f"\nPregunta {p['id']} ({prog['respondidas']}/{prog['total']}){pausa_txt}: {p['texto']}")
+            if p.get("entrada_retenida"):
+                self._emitir("  [Nota]: Tu respuesta anterior quedó guardada. Escribe 'reintentar', otra frase, una opción o /omitir.")
+            if p.get("es_reformulacion_abierta"):
+                self._emitir("  [Responde con tus palabras, o elige una alternativa del escenario original:]")
             for idx, alt in enumerate(p["alternativas"], 1):
                 self._emitir(f"  {idx}. {alt['texto']} [{alt['id']}]")
             if p.get("tipo_respuesta") == "notas_cursos":
@@ -924,9 +1064,11 @@ class ControladorChatInteractivo:
             modelos = self.entorno["modelos"]
             self._emitir(
                 f"Perfil={_etiqueta_perfil(self.entorno['modo'])} | Banco={self._resumen_banco()} | "
-                f"Modelos=Entrevistador:{modelos['entrevistador']}, Explicador:{modelos['explicador']}, Verificador:{modelos['verificador']} | "
+                f"Modelos=Entrevistador:{modelos['entrevistador']}, Analista:{modelos['analista']}, "
+                f"Explicador:{modelos['explicador']}, Verificador:{modelos['verificador']} | "
                 f"Llamadas={m['calls']} | Tokens={m['tokens']} | Latencia={m['latency_seconds']:.2f}s"
             )
+            self._emitir_precedencia_config()
             return True
         if cmd == "/reiniciar":
             self.reiniciar()
@@ -1013,6 +1155,7 @@ def main(argv: list[str] | None = None) -> int:
                 modelo_local=args.modelo_local,
                 ollama_base_url=args.ollama_url,
                 autorizar_api_real=args.autorizar_api_real,
+                preset_groq=args.groq,
             ),
             inspeccionar=args.inspeccionar,
         )

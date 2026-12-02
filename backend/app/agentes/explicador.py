@@ -3,7 +3,7 @@
 import json
 import re
 from pathlib import Path
-from app.agentes.entrevistador import _soporta_json_schema_estricto
+from app.agentes.entrevistador import _es_endpoint_ollama_local
 from app.evidencias import coincidencias_declaradas
 from app.grounding import construir_grounding
 from app.llm import LLMResponseError, LLMUnavailableError
@@ -96,23 +96,25 @@ class Explicador:
                 'requiere_abstencion': camino_g.requiere_abstencion,
                 'hechos_carrera': hechos_cualitativos,
                 'evidencias_trazables': [
-                    {'evidencia_id': ev.evidencia_id, 'tipo': ev.tipo, 'texto': ev.texto}
+                    {'evidencia_id': ev.evidencia_id, 'texto': ev.texto}
                     for ev in camino_g.evidencias_trazables
                 ],
-                'datos_no_disponibles': camino_g.hechos.datos_no_disponibles,
             })
-        contexto = {
+        contexto: dict = {
             'intereses': paquete.intereses_vigentes,
-            'intereses_retirados': paquete.intereses_retirados,
             'fortalezas_declaradas': paquete.fortalezas_declaradas,
-            'notas_destacadas': _cursos_altos_perfil(perfil),
             'preferencia_declarada': paquete.preferencia_declarada,
             'resumen_presupuesto': _resumen_presupuesto(perfil, paquete.caminos),
             'caminos': caminos,
-            'correcciones': correcciones or [],
             'categoria_preocupacion': paquete.categoria_preocupacion,
-            'cifras_entregadas_por_backend': ['duracion_anios', 'pension_mensual_min_soles_ref', 'pension_mensual_max_soles_ref'],
         }
+        if paquete.intereses_retirados:
+            contexto['intereses_retirados'] = paquete.intereses_retirados
+        notas_altas = _cursos_altos_perfil(perfil)
+        if notas_altas:
+            contexto['notas_destacadas'] = notas_altas
+        if correcciones:
+            contexto['correcciones'] = correcciones
         return json.dumps(contexto, ensure_ascii=False)
 
     @staticmethod
@@ -171,7 +173,7 @@ class Explicador:
                 val_error['activo'] = True
                 raise
 
-        schema = self._esquema_explicacion(recomendaciones) if _soporta_json_schema_estricto(self.llm) else None
+        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
         kwargs = {'validator': validar}
         if schema is not None:
             kwargs['response_schema'] = schema
@@ -204,7 +206,7 @@ class Explicador:
                 val_error['activo'] = True
                 raise
 
-        schema = self._esquema_explicacion(recomendaciones) if _soporta_json_schema_estricto(self.llm) else None
+        schema = self._esquema_explicacion(recomendaciones) if _es_endpoint_ollama_local(self.llm) else None
         kwargs = {'validator': validar}
         if schema is not None:
             kwargs['response_schema'] = schema

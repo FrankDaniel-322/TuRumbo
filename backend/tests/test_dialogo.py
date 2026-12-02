@@ -118,14 +118,42 @@ def test_salida_modelo_invalida_vuelve_a_la_pregunta_base(cambio):
     llm,_=fake_client([json.dumps(payload)])
     s=SesionConversacion(b,Entrevistador(llm,{'crear prototipos','explorar materiales'}),permitir_llm_sintetico=True)
     v=responder(s,texto_libre='Estoy explorando')
-    assert v['siguiente_pregunta']['texto']==b.preguntas[1].texto
-    assert v['progreso']['respondidas']==1
+    if cambio == {'frase': '¿Quieres otra pregunta?'}:
+        assert v['siguiente_pregunta']['texto']==b.preguntas[1].texto
+        assert v['progreso']['respondidas']==1
+    else:
+        assert v['siguiente_pregunta']['id']=='e1'
+        assert v['siguiente_pregunta'].get('entrada_retenida') is True
+        assert v['progreso']['respondidas']==0
+        v_omit = responder(s, omitir=True)
+        assert v_omit['siguiente_pregunta']['id']=='e2'
 
 
 def test_fallo_transporte_conserva_respaldo_y_recorrido():
-    _,_,b=crear_chat(); llm,_=fake_client([ConnectionError(),ConnectionError()])
+    _,_,b=crear_chat()
+    ok = json.dumps({
+        'intencion': 'responder',
+        'frase': 'Gracias por contar eso.',
+        'respuesta_duda': '',
+        'transicion': 'Sigamos.',
+        'reformulacion': '',
+        'profundizar': False,
+        'etiquetas': ['explorar materiales'],
+        'retirar_etiquetas': [],
+        'actividades_declaradas': ['explorar materiales'],
+        'requiere_conservar_turno': False,
+        'redaccion_id': 'base',
+        'alerta_bienestar': False,
+    })
+    llm,_=fake_client([ConnectionError(), ConnectionError(), ok])
     s=SesionConversacion(b,Entrevistador(llm,{'crear prototipos','explorar materiales'}),permitir_llm_sintetico=True)
-    assert responder(s,texto_libre='Explorar')['siguiente_pregunta']['id']=='e2'
+    v_fail = responder(s,texto_libre='Explorar')
+    assert v_fail['siguiente_pregunta']['id']=='e1'
+    assert v_fail['siguiente_pregunta'].get('entrada_retenida') is True
+    assert v_fail['progreso']['respondidas']==0
+    v_retry = responder(s,texto_libre='reintentar')
+    assert v_retry['siguiente_pregunta']['id']=='e2'
+    assert 'explorar materiales' in s.inspeccion_laboratorio()['intereses_vigentes']
 
 
 def test_banco_json_inyectable_sin_tocar_agentes(tmp_path):

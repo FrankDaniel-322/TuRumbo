@@ -27,6 +27,18 @@ CIFRAS_EN_PALABRAS = re.compile(
 )
 
 _PATRON_ATRIBUYE_FORTALEZAS = re.compile(r'\b(?:tus?\s+fortalezas?|con\s+tus\s+fortalezas?)\b')
+_PATRON_ATRIBUYE_HABILIDADES_NO_DECLARADAS = re.compile(
+    r'\b(?:'
+    r'tus?\s+(?:fortalezas?|habilidad(?:es)?|destrezas?|talentos?|capacidades?|experiencia)'
+    r'|habilidades?\s+(?:manuales|practicas|tecnicas|de\s+[a-z]+)'
+    r'|talentos?\s+(?:naturales|para|en)'
+    r'|destrezas?\s+(?:en|para)'
+    r'|sabes?\s+(?:armar|construir|programar|componer|editar|escribir|dibujar|cablear|prototipar|resolver)'
+    r'|dominas?\s+(?:el|la|los|las)'
+    r'|cuentas?\s+con\s+(?:habilidades?|experiencia|destrezas?|fortalezas?)'
+    r'|tienes?\s+(?:habilidad(?:es)?|destreza|talento|experiencia)\s+(?:en|para)'
+    r')\b'
+)
 _PATRON_ATRIBUYE_INTERES = re.compile(r'\btu\s+interes\s+por\b|\btus\s+intereses\s+en\b|\btu\s+gusto\s+por\b')
 _PATRON_NEGACION_INTERES = re.compile(r'\b(?:ya\s+no|dejaste|retirad[oa]|descartad[oa])\b')
 _PATRON_MENCION_INTERES = re.compile(
@@ -64,14 +76,16 @@ class Verificador:
                 ):
                     errores.append('Evidencia de afinidad citada en una opción que requiere abstención')
 
-            # 2. Fortalezas nunca declaradas ni presentes en evidencias de esa carrera.
+            # 2. Fortalezas o habilidades nunca declaradas ni presentes en evidencias de esa carrera.
             tiene_fort_evidencia = any(
                 ev.evidencia_id.endswith(('-INF-FORT', '-PREF-FORT')) for ev in camino.evidencias_trazables
             )
-            if _PATRON_ATRIBUYE_FORTALEZAS.search(razon_norm) and (
-                not paquete.fortalezas_declaradas or not tiene_fort_evidencia
-            ):
-                errores.append('La explicación atribuye fortalezas que el estudiante no declaró')
+            atribuye_fort_o_hab = bool(
+                _PATRON_ATRIBUYE_FORTALEZAS.search(razon_norm)
+                or _PATRON_ATRIBUYE_HABILIDADES_NO_DECLARADAS.search(razon_norm)
+            )
+            if atribuye_fort_o_hab and (not paquete.fortalezas_declaradas or not tiene_fort_evidencia):
+                errores.append('La explicación atribuye habilidades o fortalezas que el estudiante no declaró')
 
             # 3. Intereses no declarados o retirados por cambio de opinión.
             propios_norm = todos_intereses_camino[camino.carrera_id]
@@ -135,6 +149,20 @@ class Verificador:
             if supera_presupuesto and re.search(r'dentro de tu presupuesto|sin costo|gratis para ti', razon_norm):
                 errores.append('Contradicción con la asequibilidad verificada por el Buscador')
 
+        # 6. Consistencia de habilidades/fortalezas e intereses retirados también en el resumen familiar.
+        familia_norm = normalizar(textos.familia)
+        if not paquete.fortalezas_declaradas and (
+            _PATRON_ATRIBUYE_FORTALEZAS.search(familia_norm)
+            or _PATRON_ATRIBUYE_HABILIDADES_NO_DECLARADAS.search(familia_norm)
+        ):
+            errores.append('El resumen familiar atribuye habilidades o fortalezas que el estudiante no declaró')
+        for retirado_norm in retirados_norm:
+            if (
+                re.search(rf'\b{re.escape(retirado_norm)}\b', familia_norm)
+                and not _PATRON_NEGACION_INTERES.search(familia_norm)
+            ):
+                errores.append('El resumen familiar conserva un interés retirado por cambio de opinión')
+
     def _validar_local(
         self,
         recomendaciones,
@@ -180,24 +208,33 @@ class Verificador:
 
     @staticmethod
     def _preparar_contexto_verificador(paquete: PaqueteGrounding, textos: Textos) -> str:
+        perfil_compacto: dict = {
+            'intereses_vigentes': paquete.intereses_vigentes,
+            'fortalezas_declaradas': paquete.fortalezas_declaradas,
+            'preferencia_declarada': paquete.preferencia_declarada,
+            'presupuesto_conocido': paquete.presupuesto_conocido,
+            'exploratorio': paquete.exploratorio,
+            'categoria_preocupacion': paquete.categoria_preocupacion,
+        }
+        if paquete.intereses_retirados:
+            perfil_compacto['intereses_retirados'] = paquete.intereses_retirados
         payload = {
-            'perfil_grounded': {
-                'intereses_vigentes': paquete.intereses_vigentes,
-                'intereses_retirados': paquete.intereses_retirados,
-                'fortalezas_declaradas': paquete.fortalezas_declaradas,
-                'preferencia_declarada': paquete.preferencia_declarada,
-                'presupuesto_conocido': paquete.presupuesto_conocido,
-                'exploratorio': paquete.exploratorio,
-                'categoria_preocupacion': paquete.categoria_preocupacion,
-            },
+            'perfil_grounded': perfil_compacto,
             'caminos_grounded': [
                 {
                     'carrera_id': c.carrera_id,
-                    'ranking': c.ranking,
                     'opcion_para_explorar': c.opcion_para_explorar,
                     'requiere_abstencion': c.requiere_abstencion,
-                    'hechos_catalogo': c.hechos.model_dump(),
-                    'evidencias_trazables': [ev.model_dump() for ev in c.evidencias_trazables],
+                    'hechos_catalogo': {
+                        'nombre': c.hechos.nombre,
+                        'tipo': c.hechos.tipo,
+                        'area': c.hechos.area,
+                        'salidas_laborales': c.hechos.salidas_laborales,
+                        'cursos_relacionados': c.hechos.cursos_relacionados,
+                        'opcion_publica_o_gratuita': c.hechos.opcion_publica_o_gratuita,
+                        'datos_numericos_backend': c.hechos.datos_numericos_backend.model_dump(),
+                    },
+                    'evidencias': [f"{ev.evidencia_id}: {ev.texto}" for ev in c.evidencias_trazables],
                 }
                 for c in paquete.caminos
             ],

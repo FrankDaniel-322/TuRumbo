@@ -21,7 +21,7 @@ class TransporteChatSimulado:
         valor={'frase':'Gracias por compartirlo, podemos explorar con calma.',
                'transicion':'Con lo que vas contando, sigamos explorando.',
                'etiquetas':['crear prototipos'] if 'prototipos' in texto else [],
-               'redaccion_id':'cercana' if contexto['siguiente'] else 'base','alerta_bienestar':False}
+               'redaccion_id':'cercana' if contexto.get('siguiente') else 'base','alerta_bienestar':False}
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(valor)))],usage=None)
 
 

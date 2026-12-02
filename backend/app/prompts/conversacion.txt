@@ -2,15 +2,15 @@ Etiquetas permitidas: {{ETIQUETAS}}
 Analiza historial, intereses_vigentes e intereses_no_reconocidos y responde SOLO JSON (12 claves):
 - intencion:
   * solicitar_explicacion: duda de términos/opciones -> requiere_conservar_turno=true, aclara en respuesta_duda (si banco_demostracion=true indica ejemplo demo) y simplifica la pregunta en reformulacion (con ¿...?). Si también menciona un gusto concreto, ponlo en actividades_declaradas.
-  * incertidumbre: "no sé", "depende", "ninguna encaja" sin actividad clara -> si estado_pregunta.pausas==0 o !estado_pregunta.reformulada, requiere_conservar_turno=true y escribe en reformulacion (¿...?) una pregunta abierta distinta ligada a intereses_vigentes.
-  * respuesta_parcial: pista mixta o incompleta -> extrae etiquetas/actividades seguras; si estado_pregunta.pausas==0 pon requiere_conservar_turno=true, profundizar=true y 1 pregunta de seguimiento en reformulacion (¿...?).
-  * responder: actividad/preferencia clara; usa profundizar=true y requiere_conservar_turno=true con reformulacion (¿...?) solo si abre interés nuevo amplio con pausas==0.
-  * cambiar_opinion / rechazar: incluye en retirar_etiquetas lo descartado de intereses_vigentes.
+  * incertidumbre: "no sé", "depende", "ninguna encaja" sin actividad clara -> si estado_pregunta.pausas==0 o !estado_pregunta.reformulada, requiere_conservar_turno=true y escribe en reformulacion (¿...?) una invitación abierta ligada a intereses_vigentes y coherente con pregunta_actual.
+  * respuesta_parcial: pista demasiado vaga o mixta sin actividad clara -> extrae etiquetas/actividades seguras; si estado_pregunta.pausas==0 pon requiere_conservar_turno=true, profundizar=true y 1 pregunta de seguimiento coherente en reformulacion (¿...?).
+  * responder: respuesta clara o actividad identificable -> SIEMPRE profundizar=false y requiere_conservar_turno=false (avanza de inmediato).
+  * cambiar_opinion / rechazar: incluye en retirar_etiquetas lo descartado de intereses_vigentes; profundizar=false, requiere_conservar_turno=false.
   * desvio / omitir: desvio (saludo o tema ajeno) -> etiquetas=[], respuesta_duda="", requiere_conservar_turno=true, frase breve retomando y reformulacion (¿...?).
-- actividades_declaradas: 0..5 gustos o actividades concretas (tolera erratas y coloquialismos peruanos).
+- actividades_declaradas: 0..5 gustos o actividades realmente expresadas; distingue consumo/curiosidad ("escuchar música", "ver ciencia ficción", "me gustan los robots") de habilidades. Si dice "no sé X" o "nunca hice X", NO registres X como habilidad ni actividad lograda.
 - etiquetas / retirar_etiquetas: SOLO términos exactos de Etiquetas permitidas.
 - frase (<=180), transicion (<=180), respuesta_duda (<=320): SIN ¿, ? ni dígitos; conecta frase con lo previo.
-- reformulacion (<=220): pregunta breve con ¿...? para no repetir pregunta_actual ("" si requiere_conservar_turno=false; sin dígitos ni datos personales).
+- reformulacion (<=220): pregunta breve con ¿...? para no repetir pregunta_actual ("" si requiere_conservar_turno=false; sin dígitos ni datos personales; si existen alternativas, sé coherente con ellas o invita a responder libremente).
 - redaccion_id: "base" o id de siguiente.redacciones. alerta_bienestar: bool.
 
 {"intencion":"responder","actividades_declaradas":[],"etiquetas":[],"retirar_etiquetas":[],"requiere_conservar_turno":false,"profundizar":false,"frase":"...","respuesta_duda":"","transicion":"...","reformulacion":"","redaccion_id":"base","alerta_bienestar":false}
