@@ -57,6 +57,7 @@
   <h1>Laboratorio TuRumbo</h1>
   <label>Sesión <select id="sesion"></select></label>
   <span class="chip" id="estado">sin sesión</span>
+  <span class="chip" id="vivo" title="La página consulta al backend cada segundo">● conectando…</span>
   <button id="seguir" aria-pressed="true">Siguiendo la más reciente</button>
   <button id="limpiar">Borrar historial</button>
   <span class="nota">Solo desarrollo: muestra puntajes internos que el producto nunca expone.</span>
@@ -185,11 +186,13 @@ function cambiarA(id) {
 
 async function sondear() {
   const cache = leerCache();
-  let enServidor = [];
+  let enServidor = [], conectado = false;
   try {
-    enServidor = await (await fetch("/api/laboratorio/sesiones")).json();
+    enServidor = await (await fetch("/api/laboratorio/sesiones", { cache: "no-store" })).json();
+    conectado = true;
   } catch (e) { /* servidor no disponible: se muestra lo guardado */ }
   sesiones = enServidor;
+  marcarVivo(conectado);
   const ids = new Set(enServidor.map((s) => s.id));
   const guardadas = Object.keys(cache.sesiones).filter((k) => !ids.has(k)).sort((x, y) => cache.sesiones[y].t - cache.sesiones[x].t);
   const sel = $("sesion");
@@ -221,7 +224,32 @@ $("sesion").addEventListener("change", (e) => { elegida = e.target.value; siguie
 $("seguir").addEventListener("click", () => { siguiendo = true; $("seguir").setAttribute("aria-pressed", "true"); $("seguir").textContent = "Siguiendo la más reciente"; cargada = null; });
 $("limpiar").addEventListener("click", () => { try { localStorage.removeItem(CLAVE); } catch (e) {} historial = []; huella = ""; cargada = elegida; $("historial").innerHTML = ""; });
 $("historial").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) { vista = +b.dataset.i; pintar(); } });
-sondear(); setInterval(sondear, 1000);
+function marcarVivo(ok) {
+  const v = $("vivo");
+  v.textContent = ok ? "● en vivo · " + new Date().toLocaleTimeString() : "○ sin conexión (reintentando)";
+  v.style.color = ok ? "var(--sube)" : "var(--baja)";
+}
+let ocupado = false;
+async function ciclo() {
+  if (ocupado) return;
+  ocupado = true;
+  try { await sondear(); } finally { ocupado = false; }
+}
+setInterval(ciclo, 1000);
+// Al volver a la pestaña (los navegadores frenan los temporizadores en segundo plano) se actualiza al instante.
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ciclo(); });
+window.addEventListener("focus", ciclo);
+// Si cambia el código de esta página en el servidor (desarrollo), se recarga sola.
+let firmaPagina = null;
+async function vigilarPagina() {
+  try {
+    const t = await (await fetch("/laboratorio", { cache: "no-store" })).text();
+    if (firmaPagina === null) firmaPagina = t.length + ":" + t.slice(-200);
+    else if (firmaPagina !== t.length + ":" + t.slice(-200)) location.reload();
+  } catch (e) { /* sin conexión */ }
+}
+vigilarPagina(); setInterval(vigilarPagina, 5000);
+ciclo();
 </script>
 </body>
 </html>
