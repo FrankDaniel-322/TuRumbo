@@ -1,0 +1,173 @@
+"""Selección cerrada de proveedores y modos de operación; deshabilitada para estudiantes sin aprobación."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import replace
+from typing import Mapping
+
+from app.llm import LLMClient, LLMConfig, LLMUnavailableError, credencial_proveedor
+
+BASES = {
+    "groq": "https://api.groq.com/openai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "openai": "https://api.openai.com/v1",
+    "bedrock": "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1",
+}
+
+MODOS_OPERACION = (
+    "simulacion",
+    "pruebas_sinteticas",
+    "demo_controlada",
+    "produccion_estudiantes",
+)
+
+REGION_AWS_RE = re.compile(r"^[a-z]{2}(?:-[a-z]+)+-\d$")
+SUPERFICIES_BEDROCK = {
+    "runtime": "https://bedrock-runtime.{region}.amazonaws.com/openai/v1",
+    "mantle": "https://bedrock-mantle.{region}.api.aws/v1",
+}
+
+
+def resolver_base_proveedor(
+    proveedor: str,
+    values: Mapping[str, str],
+    prefijo: str,
+) -> str:
+    """Devuelve la URL base aprobada para el proveedor y valida regiones de Bedrock."""
+    if proveedor not in BASES:
+        raise ValueError("Proveedor no aprobado")
+    if proveedor == "bedrock":
+        region = (
+            values.get(prefijo + "BEDROCK_REGION")
+            or values.get("AWS_REGION")
+            or "us-east-1"
+        ).strip()
+        if not REGION_AWS_RE.fullmatch(region):
+            raise ValueError("Región AWS inválida para Bedrock")
+        superficie = values.get(prefijo + "BEDROCK_SURFACE", "runtime").strip().lower()
+        if superficie not in SUPERFICIES_BEDROCK:
+            raise ValueError("Superficie de endpoint Bedrock no permitida")
+        esperada = SUPERFICIES_BEDROCK[superficie].format(region=region)
+    else:
+        esperada = BASES[proveedor]
+
+    base = (values.get(prefijo + "BASE_URL") or esperada).rstrip("/")
+    if base != esperada:
+        raise ValueError("URL de proveedor no aprobada")
+    return base
+
+
+class ClienteConAlternativa:
+    def __init__(self, principal, alternativa=None):
+        self.principal, self.alternativa = principal, alternativa
+
+    @property
+    def metrics(self):
+        return {
+            clave: self.principal.metrics[clave]
+            + (self.alternativa.metrics[clave] if self.alternativa else 0)
+            for clave in self.principal.metrics
+        }
+
+    def chat_json(self, *args, **kwargs):
+        try:
+            return self.principal.chat_json(*args, **kwargs)
+        except LLMUnavailableError as exc:
+            if self.alternativa is None or exc.permanente:
+                raise
+            return self.alternativa.chat_json(*args, **kwargs)
+
+    async def achat_json(self, *args, **kwargs):
+        try:
+            return await self.principal.achat_json(*args, **kwargs)
+        except LLMUnavailableError as exc:
+            if self.alternativa is None or exc.permanente:
+                raise
+            return await self.alternativa.achat_json(*args, **kwargs)
+
+    def close(self):
+        self.principal.close()
+        if self.alternativa:
+            self.alternativa.close()
+
+    async def aclose(self):
+        await self.principal.aclose()
+        if self.alternativa:
+            await self.alternativa.aclose()
+
+
+def _validar_modo_operacion(values: Mapping[str, str], proveedor: str) -> str:
+    aprobado_externo = values.get("LLM_EXTERNAL_APPROVED", "").strip().lower() == "true"
+    modo_por_defecto = "pruebas_sinteticas" if aprobado_externo else "simulacion"
+    modo = values.get("LLM_OPERATION_MODE", modo_por_defecto).strip().lower()
+    if modo not in MODOS_OPERACION:
+        raise ValueError("Modo de operación LLM no permitido")
+    if modo == "simulacion" or not aprobado_externo:
+        raise ValueError("No hay aprobación para un proveedor externo")
+    if modo == "produccion_estudiantes":
+        if values.get("LLM_STUDENT_PRODUCTION_APPROVED", "").strip().lower() != "true":
+            raise ValueError("Proveedores externos deshabilitados para estudiantes reales hasta confirmar elegibilidad")
+        elegibles = json.loads(values.get("LLM_STUDENT_ELIGIBLE_PROVIDERS", "[]"))
+        if not isinstance(elegibles, list) or proveedor not in elegibles:
+            raise ValueError("Proveedor no confirmado como elegible para estudiantes reales")
+    return modo
+
+
+def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
+    """El flag registra aprobación operativa; no reemplaza la revisión contractual."""
+    values = os.environ if env is None else env
+    if values.get("LLM_EXTERNAL_APPROVED", "").strip().lower() != "true":
+        raise ValueError("No hay aprobación para un proveedor externo")
+    permitidos = json.loads(values.get("LLM_APPROVED_MODELS", "{}"))
+    if not isinstance(permitidos, dict):
+        raise ValueError("La lista aprobada debe ser un mapa proveedor a lista de modelos")
+    capacidades = json.loads(values.get("LLM_MODEL_CAPABILITIES", "{}"))
+    if not isinstance(capacidades, dict):
+        raise ValueError("LLM_MODEL_CAPABILITIES debe ser un objeto JSON")
+
+    config = LLMConfig.from_env(values)
+
+    def construir(prefijo: str) -> LLMConfig:
+        proveedor = values.get(prefijo + "PROVIDER", "").strip().lower()
+        _validar_modo_operacion(values, proveedor)
+        modelo = values.get(prefijo + "MODEL") or values.get(proveedor.upper() + '_MODEL', '')
+        clave = credencial_proveedor(values, proveedor, prefijo)
+        aprobados = permitidos.get(proveedor, [])
+        if proveedor not in BASES or not isinstance(aprobados, list) or modelo not in aprobados or not clave:
+            raise ValueError("Proveedor o modelo no aprobado, o credencial ausente")
+        base = resolver_base_proveedor(proveedor, values, prefijo)
+        cap_modelo = capacidades.get(modelo, {})
+        supports_json = config.supports_json_mode
+        if isinstance(cap_modelo, dict) and "supports_json_mode" in cap_modelo:
+            supports_json = bool(cap_modelo["supports_json_mode"])
+        return replace(config, model=modelo, api_key=clave, base_url=base, supports_json_mode=supports_json)
+
+    # Validar ambos destinos antes de construir cualquier transporte.
+    principal = construir("LLM_")
+    alternativa = construir("LLM_FALLBACK_") if values.get("LLM_FALLBACK_PROVIDER") else None
+    return ClienteConAlternativa(fabrica(principal), fabrica(alternativa) if alternativa else None)
+
+
+def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
+    """Selección independiente; conserva aprobaciones globales y no lee archivos."""
+    if agente not in ('entrevistador','analista','explicador','verificador','aclaraciones'):
+        raise ValueError('Agente no permitido')
+    origen=os.environ if env is None else env
+    values=dict(origen)
+    prefijo='LLM_'+agente.upper()+'_'
+    proveedor=origen.get(prefijo+'PROVIDER')
+    if proveedor and proveedor!=origen.get('LLM_PROVIDER'):
+        for campo in ('API_KEY','BASE_URL','MODEL'):
+            values.pop('LLM_'+campo,None)
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY','SUPPORTS_JSON_MODE','MAX_OUTPUT_TOKENS','TIMEOUT_SECONDS'):
+        if prefijo+campo in origen:
+            values['LLM_'+campo]=origen[prefijo+campo]
+    # El fallback por agente también es explícito; no hereda otro destino sin aviso.
+    for campo in ('PROVIDER','MODEL','BASE_URL','API_KEY'):
+        values.pop('LLM_FALLBACK_'+campo,None)
+        if prefijo+'FALLBACK_'+campo in origen:
+            values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
+    return crear_cliente_aprobado(values,fabrica=fabrica)

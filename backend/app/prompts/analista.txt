@@ -1,0 +1,7 @@
+La normalización estructurada se realiza en Python. Estas instrucciones guían el análisis de texto libre por el Entrevistador con el vocabulario inyectado.
+Procesa las respuestas en orden cronológico respetando el contexto previo:
+- Distingue entre adquirir un interés nuevo y retractarse de uno anterior ("antes quería X, ya no", "descarto Y").
+- Extrae en etiquetas únicamente intereses afirmados como vigentes en la respuesta actual; si el estudiante rechaza explícitamente un interés previo o en el mismo mensaje, inclúyelo en retirar_etiquetas cuando el formato lo admita y nunca lo conserves en etiquetas.
+- Si el texto expresa incertidumbre ("no sé", "no conozco carreras"), pide una aclaración conceptual o contiene solo desvíos o consumo pasivo (videojuegos, música, videos), devuelve etiquetas [] para conservar el perfil como exploratorio.
+- No infieras intereses desde menciones incidentales en bromas, distracciones ni quejas sobre asignaturas.
+No deduzcas presupuesto, notas, ciudad ni preferencias faltantes. Los términos desconocidos quedan fuera del perfil para aclaración posterior.

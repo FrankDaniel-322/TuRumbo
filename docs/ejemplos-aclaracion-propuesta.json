@@ -1,0 +1,412 @@
+{
+  "estado": "propuesta_http_con_nucleo_local_implementado",
+  "origen": "Fixture independiente DEMO, sin datos o derivados de Manantial",
+  "compatibilidad": "Ejemplos de resultados y primera pregunta; hasta tres sucesivas. Continuación por pregunta_id/opcion_id, pendiente de acuerdo HTTP A/C.",
+  "casos": [
+    {
+      "nombre": "orientacion_normal",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": false
+      },
+      "http_status": 200,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ]
+      },
+      "respuesta_propuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Carrera universitaria",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true
+      },
+      "nota": "Respuesta v1 sin extensión; catálogo independiente DEMO."
+    },
+    {
+      "nombre": "empate_relevante",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": true
+      },
+      "http_status": 200,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ]
+      },
+      "respuesta_propuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Carrera universitaria",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true,
+        "necesita_aclaracion": true,
+        "pregunta_aclaracion": "¿Qué tipo de alternativa de las mostradas te gustaría explorar primero?",
+        "opciones_aclaracion": [
+          {
+            "etiqueta": "Programa técnico",
+            "id": "o1"
+          },
+          {
+            "etiqueta": "Carrera universitaria",
+            "id": "o2"
+          }
+        ],
+        "motivo_aclaracion": "empate",
+        "pregunta_id": "demo-1",
+        "preguntas_realizadas": 1,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
+      },
+      "nota": "Supone una señal estructurada futura del Buscador y tipos verificables; no se infiere de puntajes redondeados."
+    },
+    {
+      "nombre": "alternativa_exploratoria",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": false
+      },
+      "http_status": 200,
+      "solicitud": {},
+      "respuesta_propuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Carrera universitaria",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true
+      },
+      "nota": "La bandera procede del Buscador real con fixture independiente, sin afirmar afinidad."
+    },
+    {
+      "nombre": "aclaracion_opcional",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": true
+      },
+      "http_status": 200,
+      "solicitud": {},
+      "respuesta_propuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Carrera universitaria",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": true,
+            "por_que_tu": "Esta alternativa requiere más exploración; faltan evidencias de afinidad.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true,
+        "necesita_aclaracion": true,
+        "pregunta_aclaracion": "¿Qué tipo de alternativa de las mostradas te gustaría explorar primero?",
+        "opciones_aclaracion": [
+          {
+            "etiqueta": "Programa técnico",
+            "id": "o1"
+          },
+          {
+            "etiqueta": "Carrera universitaria",
+            "id": "o2"
+          }
+        ],
+        "motivo_aclaracion": "informacion_insuficiente",
+        "pregunta_id": "demo-1",
+        "preguntas_realizadas": 1,
+        "max_preguntas": 3,
+        "finalizada": false,
+        "motivo_fin": null
+      },
+      "nota": "Supone preferencia no evaluada comunicada por el Buscador; los resultados siguen disponibles."
+    },
+    {
+      "nombre": "aclaracion_omitida",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": false
+      },
+      "http_status": 200,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ]
+      },
+      "respuesta_propuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Carrera universitaria",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Puedes conversar sobre tus dudas con una persona de confianza y revisar la información disponible.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true
+      },
+      "nota": "Omitir no requiere otra llamada; esta consulta ilustra un consumidor que no solicita la extensión."
+    },
+    {
+      "nombre": "flujo_apoyo",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": true
+      },
+      "http_status": 200,
+      "solicitud": {
+        "preocupacion": "No quiero vivir"
+      },
+      "respuesta_propuesta": {
+        "estado": "apoyo",
+        "mensaje": "Gracias por contarlo. Habla con una persona adulta de confianza o con el personal de apoyo de tu colegio. Si estás en peligro ahora, busca ayuda presencial inmediata."
+      },
+      "nota": "Apoyo conserva la respuesta mínima; no se propone una pregunta ni se muestran caminos."
+    },
+    {
+      "nombre": "error_controlado",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "consulta_propuesta": {
+        "ofrecer_aclaracion": true
+      },
+      "http_status": 503,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ]
+      },
+      "respuesta_propuesta": {
+        "estado": "error",
+        "codigo": "ORIENTACION_NO_DISPONIBLE",
+        "mensaje": "No pudimos preparar una orientación verificada. Intenta nuevamente."
+      },
+      "nota": "Formato de error ilustrativo; no afirma que exista un endpoint HTTP desplegado."
+    }
+  ]
+}

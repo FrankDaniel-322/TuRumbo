@@ -21,6 +21,8 @@
 # Archivos locales, notas personales y configuraciones privadas
 /AGENTS.md
 /ATLAS_MEMORY/
+/data/manantial-carreras.csv
+/data/manantial-perfiles.csv
 /PROJECT_MEMORY/
 /.local/
 .local/
@@ -125,3 +127,6 @@ $RECYCLE.BIN/
 *.lnk
 .DS_Store
 ._*
+
+# Estado del servidor de desarrollo LangGraph (solo demo local)
+.langgraph_api/

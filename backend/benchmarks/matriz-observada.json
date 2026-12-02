@@ -1,0 +1,188 @@
+{
+  "tipo": "mediciones_historicas_sinteticas",
+  "fecha_fuente_utc": "2026-12-02T03:14:58.259074+00:00",
+  "sha256_fuente": "fe8627d8693ba915637b32b7bd6301d616f471093696d53286279981a89faa9a",
+  "alcance": "Primera ronda disponible del benchmark anterior de tres agentes; no mide calidad del chat nuevo.",
+  "resultados": [
+    {
+      "proveedor": "groq",
+      "modelo": "qwen/qwen3.8-27b",
+      "agentes": {
+        "entrevistador": {
+          "proxy_legado_correctos": 3,
+          "n_planificados_primera_ronda": 4,
+          "muestras_disponibles": 4,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 0.6726
+        },
+        "explicador": {
+          "proxy_legado_correctos": 3,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 1.054
+        },
+        "verificador": {
+          "proxy_legado_correctos": 2,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 0.5043
+        },
+        "analista": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        },
+        "aclaraciones": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        }
+      },
+      "tokens_medios_globales": 336.0
+    },
+    {
+      "proveedor": "groq",
+      "modelo": "openai/gpt-oss-20b",
+      "agentes": {
+        "entrevistador": {
+          "proxy_legado_correctos": 3,
+          "n_planificados_primera_ronda": 4,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 0.7107
+        },
+        "explicador": {
+          "proxy_legado_correctos": 3,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 0.7734
+        },
+        "verificador": {
+          "proxy_legado_correctos": 1,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 1.01
+        },
+        "analista": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        },
+        "aclaraciones": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        }
+      },
+      "tokens_medios_globales": 613.25
+    },
+    {
+      "proveedor": "groq",
+      "modelo": "openai/gpt-oss-120b",
+      "agentes": {
+        "entrevistador": {
+          "proxy_legado_correctos": 4,
+          "n_planificados_primera_ronda": 4,
+          "muestras_disponibles": 4,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 1.0398
+        },
+        "explicador": {
+          "proxy_legado_correctos": 2,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 1.598
+        },
+        "verificador": {
+          "proxy_legado_correctos": 2,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 1.431
+        },
+        "analista": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        },
+        "aclaraciones": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        }
+      },
+      "tokens_medios_globales": 730.7
+    },
+    {
+      "proveedor": "openrouter",
+      "modelo": "nvidia/nemotron-3.5-super-vl:free",
+      "agentes": {
+        "entrevistador": {
+          "proxy_legado_correctos": 2,
+          "n_planificados_primera_ronda": 4,
+          "muestras_disponibles": 2,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 3.0446999999999997
+        },
+        "explicador": {
+          "proxy_legado_correctos": 0,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 0,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": null
+        },
+        "verificador": {
+          "proxy_legado_correctos": 0,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 0,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": null
+        },
+        "analista": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        },
+        "aclaraciones": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        }
+      },
+      "tokens_medios_globales": 773.8
+    },
+    {
+      "proveedor": "openrouter",
+      "modelo": "baidu/ernie-5.5-flash-preview:free",
+      "agentes": {
+        "entrevistador": {
+          "proxy_legado_correctos": 3,
+          "n_planificados_primera_ronda": 4,
+          "muestras_disponibles": 3,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": 2.2322
+        },
+        "explicador": {
+          "proxy_legado_correctos": 0,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 0,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": null
+        },
+        "verificador": {
+          "proxy_legado_correctos": 0,
+          "n_planificados_primera_ronda": 3,
+          "muestras_disponibles": 0,
+          "calidad_humana": null,
+          "mediana_muestras_segundos": null
+        },
+        "analista": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        },
+        "aclaraciones": {
+          "estado": "no_evaluado",
+          "calidad_humana": null
+        }
+      },
+      "tokens_medios_globales": 685.8
+    }
+  ]
+}

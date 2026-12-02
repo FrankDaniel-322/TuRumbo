@@ -100,9 +100,60 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
-Actualmente el repositorio contiene la estructura inicial del monorepo (`backend/`, `frontend/`, `data/`, `docs/`) y la configuración base de entorno (`backend/requirements.txt` y `backend/.env.example`), sin un MVP ejecutable implementado todavía.
+La rama de integración incorpora el Buscador determinista y el catálogo CSV
+local del Rol A al mismo grafo LangGraph. Con los CSV disponibles, ejecuta
+`python -m app.probar_integracion` desde el entorno del proyecto con
+`PYTHONPATH=backend`: procesa los diez perfiles localmente con explicaciones
+deterministas y solo imprime conteos. Consulta el
+[contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP y
+la conexión con frontend siguen pendientes; Studio conserva sus demos sintéticas.
 
-A medida que avancen los módulos del proyecto, esta sección se actualizará con los pasos reproducibles de instalación y ejecución local.
+Las credenciales se centralizan en `backend/.env`, excluido de Git. Hay comandos
+para comprobar su presencia y auditar archivos, índice e historial sin mostrar
+valores ni llamar proveedores. Groq y OpenRouter disponen de selección separada
+de claves; las llamadas externas siguen bloqueadas por defecto. Consulta
+[configuración local y comprobaciones de entrega](docs/credenciales-locales.md).
+El [ciclo opcional de aclaraciones](docs/propuesta-aclaracion-opcional.md) permite
+de cero a tres preguntas deterministas, configurables con
+`MAX_PREGUNTAS_ACLARACION=3`, con actualización del perfil y nueva búsqueda tras
+cada respuesta válida. El núcleo local y su demo están implementados; el contexto
+del Buscador y los handlers de continuación requieren coordinación A/C. El contrato
+actual y el flujo sin aclaraciones se conservan.
+
+El [chat vocacional](docs/chat-vocacional.md) mantiene el contexto de ocho turnos,
+reacciones/transiciones de Rumbo y opciones canónicas. Carga un banco JSON compartido;
+las preguntas actuales son provisionales de demostración, pendientes del banco de
+C/D validado por David. Prueba `python -m app.demo_conversacion` con `PYTHONPATH=backend`.
+La [evaluación por agente](docs/calidad-por-agente.md) separa calidad, seguridad,
+latencia y consumo, con matriz observada y tres configuraciones candidatas.
+
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
+
+Desde la raíz, con Python 3.11:
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
+.\.venv\Scripts\python.exe -m pytest backend/tests -v
+$env:PYTHONPATH='backend'
+.\.venv\Scripts\python.exe -m app.demo
+```
+
+Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
+
+```powershell
+.\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
+```
+
+Consulta [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
+[edición individual de prompts en Studio](docs/prompts-studio.md),
+[contrato de integración del Buscador](docs/integracion-buscador.md),
+[contratos propuestos](docs/propuesta-contratos-ia.md) y
+[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas actuales usan
+simulaciones, incluido el transporte HTTP del SDK. Aún no se ha validado generación
+satisfactoria con un proveedor externo real ni se ha habilitado ninguno para
+estudiantes reales. Los CSV del reto permanecen locales hasta confirmar autorización
+de redistribución, como explica [data/README.md](data/README.md).
 
 ---
 
