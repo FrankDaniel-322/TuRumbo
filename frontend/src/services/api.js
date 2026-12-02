@@ -23,8 +23,11 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 function timeoutPara(path) {
   if (path.startsWith("/api/orientar")) return TIMEOUTS.orientar;
   if (path.startsWith("/api/orientaciones/")) return TIMEOUTS.aclaraciones;
-  if (path === "/health") return TIMEOUTS.health;
+  if (path === "/api/salud") return TIMEOUTS.health;
   if (path.startsWith("/api/reaccion")) return TIMEOUTS.reaccion;
+  if (/^\/api\/conversaciones\/[^/]+\/(orientar|aclaraciones)$/.test(path)) {
+    return TIMEOUTS.orientar;
+  }
   if (path.startsWith("/api/conversaciones")) return TIMEOUTS.conversaciones;
   if (path.startsWith("/api/demo/")) return TIMEOUTS.demo;
   return 15000;
@@ -102,7 +105,7 @@ export function detectarAlertaLocal(texto) {
 }
 
 export async function verificarSalud() {
-  return solicitar("/health", {}, { permitirFallback: true, reintentos: 1 });
+  return solicitar("/api/salud", {}, { permitirFallback: true, reintentos: 1 });
 }
 
 export async function enviarReaccion(preguntaId, textoLibre) {
@@ -173,8 +176,16 @@ export async function cargarDemoPerfil(perfilId) {
 export async function iniciarConversacion() {
   return solicitar(
     "/api/conversaciones",
-    { method: "POST", headers: JSON_HEADERS, body: JSON.stringify({}) },
+    { method: "POST" },
     { permitirFallback: true }
+  );
+}
+
+export async function obtenerEstadoConversacion(conversacionId) {
+  return solicitar(
+    `/api/conversaciones/${encodeURIComponent(conversacionId)}`,
+    {},
+    { permitirFallback: true, reintentos: 1 }
   );
 }
 
@@ -188,13 +199,47 @@ export async function responderTurnoConversacion(conversacionId, payload) {
         turno_id: payload.turno_id,
         pregunta_id: payload.pregunta_id,
         opciones: Array.isArray(payload.opciones) ? payload.opciones : [],
+        ...(payload.omitir === true ? { omitir: true } : {}),
         ...(typeof payload.texto_libre === "string" && payload.texto_libre.trim()
           ? { texto_libre: payload.texto_libre.trim() }
+          : {}),
+        ...(payload.notas && typeof payload.notas === "object"
+          ? { notas: payload.notas }
           : {}),
       }),
     },
     { permitirFallback: true }
   );
+}
+
+export async function orientarConversacion(
+  conversacionId,
+  { habilitarAclaraciones = OFRECER_ACLARACION } = {}
+) {
+  const query = `?habilitar_aclaraciones=${habilitarAclaraciones}`;
+  const data = await solicitar(
+    `/api/conversaciones/${encodeURIComponent(conversacionId)}/orientar${query}`,
+    { method: "POST" },
+    { permitirFallback: true }
+  );
+  return normalizarRespuestaOrientacion(data);
+}
+
+export async function continuarAclaracionConversacion(conversacionId, payload) {
+  const cuerpo =
+    payload?.omitir === true
+      ? { pregunta_id: payload.pregunta_id, omitir: true }
+      : { pregunta_id: payload?.pregunta_id, opcion_id: payload?.opcion_id };
+  const data = await solicitar(
+    `/api/conversaciones/${encodeURIComponent(conversacionId)}/aclaraciones`,
+    {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify(cuerpo),
+    },
+    { permitirFallback: true }
+  );
+  return normalizarRespuestaOrientacion(data);
 }
 
 export function obtenerSimulacionLocal() {

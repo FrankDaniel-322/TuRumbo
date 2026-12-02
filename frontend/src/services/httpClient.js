@@ -105,6 +105,14 @@ export async function solicitarHttp(path, options = {}, {
   timeoutMs = 15000,
   reintentos = 0,
 } = {}) {
+  if (!API_BASE_URL) {
+    const error = crearError(
+      "Configura VITE_API_BASE_URL o activa VITE_USE_MOCKS=true para desarrollo.",
+      { code: "API_BASE_URL_MISSING", tipoError: "configuracion" }
+    );
+    throw error;
+  }
+
   const method = (options.method || "GET").toUpperCase();
   const url = `${API_BASE_URL}${path}`;
   const clave = claveOperacion(url, { ...options, method });

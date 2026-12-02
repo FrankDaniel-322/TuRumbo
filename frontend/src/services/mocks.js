@@ -87,7 +87,7 @@ function simularOrientacion(body, ofrecerAclaracion) {
 
 function iniciarConversacion() {
   const id = `demo-conversacion-${siguienteConversacion++}`;
-  const sesion = { indice: 0, turno_id: "demo-0" };
+  const sesion = { indice: 0, turno_id: "demo-0", orientada: false };
   conversaciones.set(id, sesion);
   return {
     estado_conversacion: "entrevistando",
@@ -139,7 +139,8 @@ function responderConversacion(id, body) {
   }
   const opciones = Array.isArray(body.opciones) ? body.opciones : [];
   if (
-    (!opciones.length && !texto) ||
+    (body.omitir !== true && !opciones.length && !texto) ||
+    (body.omitir === true && (opciones.length || texto || body.notas)) ||
     (texto && texto.length > 1000) ||
     !/^e[1-8]$/.test(body?.pregunta_id) ||
     opciones.some(
@@ -157,7 +158,6 @@ function responderConversacion(id, body) {
       reaccion_rumbo: "Gracias por compartir tus respuestas. Aquí tienes opciones para explorar.",
       transicion: "Terminamos las preguntas de demostración.",
       progreso: { respondidas: 8, total: 8 },
-      resultado: { ...MOCK_ORIENTACION_CONTRATO },
       banco: { ...MOCK_BANCO_DEMO, preguntas: undefined },
       origen_mock: true,
       atuendo: "tecnologia",
@@ -179,6 +179,40 @@ function responderConversacion(id, body) {
     origen_mock: true,
     atuendo: "tecnologia",
     pose: "senala",
+  };
+}
+
+function estadoConversacion(id, sesion) {
+  const pregunta = MOCK_BANCO_DEMO.preguntas[sesion.indice] || null;
+  return {
+    conversacion_id: id,
+    estado_conversacion: pregunta ? "entrevistando" : "lista_para_orientar",
+    siguiente_pregunta: pregunta,
+    turno_id: pregunta ? sesion.turno_id : null,
+    progreso: { respondidas: sesion.indice, total: MOCK_BANCO_DEMO.preguntas.length },
+    banco: {
+      version: MOCK_BANCO_DEMO.version,
+      demostracion: MOCK_BANCO_DEMO.demostracion,
+    },
+    origen_mock: true,
+  };
+}
+
+function orientarConversacion(id) {
+  const sesion = conversaciones.get(id);
+  if (!sesion) throw errorMock(410);
+  if (sesion.indice !== MOCK_BANCO_DEMO.preguntas.length || sesion.orientada) {
+    throw errorMock(409);
+  }
+  sesion.orientada = true;
+  return {
+    conversacion_id: id,
+    conversacion: {
+      ...estadoConversacion(id, sesion),
+      estado_conversacion: "finalizada",
+    },
+    resultado: { ...MOCK_ORIENTACION_CONTRATO },
+    origen_mock: true,
   };
 }
 
@@ -237,7 +271,14 @@ export async function solicitarMock(path, options = {}) {
     );
   }
   const body = options.body ? JSON.parse(options.body) : {};
-  if (method === "GET" && path === "/health") return { status: "ok", modo: "mock" };
+  if (method === "GET" && path === "/api/salud") {
+    return {
+      estado: "ok",
+      orientacion_disponible: true,
+      demo_disponible: true,
+      modo: "mock",
+    };
+  }
 
   if (method === "POST" && path === "/api/reaccion") {
     if (!/^e[1-8]$/.test(body.pregunta_id || "") || !body.texto_libre?.trim() || body.texto_libre.length > 1000) {
@@ -266,9 +307,20 @@ export async function solicitarMock(path, options = {}) {
   }
 
   if (method === "POST" && path === "/api/conversaciones") return iniciarConversacion();
+  const estadoChat = path.match(/^\/api\/conversaciones\/([^/]+)$/);
+  if (method === "GET" && estadoChat) {
+    const id = decodeURIComponent(estadoChat[1]);
+    const sesion = conversaciones.get(id);
+    if (!sesion) throw errorMock(410);
+    return estadoConversacion(id, sesion);
+  }
   const respuestaConversacion = path.match(/^\/api\/conversaciones\/([^/]+)\/respuestas$/);
   if (method === "POST" && respuestaConversacion) {
     return responderConversacion(decodeURIComponent(respuestaConversacion[1]), body);
+  }
+  const orientarChat = path.match(/^\/api\/conversaciones\/([^/]+)\/orientar(?:\?.*)?$/);
+  if (method === "POST" && orientarChat) {
+    return orientarConversacion(decodeURIComponent(orientarChat[1]));
   }
   const respuestaAclaracion = path.match(/^\/api\/orientaciones\/([^/]+)\/aclaraciones$/);
   if (method === "POST" && respuestaAclaracion) {
