@@ -1,0 +1,86 @@
+"""Pruebas automatizadas del laboratorio interactivo y compuertas de los tres perfiles."""
+
+import io
+import json
+import pytest
+from app.chat_interactivo import ControladorChatInteractivo, construir_entorno_laboratorio
+from app.proveedores import crear_cliente_ollama_local, inspeccionar_ollama_local
+
+
+def test_chat_interactivo_recorrido_completo_simulado_con_duda_cambio_opinion_omision_y_reinicio():
+    salida_consola = io.StringIO()
+    ctrl = ControladorChatInteractivo(
+        lambda: construir_entorno_laboratorio(modo="simulado"),
+        inspeccionar=True,
+        out=salida_consola,
+    )
+    ctrl.iniciar()
+    assert ctrl.entorno["cliente"].metrics["calls"] == 0
+
+    # e1: seleccionar alternativa por número
+    assert ctrl.procesar_linea("1") is True
+    assert ctrl.entorno["sesion"].vista()["progreso"]["respondidas"] == 1
+
+    # e2: duda antes de contestar -> no avanza índice
+    assert ctrl.procesar_linea("¿Qué diferencia hay entre una carrera técnica y una universitaria?") is True
+    vista_duda = ctrl.entorno["sesion"].vista()
+    assert vista_duda["progreso"]["respondidas"] == 1
+    assert vista_duda["esperando_respuesta_misma_pregunta"] is True
+
+    # e2: cambio de opinión retractando crear prototipos y declarando explorar materiales
+    assert ctrl.procesar_linea("Ya no quiero crear prototipos, ahora prefiero explorar materiales") is True
+    assert ctrl.entorno["sesion"].vista()["progreso"]["respondidas"] == 2
+    assert "crear prototipos" not in ctrl.entorno["sesion"]._intereses_vigentes
+    assert "explorar materiales" in ctrl.entorno["sesion"]._intereses_vigentes
+
+    # e3..e7: /omitir pregunta y avanzar limpiamente
+    for _ in range(5):
+        assert ctrl.procesar_linea("/omitir") is True
+    assert ctrl.entorno["sesion"].vista()["progreso"]["respondidas"] == 7
+
+    # e8: última alternativa -> orienta automáticamente
+    assert ctrl.procesar_linea("2") is True
+    assert ctrl.ultima_salida is not None
+    assert ctrl.ultima_salida["resultado"]["verificado"] is True
+    assert ctrl.ultimo_grounding is not None
+    assert "crear prototipos" in ctrl.ultimo_grounding.intereses_retirados
+
+    # Aclaración opcional si aplica
+    if ctrl.entorno["sesion"].vista()["estado_conversacion"] == "aclarando":
+        assert ctrl.procesar_linea("1") is True
+
+    # /reiniciar restaura a e1
+    assert ctrl.procesar_linea("/reiniciar") is True
+    assert ctrl.entorno["sesion"].vista()["siguiente_pregunta"]["id"] == "e1"
+    assert ctrl.ultima_salida is None
+    ctrl.cerrar()
+
+
+def test_perfiles_ollama_local_y_api_real_conservan_compuertas(monkeypatch):
+    # api_real sin autorización explícita debe bloquearse inmediatamente
+    with pytest.raises(ValueError, match="autorizar-api-real"):
+        construir_entorno_laboratorio(modo="api_real", autorizar_api_real=False)
+
+    # Ollama local bloquea hosts externos no loopback
+    with pytest.raises(ValueError, match="loopback"):
+        inspeccionar_ollama_local("https://externo.ejemplo.invalid/v1")
+    with pytest.raises(ValueError, match="loopback"):
+        crear_cliente_ollama_local(base_url="http://192.168.1.25:11434/v1")
+
+    # Si Ollama local no responde o no está instalado el modelo, falla sin descargar nada
+    monkeypatch.setattr(
+        "app.chat_interactivo.inspeccionar_ollama_local",
+        lambda url: {"disponible": False, "base_url": url, "modelos": [], "modelo_sugerido": None, "detalle": "inactivo"},
+    )
+    with pytest.raises(RuntimeError, match="Ollama local no está disponible"):
+        construir_entorno_laboratorio(modo="modelo_local")
+
+
+def test_modo_local_ollama_conecta_solo_en_loopback():
+    cliente = crear_cliente_ollama_local(
+        modelo="qwen3:4b-instruct-2507-q4_K_M",
+        fabrica=lambda cfg: cfg,
+    )
+    assert cliente.base_url == "http://127.0.0.1:11434/v1"
+    assert cliente.api_key == "ollama-local"
+    assert "ollama-local" in json.dumps({"ok": True}) or cliente.model == "qwen3:4b-instruct-2507-q4_K_M"

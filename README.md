@@ -126,6 +126,9 @@ las preguntas actuales son provisionales de demostración, pendientes del banco 
 C/D validado por David. Prueba `python -m app.demo_conversacion` con `PYTHONPATH=backend`.
 La [evaluación por agente](docs/calidad-por-agente.md) separa calidad, seguridad,
 latencia y consumo, con matriz observada y tres configuraciones candidatas.
+El [laboratorio interactivo y grounding verificable](docs/grounding-y-chat-interactivo.md)
+permite probar Rumbo por consola en modo simulado por defecto (`python -m app.chat_interactivo`),
+con Ollama local o API autorizada, y auditar alucinaciones antes/después (`python -m app.evaluar_alucinaciones`).
 
 El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
 

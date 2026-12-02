@@ -7,8 +7,16 @@ import os
 import re
 from dataclasses import replace
 from typing import Mapping
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import urlopen
 
 from app.llm import LLMClient, LLMConfig, LLMUnavailableError, credencial_proveedor
+
+OLLAMA_BASE_LOCAL = "http://127.0.0.1:11434/v1"
+OLLAMA_TAGS_LOCAL = "http://127.0.0.1:11434/api/tags"
+MODELO_OLLAMA_SUGERIDO = "qwen3:4b-instruct-2507-q4_K_M"
+_HOSTS_LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 BASES = {
     "groq": "https://api.groq.com/openai/v1",
@@ -171,3 +179,69 @@ def crear_cliente_para_agente(agente, env=None, *, fabrica=LLMClient):
         if prefijo+'FALLBACK_'+campo in origen:
             values['LLM_FALLBACK_'+campo]=origen[prefijo+'FALLBACK_'+campo]
     return crear_cliente_aprobado(values,fabrica=fabrica)
+
+
+def _validar_loopback_ollama(url: str) -> str:
+    limpia = (url or "").strip().rstrip("/")
+    parsed = urlparse(limpia)
+    if parsed.scheme != "http" or parsed.hostname not in _HOSTS_LOOPBACK:
+        raise ValueError("Ollama local solo permite URLs HTTP en loopback (localhost/127.0.0.1)")
+    return limpia
+
+
+def inspeccionar_ollama_local(
+    base_url: str = OLLAMA_BASE_LOCAL,
+    *,
+    timeout_seconds: float = 2.0,
+) -> dict:
+    """Consulta modelos ya instalados en Ollama local sin descargar nada ni usar red externa."""
+    base_limpia = _validar_loopback_ollama(base_url)
+    raiz = base_limpia[:-3] if base_limpia.endswith("/v1") else base_limpia
+    try:
+        with urlopen(f"{raiz}/api/tags", timeout=timeout_seconds) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        modelos = [
+            m.get("name", "")
+            for m in payload.get("models", [])
+            if isinstance(m, dict) and m.get("name")
+        ]
+        return {
+            "disponible": True,
+            "base_url": base_limpia,
+            "modelos": modelos,
+            "modelo_sugerido": MODELO_OLLAMA_SUGERIDO if MODELO_OLLAMA_SUGERIDO in modelos else (modelos[0] if modelos else None),
+            "detalle": "Servicio local Ollama accesible",
+        }
+    except (OSError, URLError, HTTPError, ValueError, json.JSONDecodeError):
+        return {
+            "disponible": False,
+            "base_url": base_limpia,
+            "modelos": [],
+            "modelo_sugerido": None,
+            "detalle": "Servicio Ollama local inactivo o inaccesible en loopback",
+        }
+
+
+def crear_cliente_ollama_local(
+    modelo: str = MODELO_OLLAMA_SUGERIDO,
+    base_url: str = OLLAMA_BASE_LOCAL,
+    *,
+    timeout_seconds: float = 45.0,
+    max_tokens: int = 800,
+    supports_json_mode: bool = True,
+    fabrica=LLMClient,
+):
+    """Construye un cliente OpenAI-compatible exclusivamente contra Ollama en loopback."""
+    base_limpia = _validar_loopback_ollama(base_url)
+    if not (modelo or "").strip():
+        raise ValueError("Indica un modelo local ya presente en Ollama")
+    config = LLMConfig(
+        model=modelo.strip(),
+        api_key="ollama-local",
+        base_url=base_limpia,
+        timeout_seconds=timeout_seconds,
+        attempts=2,
+        max_tokens=max_tokens,
+        supports_json_mode=supports_json_mode,
+    )
+    return fabrica(config)

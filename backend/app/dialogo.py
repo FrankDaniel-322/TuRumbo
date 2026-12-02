@@ -307,7 +307,7 @@ class SesionConversacion:
                 escenarios=[
                     {
                         "id": r["pregunta_id"],
-                        "opciones": r["opciones"],
+                        "opciones": list(r["opciones"]) if reinterpretar_texto else [],
                         "texto_libre": (r["texto_libre"] or None) if reinterpretar_texto else None,
                     }
                     for r in self._historial

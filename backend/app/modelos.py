@@ -56,6 +56,7 @@ class Razon(Modelo):
     carrera_id: str
     por_que_tu: str = Field(min_length=1, max_length=600)
     siguiente_paso: str = Field(min_length=1, max_length=300)
+    evidencia_ids: list[str] = Field(default_factory=list, max_length=12)
 
 
 class Textos(Modelo):
