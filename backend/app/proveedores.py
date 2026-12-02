@@ -328,7 +328,8 @@ def crear_cliente_ollama_local(
     return fabrica(config)
 
 
-MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico", "hibrido_jurado")
+MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico", "hibrido_jurado", "hibrido_demo_abierto")
+MODOS_HIBRIDOS = ("hibrido_jurado", "hibrido_demo_abierto")
 HIBRIDO_CAMPOS_PERMITIDOS = "solo_entrevista_ficticia"
 PROVEEDORES_EXTERNOS_CONFIGURABLES = ("groq", "openrouter", "openai")
 MODELOS_GROQ_DEMO = (
@@ -515,39 +516,57 @@ def configurar_groq_openrouter_sintetico(
     return res
 
 
-def validar_autorizacion_hibrido_jurado(values: Mapping[str, str]) -> dict[str, str]:
-    """Valida en cerrado la autorización para entrevista externa mínima del jurado."""
+def _validar_autorizacion_hibrida(values: Mapping[str, str], *, requiere_token: bool) -> dict[str, str]:
+    """Valida en cerrado la autorización para entrevista externa mínima (con o sin token)."""
     res = dict(values)
+    modo_etiqueta = "hibrido_jurado" if requiere_token else "hibrido_demo_abierto"
     if (res.get("LLM_EXTERNAL_APPROVED") or "").strip().lower() != "true":
-        raise ValueError("El modo hibrido_jurado requiere LLM_EXTERNAL_APPROVED=true")
+        raise ValueError(f"El modo {modo_etiqueta} requiere LLM_EXTERNAL_APPROVED=true")
     if (res.get("TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS") or "").strip().lower() != HIBRIDO_CAMPOS_PERMITIDOS:
-        raise ValueError("El modo hibrido_jurado requiere TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS=solo_entrevista_ficticia")
+        raise ValueError(
+            f"El modo {modo_etiqueta} requiere TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS=solo_entrevista_ficticia"
+        )
     if (res.get("LLM_STUDENT_PRODUCTION_APPROVED") or "").strip().lower() != "false":
-        raise ValueError("El modo hibrido_jurado requiere LLM_STUDENT_PRODUCTION_APPROVED=false")
+        raise ValueError(f"El modo {modo_etiqueta} requiere LLM_STUDENT_PRODUCTION_APPROVED=false")
     if (res.get("LANGSMITH_TRACING") or "").strip().lower() != "false":
-        raise ValueError("El modo hibrido_jurado requiere LANGSMITH_TRACING=false")
+        raise ValueError(f"El modo {modo_etiqueta} requiere LANGSMITH_TRACING=false")
     if (res.get("LANGCHAIN_TRACING_V2") or "false").strip().lower() != "false":
-        raise ValueError("Tracing externo no autorizado en modo hibrido_jurado")
+        raise ValueError(f"Tracing externo no autorizado en modo {modo_etiqueta}")
 
     modo_op = (res.get("LLM_OPERATION_MODE") or "demo_controlada").strip().lower()
     if modo_op not in ("pruebas_sinteticas", "demo_controlada"):
-        raise ValueError("LLM_OPERATION_MODE no permitido para hibrido_jurado")
+        raise ValueError(f"LLM_OPERATION_MODE no permitido para {modo_etiqueta}")
 
     token = (res.get("TURUMBO_JURADO_ACCESS_TOKEN") or "").strip()
-    if len(token) < 16:
+    if requiere_token and len(token) < 16:
         raise ValueError("TURUMBO_JURADO_ACCESS_TOKEN ausente o demasiado corto (mínimo 16 caracteres)")
+    if not requiere_token and (res.get("TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA") or "").strip().lower() != "true":
+        raise ValueError("El modo hibrido_demo_abierto requiere TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA=true")
 
     destino = (res.get("LLM_PROVIDER") or "groq").strip().lower()
     if destino not in PROVEEDORES_EXTERNOS_CONFIGURABLES:
-        raise ValueError("Proveedor externo no permitido en modo hibrido_jurado")
+        raise ValueError(f"Proveedor externo no permitido en modo {modo_etiqueta}")
     if not (res.get(f"{destino.upper()}_API_KEY") or res.get("LLM_API_KEY") or "").strip():
-        raise ValueError("Credencial externa ausente para el modo hibrido_jurado")
+        raise ValueError(f"Credencial externa ausente para el modo {modo_etiqueta}")
 
-    configurado = configurar_groq_openrouter_sintetico(res, autorizar=True)
+    configurado = configurar_groq_openrouter_sintetico(res, autorizar=True, forzar_preset=True)
     configurado["LLM_OPERATION_MODE"] = modo_op
     configurado["TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS"] = HIBRIDO_CAMPOS_PERMITIDOS
-    configurado["TURUMBO_JURADO_ACCESS_TOKEN"] = token
+    if requiere_token:
+        configurado["TURUMBO_JURADO_ACCESS_TOKEN"] = token
+    else:
+        configurado["TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA"] = "true"
     return configurado
+
+
+def validar_autorizacion_hibrido_jurado(values: Mapping[str, str]) -> dict[str, str]:
+    """Valida en cerrado la autorización para entrevista externa mínima protegida con token."""
+    return _validar_autorizacion_hibrida(values, requiere_token=True)
+
+
+def validar_autorizacion_hibrido_demo_abierto(values: Mapping[str, str]) -> dict[str, str]:
+    """Valida en cerrado la autorización de demostración abierta sin token para respuestas ficticias."""
+    return _validar_autorizacion_hibrida(values, requiere_token=False)
 
 
 def diagnosticar_configuracion_externa(

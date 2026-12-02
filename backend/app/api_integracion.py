@@ -14,14 +14,17 @@ from app.dialogo import BancoPreguntas
 from app.integracion import (
     InterpreteLocal,
     crear_orientacion_externa_sintetica,
+    crear_orientacion_hibrida_demo_abierto,
     crear_orientacion_hibrida_jurado,
     crear_orientacion_local,
 )
 from app.main import RUTA_BANCO_DEMO, RUTA_BANCO_POR_DEFECTO, _cargar_perfiles, crear_app
 from app.orquestador import Orquestador
 from app.proveedores import (
+    MODOS_HIBRIDOS,
     combinar_entorno_externo_seguro,
     configurar_groq_openrouter_sintetico,
+    validar_autorizacion_hibrido_demo_abierto,
     validar_autorizacion_hibrido_jurado,
 )
 from app.vocabulario import Vocabulario
@@ -68,7 +71,7 @@ def crear_api():
             raise ValueError('La demo independiente admite determinista o externo_sintetico')
         return crear_app(flujo, perfiles={}, banco=banco, modo_ia=modo)
     datos = Path(os.getenv('TURUMBO_DATOS_DIR') or Path(__file__).resolve().parents[2] / 'data')
-    if modo == 'hibrido_jurado':
+    if modo in MODOS_HIBRIDOS:
         import io
         from dotenv import dotenv_values
 
@@ -78,12 +81,20 @@ def crear_api():
             parsed = dotenv_values(stream=io.StringIO(ruta_env.read_text(encoding='utf-8-sig')), interpolate=False)
             crudo.update({k: v for k, v in parsed.items() if v is not None})
         crudo.update({k: v for k, v in os.environ.items() if v is not None})
-        valores = validar_autorizacion_hibrido_jurado(crudo)
-        flujo = crear_orientacion_hibrida_jurado(
-            ruta=datos / 'manantial-carreras.csv',
-            opciones=banco.mapa_opciones(),
-            env=valores,
-        )
+        if modo == 'hibrido_demo_abierto':
+            valores = validar_autorizacion_hibrido_demo_abierto(crudo)
+            flujo = crear_orientacion_hibrida_demo_abierto(
+                ruta=datos / 'manantial-carreras.csv',
+                opciones=banco.mapa_opciones(),
+                env=valores,
+            )
+        else:
+            valores = validar_autorizacion_hibrido_jurado(crudo)
+            flujo = crear_orientacion_hibrida_jurado(
+                ruta=datos / 'manantial-carreras.csv',
+                opciones=banco.mapa_opciones(),
+                env=valores,
+            )
         return crear_app(
             flujo,
             perfiles=_cargar_perfiles(datos / 'manantial-perfiles.csv'),

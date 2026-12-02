@@ -74,6 +74,7 @@ from app.dialogo import BancoPreguntas, RespuestaChat, SesionConversacion
 from app.modelos import Modelo, Solicitud
 from app.proveedores import (
     HIBRIDO_CAMPOS_PERMITIDOS,
+    MODOS_HIBRIDOS,
     MODOS_IA_HTTP,
     OLLAMA_BASE_LOCAL,
     combinar_entorno_externo_seguro,
@@ -230,23 +231,43 @@ def _cargar_banco(ruta: Path | None = None) -> BancoPreguntas | None:
 def _modo_ia_configurado(modo_ia: str | None = None) -> str:
     elegido = (modo_ia if modo_ia is not None else os.getenv("TURUMBO_MODO_IA", "determinista")).strip().lower()
     if elegido not in MODOS_IA_HTTP:
-        raise ValueError("TURUMBO_MODO_IA debe ser determinista, ollama_local, externo_sintetico o hibrido_jurado")
+        raise ValueError(
+            "TURUMBO_MODO_IA debe ser determinista, ollama_local, externo_sintetico, hibrido_jurado o hibrido_demo_abierto"
+        )
     return elegido
 
 
-class _ControlAccesoHibrido:
-    """Control de acceso en memoria para modo hibrido_jurado (token constante + límite IP y global)."""
+def _ip_cliente(request: Request) -> str:
+    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
+    if cf_ip:
+        return cf_ip
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        primera = xff.split(",")[0].strip()
+        if primera:
+            return primera
+    return request.client.host if request.client and request.client.host else "desconocido"
 
-    def __init__(self, env: Mapping[str, str] | None = None):
+
+class _ControlAccesoHibrido:
+    """Control de acceso y cuota en memoria para modos híbridos (con token o demo abierta autorizada)."""
+
+    def __init__(self, env: Mapping[str, str] | None = None, *, requiere_token: bool = True):
         datos = os.environ if env is None else env
         self._lock = Lock()
+        self.requiere_token = requiere_token
         self.token_esperado = (datos.get("TURUMBO_JURADO_ACCESS_TOKEN") or "").strip()
+        aprobado_modo = (
+            len(self.token_esperado) >= 16
+            if requiere_token
+            else (datos.get("TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA") or "").strip().lower() == "true"
+        )
         self.habilitado = (
             (datos.get("LLM_EXTERNAL_APPROVED") or "").strip().lower() == "true"
             and (datos.get("TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS") or "").strip().lower() == HIBRIDO_CAMPOS_PERMITIDOS
             and (datos.get("LLM_STUDENT_PRODUCTION_APPROVED") or "").strip().lower() == "false"
             and (datos.get("LANGSMITH_TRACING") or "").strip().lower() == "false"
-            and len(self.token_esperado) >= 16
+            and aprobado_modo
         )
         try:
             self.max_por_ip_minuto = max(1, int(datos.get("TURUMBO_JURADO_RPM", "20")))
@@ -266,10 +287,11 @@ class _ControlAccesoHibrido:
     def autorizar_llamada_externa(self, request: Request) -> bool:
         if not self.habilitado:
             return False
-        token = (request.headers.get("X-TuRumbo-Jurado-Token") or "").strip()
-        if not token or not hmac.compare_digest(token.encode("utf-8"), self.token_esperado.encode("utf-8")):
-            return False
-        ip = request.client.host if request.client and request.client.host else "desconocido"
+        if self.requiere_token:
+            token = (request.headers.get("X-TuRumbo-Jurado-Token") or "").strip()
+            if not token or not hmac.compare_digest(token.encode("utf-8"), self.token_esperado.encode("utf-8")):
+                return False
+        ip = _ip_cliente(request)
         ahora = time.monotonic()
         with self._lock:
             if self.llamadas_globales >= self.max_llamadas_globales:
@@ -360,8 +382,12 @@ def _crear_flujo_externo_sintetico(banco: BancoPreguntas | None):
 
 
 def _crear_flujo_local(banco: BancoPreguntas | None = None, *, modo_ia: str | None = None):
-    """Crea el flujo real diferenciando determinista, Ollama local loopback, externo sintético o híbrido jurado."""
-    from app.integracion import crear_orientacion_hibrida_jurado, crear_orientacion_local
+    """Crea el flujo real diferenciando determinista, Ollama local loopback, externo sintético o híbrido."""
+    from app.integracion import (
+        crear_orientacion_hibrida_demo_abierto,
+        crear_orientacion_hibrida_jurado,
+        crear_orientacion_local,
+    )
 
     modo = _modo_ia_configurado(modo_ia)
     if modo == "externo_sintetico":
@@ -369,18 +395,23 @@ def _crear_flujo_local(banco: BancoPreguntas | None = None, *, modo_ia: str | No
             Path(os.getenv("TURUMBO_BANCO_PREGUNTAS") or str(RUTA_BANCO_DEMO))
         )
         return _crear_flujo_externo_sintetico(banco_ext)
-    if modo == "hibrido_jurado":
+    if modo in MODOS_HIBRIDOS:
         os.environ["LANGSMITH_TRACING"] = "false"
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
         banco_activo = banco if banco is not None else _cargar_banco()
         opciones = banco_activo.mapa_opciones() if banco_activo is not None else None
+        fabrica_hibrida = (
+            crear_orientacion_hibrida_demo_abierto
+            if modo == "hibrido_demo_abierto"
+            else crear_orientacion_hibrida_jurado
+        )
         try:
-            return crear_orientacion_hibrida_jurado(opciones=opciones)
+            return fabrica_hibrida(opciones=opciones)
         except FileNotFoundError:
             log.warning("Catálogo no disponible: coloca los CSV autorizados en data/")
             return None
         except ValueError:
-            log.exception("Configuración inválida de modo hibrido_jurado")
+            log.exception("Configuración inválida de modo %s", modo)
             return None
     if modo == "ollama_local":
         os.environ["LANGSMITH_TRACING"] = "false"
@@ -478,7 +509,7 @@ def crear_app(
             app.state.banco = _cargar_banco(ruta_banco)
         if app.state.flujo is None:
             app.state.flujo = _llamar_fabrica(fabrica, app.state.banco, app.state.modo_ia)
-        if app.state.flujo_respaldo is None and app.state.flujo is not None and app.state.modo_ia == "hibrido_jurado":
+        if app.state.flujo_respaldo is None and app.state.flujo is not None and app.state.modo_ia in MODOS_HIBRIDOS:
             app.state.flujo_respaldo = _construir_flujo_respaldo(app.state.flujo)
         if app.state.perfiles is None:
             app.state.perfiles = {} if app.state.modo_ia == "externo_sintetico" else _cargar_perfiles(RUTA_PERFILES)
@@ -490,7 +521,7 @@ def crear_app(
         description=(
             "Orientación vocacional para estudiantes de 4.º y 5.º de secundaria. "
             "Soporta banco adaptativo definitivo de 11 preguntas (Bloques A/B/C) y banco demo de 8 preguntas, "
-            "diferenciando ejecución determinista, Ollama local loopback, modo híbrido para jurado y pruebas sintéticas externas. "
+            "diferenciando ejecución determinista, Ollama local loopback, modo híbrido para jurado/demo y pruebas sintéticas externas. "
             "Ante señales de riesgo se responde `estado: apoyo` (HTTP 200). "
             "Contrato: docs/contrato-api-integracion.md y docs/api-rol-a.md."
         ),
@@ -500,9 +531,12 @@ def crear_app(
     app.state.flujo_respaldo = (
         flujo_respaldo
         if flujo_respaldo is not None
-        else (_construir_flujo_respaldo(flujo) if flujo is not None and modo_activo == "hibrido_jurado" else None)
+        else (_construir_flujo_respaldo(flujo) if flujo is not None and modo_activo in MODOS_HIBRIDOS else None)
     )
-    app.state.control_hibrido = _ControlAccesoHibrido(config_hibrida)
+    app.state.control_hibrido = _ControlAccesoHibrido(
+        config_hibrida,
+        requiere_token=(modo_activo != "hibrido_demo_abierto"),
+    )
     app.state.perfiles = perfiles
     app.state.banco = banco
     app.state.modo_ia = modo_activo
@@ -574,7 +608,7 @@ def crear_app(
     ):
         entrada = solicitud.model_dump()
         flujo_objetivo = app.state.flujo
-        if app.state.modo_ia == "hibrido_jurado":
+        if app.state.modo_ia in MODOS_HIBRIDOS:
             tiene_texto = any((e.texto_libre or "").strip() for e in solicitud.escenarios)
             if not tiene_texto or not app.state.control_hibrido.autorizar_llamada_externa(request):
                 flujo_objetivo = app.state.flujo_respaldo or app.state.flujo
@@ -661,7 +695,7 @@ def crear_app(
     ):
         slot_traza, token_traza = abrir_traza_reaccion()
         flujo_objetivo = app.state.flujo
-        if app.state.modo_ia == "hibrido_jurado":
+        if app.state.modo_ia in MODOS_HIBRIDOS:
             if not app.state.control_hibrido.autorizar_llamada_externa(request):
                 flujo_objetivo = app.state.flujo_respaldo or app.state.flujo
 
@@ -700,7 +734,7 @@ def crear_app(
             llm_ent = getattr(flujo_actual.entrevistador, "llm", None)
             permitir_local = app.state.modo_ia == "ollama_local" and _es_endpoint_ollama_local(llm_ent)
             permitir_sint = app.state.modo_ia == "externo_sintetico" and banco_actual.demostracion
-            permitir_hibrido = app.state.modo_ia == "hibrido_jurado"
+            permitir_hibrido = app.state.modo_ia in MODOS_HIBRIDOS
             repositorio = getattr(getattr(flujo_actual, "buscador", None), "repositorio", None)
             sesion = await asyncio.to_thread(
                 SesionConversacion,
@@ -709,6 +743,7 @@ def crear_app(
                 permitir_llm_local=permitir_local,
                 permitir_llm_sintetico=permitir_sint,
                 permitir_hibrido_jurado=permitir_hibrido,
+                modo_hibrido=app.state.modo_ia if permitir_hibrido else None,
                 max_llamadas_hibridas=app.state.control_hibrido.max_llamadas_sesion,
                 llm_en_alternativas=False,
                 catalogo=repositorio,
@@ -748,7 +783,7 @@ def crear_app(
         if sesion is None:
             return _error(410, SESION_CADUCADA)
         autorizar_turno_llm = None
-        if app.state.modo_ia == "hibrido_jurado":
+        if app.state.modo_ia in MODOS_HIBRIDOS:
             tiene_texto = bool((cuerpo.texto_libre or "").strip()) and not bool(cuerpo.omitir)
             autorizar_turno_llm = (
                 app.state.control_hibrido.autorizar_llamada_externa(request) if tiene_texto else False
@@ -760,7 +795,15 @@ def crear_app(
                 autorizar_turno_llm=autorizar_turno_llm,
             )
             insp = await asyncio.to_thread(sesion.inspeccion_laboratorio)
-            origen = (insp.get("ultima_traza") or {}).get("origen") or "determinista"
+            traza = insp.get("ultima_traza") or {}
+            origen = traza.get("origen") or "determinista"
+            log.info(
+                "conversacion_turno modo=%s origen=%s pregunta=%s tokens=%s",
+                app.state.modo_ia,
+                origen,
+                traza.get("pregunta_id", ""),
+                traza.get("tokens", 0),
+            )
             _fijar_cabeceras_ia(response, app.state.modo_ia, str(origen))
             return {"conversacion_id": conversacion_id, **vista}
         except ValueError as exc:
@@ -841,7 +884,7 @@ def crear_app(
         entrada = adaptar_perfil_csv(fila).model_dump()
         flujo_demo = (
             app.state.flujo_respaldo or app.state.flujo
-            if app.state.modo_ia == "hibrido_jurado"
+            if app.state.modo_ia in MODOS_HIBRIDOS
             else app.state.flujo
         )
         return await _ejecutar(lambda f: f.aorientar(entrada), orientacion_publica, flujo_objetivo=flujo_demo)
@@ -882,7 +925,7 @@ def crear_app(
         perfiles = app.state.perfiles or {}
         flujo_tutor = (
             app.state.flujo_respaldo or app.state.flujo
-            if app.state.modo_ia == "hibrido_jurado"
+            if app.state.modo_ia in MODOS_HIBRIDOS
             else app.state.flujo
         )
         if flujo_tutor is None or not perfiles:

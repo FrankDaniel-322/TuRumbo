@@ -119,6 +119,26 @@ Solo cuando la organización autorice inferencia externa acotada para demostraci
   - Opcionales de cuota: `TURUMBO_JURADO_RPM=20`, `TURUMBO_JURADO_MAX_GLOBAL_CALLS=120`, `TURUMBO_JURADO_MAX_SESSION_CALLS=10`.
 - Las solicitudes sin cabecera `X-TuRumbo-Jurado-Token` válida o con cuota agotada degradan automáticamente a ejecución determinista local sin perder respuestas válidas. Si falta cualquier variable obligatoria al iniciar, la API falla en cerrado.
 
+## Fase 2B: Demostración abierta sin contraseña (`hibrido_demo_abierto`)
+
+Cuando la organización autorice expresamente habilitar la demostración conversacional directa con Groq/OpenRouter desde la interfaz pública sin exigir contraseña al jurado (mismo aislamiento estricto de Bloques A/B ficticios y Manantial 100 % local):
+
+- **Frontend / Vercel:** no requiere ningún cambio de código ni variables nuevas (`VITE_*` sin credenciales).
+- **Render Environment Variables** (conservando los Secret Files `/etc/secrets/manantial-carreras.csv` y `/etc/secrets/manantial-perfiles.csv`):
+  - `TURUMBO_MODO_IA=hibrido_demo_abierto`
+  - `TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA=true`
+  - `TURUMBO_CATALOGO_SINTETICO=false`
+  - `TURUMBO_DATOS_DIR=/etc/secrets`
+  - `LLM_EXTERNAL_APPROVED=true`
+  - `LLM_OPERATION_MODE=demo_controlada`
+  - `TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS=solo_entrevista_ficticia`
+  - `LLM_STUDENT_PRODUCTION_APPROVED=false`
+  - `LANGSMITH_TRACING=false`
+  - `TURUMBO_CORS_ORIGENES=https://turumbo-edu.vercel.app`
+  - `GROQ_API_KEY=<secreto>`, `OPENROUTER_API_KEY=<secreto opcional de respaldo>`
+  - Cuotas recomendadas: `TURUMBO_JURADO_RPM=20`, `TURUMBO_JURADO_MAX_GLOBAL_CALLS=120`, `TURUMBO_JURADO_MAX_SESSION_CALLS=10`.
+- **Controles y rollback inmediato:** conserva límites por IP (`X-Forwarded-For`/`CF-Connecting-IP`), tope por sesión y presupuesto global, con respaldo OpenRouter ERNIE 5.5 Flash y degradación determinista automática al agotar cuota. Para revertir al modo 100 % determinista en Render basta cambiar `TURUMBO_MODO_IA=determinista` y retirar `TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA`.
+
 ## Consolidación publicada en main
 
 Integrados Mario (`4cc725d`, `7587032`), el cierre conversacional (`0412525`) y el desempate selectivo por preocupación (`17b2b41`, excluyendo `laboratorio.py` y derivados privados), más la alineación UI en `App.jsx`/`Pregunta.jsx`/`styles.css` (`eaa179a`).

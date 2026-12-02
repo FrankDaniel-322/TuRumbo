@@ -253,6 +253,7 @@ class SesionConversacion:
         permitir_llm_sintetico=False,
         permitir_llm_local=False,
         permitir_hibrido_jurado=False,
+        modo_hibrido: str | None = None,
         max_llamadas_hibridas=10,
         max_aclaraciones=None,
         llm_en_alternativas=True,
@@ -269,6 +270,9 @@ class SesionConversacion:
         if permitir_llm_local is True and not _es_endpoint_ollama_local(entrevistador.llm):
             raise ValueError("La inferencia local HTTP requiere Ollama configurado en loopback")
         self._permitir_hibrido_jurado = permitir_hibrido_jurado is True
+        etiqueta_hibrida = modo_hibrido or "hibrido_jurado"
+        if etiqueta_hibrida not in ("hibrido_jurado", "hibrido_demo_abierto"):
+            raise ValueError("Modo híbrido no permitido en la conversación")
         self._max_llamadas_hibridas = max(0, int(max_llamadas_hibridas))
         self._llamadas_hibridas_realizadas = 0
         self._usar_llm = (
@@ -280,7 +284,7 @@ class SesionConversacion:
             "ollama_local"
             if permitir_llm_local is True
             else (
-                "hibrido_jurado"
+                etiqueta_hibrida
                 if self._permitir_hibrido_jurado
                 else ("externo_sintetico" if permitir_llm_sintetico is True else "determinista")
             )

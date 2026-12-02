@@ -21,6 +21,7 @@ from app.proveedores import (
     crear_cliente_ollama_local,
     crear_cliente_para_agente,
     inspeccionar_ollama_local,
+    validar_autorizacion_hibrido_demo_abierto,
     validar_autorizacion_hibrido_jurado,
 )
 from app.vocabulario import Vocabulario
@@ -163,9 +164,10 @@ def crear_orientacion_externa_sintetica(
     )
 
 
-def crear_orientacion_hibrida_jurado(
+def _crear_orientacion_hibrida(
     ruta=RUTA_CARRERAS,
     *,
+    validador,
     opciones=None,
     env=None,
     llm_cliente=None,
@@ -173,8 +175,8 @@ def crear_orientacion_hibrida_jurado(
     global_timeout_seconds: float | None = None,
     max_llamadas: int | None = None,
 ):
-    """Construye flujo híbrido para jurado: entrevista externa mínima; catálogo, ranking y explicación 100% locales."""
-    efectivos = validar_autorizacion_hibrido_jurado(os.environ if env is None else env)
+    """Construye flujo híbrido: entrevista externa mínima; catálogo, ranking y explicación 100% locales."""
+    efectivos = validador(os.environ if env is None else env)
     catalogo = cargar_catalogo(ruta)
     vocabulario = _enriquecer_vocabulario(vocabulario_manantial(catalogo), opciones)
 
@@ -212,4 +214,50 @@ def crear_orientacion_hibrida_jurado(
         entrevistador=ent_chat,
         segundos=timeout,
         max_llamadas=limite,
+    )
+
+
+def crear_orientacion_hibrida_jurado(
+    ruta=RUTA_CARRERAS,
+    *,
+    opciones=None,
+    env=None,
+    llm_cliente=None,
+    fabrica=LLMClient,
+    global_timeout_seconds: float | None = None,
+    max_llamadas: int | None = None,
+):
+    """Construye flujo híbrido protegido con token para entrevista externa mínima del jurado."""
+    return _crear_orientacion_hibrida(
+        ruta,
+        validador=validar_autorizacion_hibrido_jurado,
+        opciones=opciones,
+        env=env,
+        llm_cliente=llm_cliente,
+        fabrica=fabrica,
+        global_timeout_seconds=global_timeout_seconds,
+        max_llamadas=max_llamadas,
+    )
+
+
+def crear_orientacion_hibrida_demo_abierto(
+    ruta=RUTA_CARRERAS,
+    *,
+    opciones=None,
+    env=None,
+    llm_cliente=None,
+    fabrica=LLMClient,
+    global_timeout_seconds: float | None = None,
+    max_llamadas: int | None = None,
+):
+    """Construye flujo híbrido de demostración abierta sin contraseña autorizado expresamente."""
+    return _crear_orientacion_hibrida(
+        ruta,
+        validador=validar_autorizacion_hibrido_demo_abierto,
+        opciones=opciones,
+        env=env,
+        llm_cliente=llm_cliente,
+        fabrica=fabrica,
+        global_timeout_seconds=global_timeout_seconds,
+        max_llamadas=max_llamadas,
     )

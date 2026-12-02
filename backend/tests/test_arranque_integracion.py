@@ -521,3 +521,206 @@ def test_hibrido_jurado_token_minimo_y_respaldo_determinista(tmp_path):
         assert res['verificado'] is True
         assert all(c['carrera_id'].startswith('C') for c in res['caminos'])
         assert isinstance(res['familia'], str) and len(res['familia'].strip()) > 20
+        assert isinstance(res['familia'], str) and len(res['familia'].strip()) > 20
+
+
+def test_hibrido_demo_abierto_falla_en_cerrado_sin_autorizacion_expresa(monkeypatch, tmp_path):
+    from app.proveedores import validar_autorizacion_hibrido_demo_abierto
+
+    base = {
+        'LLM_EXTERNAL_APPROVED': 'true',
+        'TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS': 'solo_entrevista_ficticia',
+        'TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA': 'true',
+        'LLM_STUDENT_PRODUCTION_APPROVED': 'false',
+        'LANGSMITH_TRACING': 'false',
+        'LLM_OPERATION_MODE': 'demo_controlada',
+        'GROQ_API_KEY': 'clave-ficticia-no-real',
+    }
+    validado = validar_autorizacion_hibrido_demo_abierto({**base, 'OPENROUTER_API_KEY': 'clave-respaldo-no-real'})
+    assert validado['LLM_OPERATION_MODE'] == 'demo_controlada'
+    assert validado['LLM_ENTREVISTADOR_MODEL'] == 'openai/gpt-oss-120b'
+    assert validado['LLM_ANALISTA_MODEL'] == 'openai/gpt-oss-20b'
+    assert validado['LLM_FALLBACK_PROVIDER'] == 'openrouter'
+    assert validado['LLM_FALLBACK_MODEL'] == 'baidu/ernie-5.5-flash-preview:free'
+
+    for clave, malo in (
+        ('TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA', 'false'),
+        ('LLM_EXTERNAL_APPROVED', 'false'),
+        ('TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS', 'todo'),
+        ('LLM_STUDENT_PRODUCTION_APPROVED', 'true'),
+        ('LANGSMITH_TRACING', 'true'),
+        ('LLM_OPERATION_MODE', 'produccion_estudiantes'),
+        ('GROQ_API_KEY', ''),
+    ):
+        with pytest.raises(ValueError):
+            validar_autorizacion_hibrido_demo_abierto({**base, clave: malo})
+
+    _escribir_fixtures_manantial_tmp(tmp_path)
+    monkeypatch.setenv('TURUMBO_DATOS_DIR', str(tmp_path))
+    monkeypatch.setenv('TURUMBO_MODO_IA', 'hibrido_demo_abierto')
+    monkeypatch.setenv('TURUMBO_CATALOGO_SINTETICO', 'false')
+    monkeypatch.delenv('TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA', raising=False)
+    monkeypatch.setenv('TURUMBO_ENV_FILE', str(tmp_path / 'no-existe.env'))
+    with pytest.raises(ValueError):
+        arranque.crear_api()
+
+
+def test_hibrido_demo_abierto_sin_token_y_controles(tmp_path):
+    import json
+    from types import SimpleNamespace
+    from app.agentes.analista import Analista
+    from app.agentes.buscador import Buscador
+    from app.agentes.entrevistador import Entrevistador
+    from app.agentes.explicador import Explicador
+    from app.agentes.verificador import Verificador
+    from app.catalogo_manantial import MAPA_REGIONES, cargar_catalogo, vocabulario_manantial
+    from app.integracion import _enriquecer_vocabulario
+    from app.llm import LLMClient, LLMConfig
+    from app.main import _cargar_perfiles, crear_app
+    from app.orquestador import Orquestador
+
+    _escribir_fixtures_manantial_tmp(tmp_path)
+    banco = BancoPreguntas.cargar(arranque.RUTA_BANCO_POR_DEFECTO)
+    catalogo = cargar_catalogo(tmp_path / 'manantial-carreras.csv')
+    vocab = _enriquecer_vocabulario(vocabulario_manantial(catalogo), banco.mapa_opciones())
+    perfiles = _cargar_perfiles(tmp_path / 'manantial-perfiles.csv')
+
+    prompts_externos: list[str] = []
+
+    class TransporteEspia:
+        def __init__(self):
+            self.chat = self
+            self.completions = self
+
+        def create(self, **kwargs):
+            prompts_externos.append(json.dumps(kwargs.get('messages', []), ensure_ascii=False))
+            contenido = json.dumps({
+                'intencion': 'responder',
+                'actividades_declaradas': ['explorar herramientas digitales'],
+                'etiquetas': ['tecnología'],
+                'retirar_etiquetas': [],
+                'requiere_conservar_turno': False,
+                'profundizar': False,
+                'frase': 'Interesante tu curiosidad por las herramientas digitales.',
+                'respuesta_duda': '',
+                'transicion': 'Sigamos avanzando.',
+                'reformulacion': '',
+                'redaccion_id': 'base',
+                'alerta_bienestar': False,
+            }, ensure_ascii=False)
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=contenido))], usage=None)
+
+    cli = LLMClient(LLMConfig('stub', 'k', attempts=1), TransporteEspia())
+    ent = Entrevistador(cli, vocab.intereses, vocabulario=vocab)
+    flujo = Orquestador(
+        Analista(vocab, ent, opciones=banco.mapa_opciones(), regiones=MAPA_REGIONES),
+        Buscador(catalogo),
+        Explicador(),
+        Verificador(),
+        repositorio=catalogo,
+        entrevistador=ent,
+    )
+    cfg = {
+        'LLM_EXTERNAL_APPROVED': 'true',
+        'TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS': 'solo_entrevista_ficticia',
+        'TURUMBO_DEMO_SIN_TOKEN_AUTORIZADA': 'true',
+        'LLM_STUDENT_PRODUCTION_APPROVED': 'false',
+        'LANGSMITH_TRACING': 'false',
+        'TURUMBO_JURADO_RPM': '1',
+        'TURUMBO_JURADO_MAX_GLOBAL_CALLS': '2',
+        'TURUMBO_JURADO_MAX_SESSION_CALLS': '2',
+    }
+    app = crear_app(flujo, perfiles=perfiles, banco=banco, modo_ia='hibrido_demo_abierto', config_hibrida=cfg)
+
+    with TestClient(app) as cliente:
+        salud = cliente.get('/api/salud')
+        assert salud.headers['X-TuRumbo-IA-Modo'] == 'hibrido_demo_abierto'
+        assert salud.headers['X-TuRumbo-Catalogo'] == 'manantial'
+
+        # Tutor y demo jamás usan inferencia externa
+        assert cliente.get('/api/tutor').status_code == 200
+        assert cliente.get('/api/demo/P01').status_code == 200
+        assert len(prompts_externos) == 0
+
+        # Sin contraseña/token, el jurado conversa directo en Bloques A/B con filtrado estricto
+        ini = cliente.post('/api/conversaciones').json()
+        cid = ini['conversacion_id']
+        p0 = ini['siguiente_pregunta']
+        r0 = cliente.post(
+            f'/api/conversaciones/{cid}/respuestas',
+            headers={'X-Forwarded-For': '198.51.100.10'},
+            json={'turno_id': ini['turno_id'], 'pregunta_id': p0['id'], 'texto_libre': 'me gusta probar tecnología'},
+        )
+        assert r0.status_code == 200
+        assert r0.headers['X-TuRumbo-IA-Origen'] == 'llm'
+        assert len(prompts_externos) == 1
+        enviado = prompts_externos[0].lower()
+        for prohibido in ('manantial', 'c01', 'p01', 'pension', 'mensualidad', 'empleabilidad', 'becas'):
+            assert prohibido not in enviado
+
+        # Límite RPM por IP (RPM=1): misma IP degrada limpiamente a determinista sin perder respuesta
+        turno = r0.json()
+        p1 = turno['siguiente_pregunta']
+        r1 = cliente.post(
+            f'/api/conversaciones/{cid}/respuestas',
+            headers={'X-Forwarded-For': '198.51.100.10'},
+            json={
+                'turno_id': turno['turno_id'],
+                'pregunta_id': p1['id'],
+                'opciones': [p1['alternativas'][0]['id']],
+                'texto_libre': 'también me interesa diseñar',
+            },
+        )
+        assert r1.status_code == 200
+        assert r1.headers['X-TuRumbo-IA-Origen'] == 'determinista'
+        assert len(prompts_externos) == 1
+        turno = r1.json()
+
+        # Otra IP diferente aún puede consumir su turno hasta agotar presupuesto global (=2), luego degrada
+        ini2 = cliente.post('/api/conversaciones').json()
+        r_ip2_a = cliente.post(
+            f'/api/conversaciones/{ini2["conversacion_id"]}/respuestas',
+            headers={'X-Forwarded-For': '203.0.113.20'},
+            json={'turno_id': ini2['turno_id'], 'pregunta_id': ini2['siguiente_pregunta']['id'], 'texto_libre': 'me atrae programar'},
+        )
+        assert r_ip2_a.status_code == 200
+        assert r_ip2_a.headers['X-TuRumbo-IA-Origen'] == 'llm'
+        assert len(prompts_externos) == 2
+
+        ini3 = cliente.post('/api/conversaciones').json()
+        r_global_agotado = cliente.post(
+            f'/api/conversaciones/{ini3["conversacion_id"]}/respuestas',
+            headers={'X-Forwarded-For': '203.0.113.30'},
+            json={
+                'turno_id': ini3['turno_id'],
+                'pregunta_id': ini3['siguiente_pregunta']['id'],
+                'opciones': [ini3['siguiente_pregunta']['alternativas'][0]['id']],
+                'texto_libre': 'probar otra área',
+            },
+        )
+        assert r_global_agotado.status_code == 200
+        assert r_global_agotado.headers['X-TuRumbo-IA-Origen'] == 'determinista'
+        assert len(prompts_externos) == 2
+
+        # Completar entrevista y verificar orientación/Manantial 100% locales
+        while turno['siguiente_pregunta'] is not None:
+            preg = turno['siguiente_pregunta']
+            cuerpo = {'turno_id': turno['turno_id'], 'pregunta_id': preg['id']}
+            if preg['tipo_respuesta'] == 'notas_cursos':
+                cuerpo['notas'] = {c: 'A' for c in preg['cursos']}
+            elif preg.get('alternativas'):
+                cuerpo['opciones'] = [preg['alternativas'][0]['id']]
+            else:
+                cuerpo['omitir'] = True
+            resp = cliente.post(f'/api/conversaciones/{cid}/respuestas', json=cuerpo)
+            assert resp.status_code == 200
+            turno = resp.json()
+
+        orient = cliente.post(f'/api/conversaciones/{cid}/orientar')
+        assert orient.status_code == 200
+        assert orient.headers['X-TuRumbo-IA-Origen'] == 'determinista'
+        assert len(prompts_externos) == 2
+        res = orient.json()['resultado']
+        assert res['verificado'] is True
+        assert all(c['carrera_id'].startswith('C') for c in res['caminos'])
+        assert isinstance(res['familia'], str) and len(res['familia'].strip()) > 20
