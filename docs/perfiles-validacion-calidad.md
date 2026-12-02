@@ -176,3 +176,13 @@ Verificado con los 10 perfiles de Manantial:
 2. **Sesgo hacia carreras con pocas etiquetas en el catálogo.** Con el mismo número de coincidencias, gana la carrera que tiene menos intereses listados (el caso de Psicología frente a Enfermería). La afinidad en dos sentidos lo atenúa, pero no lo elimina. Se puede mejorar después del piloto, revisando las etiquetas del catálogo o los pesos.
 3. **"Más de S/ 1,000" se trata como presupuesto desconocido.** Es la regla del Analista ("1000+" sin tope). No afecta a los perfiles de este documento, pero un estudiante que lo elija verá "no evaluado" en asequibilidad.
 4. **El texto de "por qué" en modo determinista es genérico** ("Tu interés por X es una pista…"). Es correcto y verificable; con IA activada se redacta mejor.
+
+## Laboratorio visual (solo desarrollo)
+
+Para ver los pesos y cómo cambia el top 10 con cada respuesta:
+
+1. Backend con el laboratorio activo: `$env:TURUMBO_LABORATORIO='true'; .\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista`
+2. Frontend: `.\scripts\iniciar-producto.ps1 -Servicio frontend` → http://127.0.0.1:5173
+3. Abre http://127.0.0.1:8000/laboratorio **antes** de responder; sigue la sesión más reciente y guarda un paso por respuesta (el historial se arma en el navegador).
+
+Muestra pesos, perfil interpretado, puntajes del área (bloque B), top 10 con aporte por criterio, cambios de posición/puntaje y cobertura (⚠ bajo 70 %). Expone puntajes internos: nunca activarlo en un servidor para estudiantes.

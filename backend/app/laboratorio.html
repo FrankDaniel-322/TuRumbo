@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laboratorio TuRumbo</title>
+<style>
+  :root {
+    --fondo: #f6f5fb; --panel: #ffffff; --texto: #1c1b2e; --suave: #6b6a80; --borde: #e3e1f0;
+    --c-intereses: #4f46e5; --c-fortalezas: #9333ea; --c-academico: #16a34a; --c-asequibilidad: #d97706; --c-preferencia: #db2777;
+    --sube: #15803d; --baja: #b91c1c; --acento: #4f46e5; --marca: #eef2ff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --fondo: #12111c; --panel: #1b1a29; --texto: #ecebf7; --suave: #9c9bb5; --borde: #2c2a40;
+      --c-intereses: #818cf8; --c-fortalezas: #c084fc; --c-academico: #4ade80; --c-asequibilidad: #fbbf24; --c-preferencia: #f472b6;
+      --sube: #4ade80; --baja: #f87171; --acento: #818cf8; --marca: #25234a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--borde); background: var(--panel); }
+  h1 { margin: 0; font-size: 17px; }
+  select, button { font: inherit; color: var(--texto); background: var(--panel); border: 1px solid var(--borde); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; background: var(--marca); color: var(--acento); font-weight: 600; font-size: 12px; }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--borde); border-radius: 12px; padding: 14px; }
+  h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); }
+  .pila { display: flex; flex-direction: column; gap: 16px; }
+  .peso { display: grid; grid-template-columns: 96px 1fr 38px; gap: 8px; align-items: center; margin: 5px 0; }
+  .barra { height: 10px; border-radius: 5px; background: var(--borde); overflow: hidden; }
+  .barra > i { display: block; height: 100%; }
+  dl { margin: 0; } dt { color: var(--suave); font-size: 12px; margin-top: 8px; } dd { margin: 2px 0 0; }
+  .tag { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; border-radius: 6px; background: var(--marca); font-size: 12px; }
+  .linea { display: flex; flex-wrap: wrap; gap: 6px; }
+  .paso { border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+  .paso[aria-pressed="true"] { background: var(--acento); color: #fff; border-color: var(--acento); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--suave); font-weight: 600; padding: 4px 6px; }
+  td { padding: 7px 6px; border-top: 1px solid var(--borde); vertical-align: middle; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  tr.top3 td:first-child { box-shadow: inset 3px 0 0 var(--acento); }
+  .apilada { display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--borde); min-width: 160px; }
+  .apilada i { display: block; height: 100%; }
+  .sube { color: var(--sube); font-weight: 600; } .baja { color: var(--baja); font-weight: 600; } .igual { color: var(--suave); }
+  .nota { color: var(--suave); font-size: 12px; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; }
+  .leyenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; background: var(--c); }
+  .vacio { padding: 40px; text-align: center; color: var(--suave); }
+  .aviso { color: var(--baja); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Laboratorio TuRumbo</h1>
+  <label>Sesión <select id="sesion"></select></label>
+  <span class="chip" id="estado">sin sesión</span>
+  <button id="seguir" aria-pressed="true">Siguiendo la más reciente</button>
+  <button id="limpiar">Borrar historial</button>
+  <span class="nota">Solo desarrollo: muestra puntajes internos que el producto nunca expone.</span>
+</header>
+<main>
+  <div class="pila">
+    <section><h2>Pesos del puntaje</h2><div id="pesos"></div><div class="leyenda" id="leyenda"></div>
+      <p class="nota">Si falta un dato, ese criterio no cuenta y el puntaje se recalcula con el resto (cobertura).</p></section>
+    <section><h2>Perfil interpretado</h2><dl id="perfil"></dl></section>
+    <section><h2>Área del bloque B</h2><div id="area"></div></section>
+    <section id="bloque-aclaracion" hidden><h2>Aclaración</h2><div id="aclaracion"></div></section>
+  </div>
+  <div class="pila">
+    <section><h2>Historial: ranking después de cada respuesta</h2><div class="linea" id="historial"></div></section>
+    <section><h2 id="titulo-tabla">Top 10</h2><div id="tabla"><div class="vacio">Responde la primera pregunta en el frontend para ver el ranking.</div></div>
+      <p class="nota">Barra = aporte de cada criterio al puntaje (peso × valor, sobre los criterios evaluados).
+      El borde azul marca las 3 carreras que el producto muestra; puede incluir una fuera del top 10 por diversidad técnica/universitaria.</p></section>
+  </div>
+</main>
+<script>
+const CRITERIOS = [
+  ["intereses", "Intereses", "--c-intereses"], ["academico", "Notas", "--c-academico"], ["fortalezas", "Fortalezas", "--c-fortalezas"],
+  ["asequibilidad", "Presupuesto", "--c-asequibilidad"], ["preferencia", "Preferencia", "--c-preferencia"],
+];
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const f3 = (n) => (n == null ? "—" : n.toFixed(3));
+
+let sesiones = [], elegida = null, siguiendo = true, historial = [], vista = 0, huella = "";
+
+function pesos(snap) {
+  $("pesos").innerHTML = CRITERIOS.map(([k, nombre, color]) =>
+    `<div class="peso"><span>${nombre}</span><div class="barra"><i style="width:${snap.pesos[k] * 250}%;background:var(${color})"></i></div><b>${Math.round(snap.pesos[k] * 100)}%</b></div>`).join("");
+  $("leyenda").innerHTML = CRITERIOS.map(([, nombre, color]) => `<span style="--c:var(${color})">${nombre}</span>`).join("");
+}
+
+function perfil(snap) {
+  const p = snap.perfil, notas = Object.entries(p.notas || {});
+  const tags = (xs) => (xs && xs.length ? xs.map((x) => `<span class="tag">${esc(x)}</span>`).join("") : '<span class="nota">sin datos</span>');
+  $("perfil").innerHTML = `
+    <dt>Intereses (${p.intereses.length})</dt><dd>${tags(p.intereses)}</dd>
+    <dt>Fortalezas</dt><dd>${tags(p.fortalezas)}</dd>
+    <dt>Notas</dt><dd>${notas.length ? notas.map(([c, n]) => `<span class="tag">${esc(c)}: ${esc(n)}</span>`).join("") : '<span class="nota">sin datos</span>'}</dd>
+    <dt>Presupuesto máximo</dt><dd>${p.presupuesto_max_soles == null ? '<span class="nota">no indicado</span>' : "S/ " + p.presupuesto_max_soles}</dd>
+    <dt>Preferencia</dt><dd>${p.preferencia ? esc(p.preferencia) : '<span class="nota">no indicada</span>'}</dd>
+    <dt>No reconocidos</dt><dd>${tags(p.desconocidos)}</dd>`;
+}
+
+function area(snap) {
+  const pa = snap.puntajes_area;
+  $("area").innerHTML = snap.area ? `<b>${esc(snap.area)}</b>` + (pa ? Object.entries(pa).sort((a, b) => b[1] - a[1]).map(([a, v]) =>
+    `<div class="peso"><span>${esc(a)}</span><div class="barra"><i style="width:${Math.min(100, v * 25)}%;background:var(--acento)"></i></div><b>${v}</b></div>`).join("") : "")
+    : '<span class="nota">Se decide al terminar el bloque A (5 preguntas).</span>';
+  const a = snap.aclaracion;
+  $("bloque-aclaracion").hidden = !a;
+  if (a) $("aclaracion").innerHTML = `Preguntas hechas: <b>${a.preguntas_realizadas}/${a.max_preguntas}</b><br>` +
+    (a.necesita_aclaracion ? `Pendiente: ${esc(a.pregunta_aclaracion)}<br>${a.opciones_aclaracion.map((o) => `<span class="tag">${esc(o.etiqueta)}</span>`).join("")}`
+      : `Cerrada: <b>${esc(a.motivo_fin)}</b>`);
+}
+
+function delta(fila, previo) {
+  if (!previo) return '<span class="igual">·</span>';
+  const antes = previo.filas.find((x) => x.carrera_id === fila.carrera_id);
+  if (!antes || antes.posicion_puntaje > 10) return '<span class="sube">nuevo</span>';
+  const d = antes.posicion_puntaje - fila.posicion_puntaje;
+  const dp = fila.puntaje - antes.puntaje;
+  const pts = Math.abs(dp) >= 0.0005 ? ` <span class="nota">${dp > 0 ? "+" : ""}${dp.toFixed(3)}</span>` : "";
+  return (d > 0 ? `<span class="sube">▲${d}</span>` : d < 0 ? `<span class="baja">▼${-d}</span>` : '<span class="igual">=</span>') + pts;
+}
+
+function tabla(item, previo) {
+  const snap = item.snap, filas = snap.filas;
+  $("titulo-tabla").textContent = `Top 10 después de: ${item.etiqueta}`;
+  $("tabla").innerHTML = `<table><thead><tr><th>#</th><th>Carrera</th><th>Puntaje</th><th>Aporte por criterio</th><th>Cambio</th><th>Cobertura</th></tr></thead><tbody>` +
+    filas.map((f) => {
+      const segmentos = CRITERIOS.map(([k, nombre, color]) => {
+        const c = f.componentes[k];
+        return c ? `<i title="${nombre}: valor ${c.valor}, aporte ${c.aporte.toFixed(3)}" style="width:${c.aporte * 100}%;background:var(${color})"></i>` : "";
+      }).join("");
+      const marcas = [f.posicion_top3 ? `<span class="chip">tu camino ${f.posicion_top3}</span>` : "", f.exploratoria ? '<span class="tag">explorar</span>' : "",
+        f.empate ? '<span class="tag">empate</span>' : "", f.asequibilidad === "fuera de presupuesto" ? '<span class="tag aviso">fuera de presupuesto</span>' : ""].join(" ");
+      return `<tr class="${f.posicion_top3 ? "top3" : ""}"><td class="num">${f.posicion_puntaje}</td>
+        <td><b>${esc(f.nombre)}</b> <span class="nota">${esc(f.tipo === "Programa técnico" ? "técnica" : "universitaria")} · ${esc(f.area)}</span><br>
+        <span class="nota">${esc(f.intereses_en_comun || "sin intereses en común")} · ${esc(f.asequibilidad)}</span> ${marcas}</td>
+        <td class="num"><b>${f3(f.puntaje)}</b></td><td><div class="apilada">${segmentos}</div></td>
+        <td class="num">${delta(f, previo)}</td><td class="num">${Math.round((f.cobertura || 0) * 100)}%${f.cobertura < snap.umbral_cobertura ? ' <span class="aviso" title="información parcial">⚠</span>' : ""}</td></tr>`;
+    }).join("") + "</tbody></table>";
+}
+
+function pintar() {
+  const item = historial[vista];
+  if (!item) return;
+  pesos(item.snap); perfil(item.snap); area(item.snap);
+  tabla(item, historial[vista - 1]);
+  $("historial").innerHTML = historial.map((h, i) =>
+    `<button class="paso" aria-pressed="${i === vista}" data-i="${i}">${esc(h.etiqueta)}</button>`).join("");
+  $("estado").textContent = `${item.snap.progreso.respondidas}/${item.snap.progreso.total} · ${item.snap.estado}`;
+}
+
+function etiqueta(snap) {
+  const a = snap.aclaracion;
+  if (a && a.preguntas_realizadas > 0) return `Aclaración ${a.preguntas_realizadas}${a.finalizada ? " ✓" : ""}`;
+  if (snap.estado === "lista_para_orientar" || snap.estado === "aclarando" || snap.estado === "finalizada") return "Resultado";
+  return snap.ultima_pregunta || "Inicio";
+}
+
+async function sondear() {
+  try {
+    sesiones = await (await fetch("/api/laboratorio/sesiones")).json();
+    const sel = $("sesion");
+    sel.innerHTML = sesiones.length ? sesiones.map((s, i) =>
+      `<option value="${esc(s.id)}">${i === 0 ? "★ " : ""}${esc(s.id.slice(0, 6))} · ${s.respondidas}/${s.total} · ${esc(s.area || "sin área")}</option>`).join("")
+      : "<option>sin sesiones</option>";
+    if (siguiendo && sesiones.length) elegida = sesiones[0].id;
+    if (elegida) sel.value = elegida;
+    if (!elegida) return;
+    const r = await fetch("/api/laboratorio/sesiones/" + encodeURIComponent(elegida));
+    if (!r.ok) return;
+    const snap = await r.json();
+    const nueva = JSON.stringify([snap.progreso, snap.estado, snap.perfil, snap.aclaracion && snap.aclaracion.preguntas_realizadas, snap.filas.map((f) => f.carrera_id + f.puntaje)]);
+    if (nueva !== huella) {
+      huella = nueva;
+      historial.push({ etiqueta: etiqueta(snap), snap });
+      vista = historial.length - 1;
+      pintar();
+    }
+  } catch (e) { /* servidor no disponible: se reintenta */ }
+}
+
+$("sesion").addEventListener("change", (e) => { elegida = e.target.value; siguiendo = false; $("seguir").setAttribute("aria-pressed", "false"); $("seguir").textContent = "Seguir la más reciente"; historial = []; huella = ""; });
+$("seguir").addEventListener("click", () => { siguiendo = true; $("seguir").setAttribute("aria-pressed", "true"); $("seguir").textContent = "Siguiendo la más reciente"; historial = []; huella = ""; });
+$("limpiar").addEventListener("click", () => { historial = []; huella = ""; $("historial").innerHTML = ""; });
+$("historial").addEventListener("click", (e) => { const b = e.target.closest("[data-i]"); if (b) { vista = +b.dataset.i; pintar(); } });
+sondear(); setInterval(sondear, 1000);
+</script>
+</body>
+</html>

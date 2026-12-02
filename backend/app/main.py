@@ -749,6 +749,11 @@ def crear_app(
             "demo_disponible": bool(app.state.perfiles),
         }
 
+    # Herramienta de desarrollo: expone puntajes internos, por eso solo se activa a propósito.
+    if os.getenv("TURUMBO_LABORATORIO", "").strip().lower() == "true":
+        from app.laboratorio import registrar_laboratorio
+        registrar_laboratorio(app)
+
     return app
 
 
