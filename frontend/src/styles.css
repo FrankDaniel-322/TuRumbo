@@ -2,14 +2,18 @@
    0. BASE Y CONTENEDORES DE LA APLICACIÓN (ROL C)
    ========================================================================== */
 :root {
-  --bg: #f8fafc;
-  --surface: #ffffff;
-  --surface-soft: #f1f5f9;
-  --text: #0f172a;
-  --muted: #475569;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --border: #e2e8f0;
+  --bg: #F5F3FF;
+  --surface: #FFFFFF;
+  --surface-soft: #EDE9FE;
+  --text: #1E1640;
+  --muted: #3C4E64;
+  --primary: #4B32C3;
+  --primary-hover: #3A24A6;
+  --accent: #E8692C;
+  --accent-hover: #C36924;
+  --crema: #FCE3C5;
+  --alerta: #A92928;
+  --border: rgba(60, 78, 100, 0.22);
   --whatsapp: #16a34a;
   --whatsapp-hover: #15803d;
 }
@@ -20,10 +24,9 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background: var(--bg);
+  font-family: system-ui, -apple-system, sans-serif;
   color: var(--text);
-  line-height: 1.5;
+  background: var(--bg);
 }
 
 .app-shell {
@@ -31,6 +34,47 @@ body {
   margin: 0 auto;
   padding: 20px 16px 40px;
   min-height: 100vh;
+}
+
+.app-shell-bienvenida {
+  position: relative;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--text);
+}
+
+.app-shell-preguntas {
+  width: 100%;
+  max-width: none;
+  min-height: calc(100vh - 64px);
+  margin: 0;
+  background-color: var(--bg);
+  background-image: url("./assets/FondoPreguntas.png");
+  background-size: cover;
+  background-position: center bottom;
+  background-attachment: fixed;
+}
+
+.app-shell-bienvenida .topbar {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  left: 0;
+  justify-content: flex-end;
+  padding: 14px 24px;
+  margin: 0;
+  border: 0;
+  pointer-events: none;
+}
+
+.app-shell-bienvenida .marca-btn {
+  display: none;
+}
+
+.app-shell-bienvenida .enlace-apoyo {
+  pointer-events: auto;
 }
 
 .topbar {
@@ -53,9 +97,9 @@ body {
 }
 
 .enlace-apoyo {
-  background: #fee2e2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background: var(--crema);
+  color: var(--alerta);
+  border: 1px solid var(--alerta);
   border-radius: 999px;
   padding: 6px 14px;
   font-size: 0.85rem;
@@ -127,10 +171,59 @@ body {
 }
 
 .aviso-privacidad {
-  color: #0f766e;
+  color: var(--muted);
   font-weight: 600;
   font-size: 0.9rem;
   margin-bottom: 18px;
+}
+
+.bienvenida-hero-banner {
+  position: relative;
+  width: 100%;
+}
+
+.bienvenida-hero {
+  width: 100%;
+  min-height: auto;
+  background: var(--text);
+}
+
+.hero-banner-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hero-banner-acciones {
+  position: absolute;
+  top: 67%;
+  left: 5.5%;
+  z-index: 1;
+}
+
+.btn-hero-naranja {
+  border: none;
+  border-radius: 10px;
+  padding: clamp(0.55rem, 1.4vw, 0.875rem) clamp(0.8rem, 2vw, 1.25rem);
+  background: var(--accent);
+  color: var(--surface);
+  font-size: clamp(0.88rem, 1.4vw, 1rem);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-hero-naranja:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-hero-naranja:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.bienvenida-demo {
+  max-width: 1000px;
+  margin: 24px auto 40px;
 }
 
 .acciones-principales {
@@ -140,9 +233,7 @@ body {
 }
 
 .bloque-demo {
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+  margin: 0;
 }
 
 .demo-grid {
@@ -208,7 +299,7 @@ body {
 
 .opcion-card.seleccionada {
   border-color: var(--primary);
-  background: #eff6ff;
+  background: var(--bg);
   font-weight: 600;
 }
 
@@ -219,8 +310,14 @@ body {
   min-width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: var(--surface-soft);
+  background: var(--crema);
+  color: var(--text);
   font-weight: 700;
+}
+
+.opcion-card.seleccionada .opcion-letra {
+  background: var(--accent);
+  color: var(--surface);
 }
 
 .bloque-otra {
@@ -239,9 +336,6 @@ body {
 
 .otra-fila input {
   flex: 1;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
 }
 
 .burbuja-reaccion {
@@ -316,11 +410,23 @@ body {
   margin-bottom: 12px;
 }
 
-.campo-form select {
+.campo-form input,
+.campo-form select,
+.otra-fila input {
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.campo-form input:focus-visible,
+.campo-form select:focus-visible,
+.otra-fila input:focus-visible {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .checkbox-fila {
@@ -363,7 +469,7 @@ body {
   position: relative;
   border-radius: 14px;
   overflow: hidden;
-  background: #e2e8f0;
+  background: var(--crema);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -393,8 +499,8 @@ body {
 }
 
 .badge-accesorio {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--surface-soft);
+  color: var(--primary);
   font-size: 0.78rem;
   font-weight: 600;
   padding: 3px 9px;
@@ -412,7 +518,7 @@ body {
 .spinner {
   width: 36px;
   height: 36px;
-  border: 4px solid #dbeafe;
+  border: 4px solid var(--surface-soft);
   border-top-color: var(--primary);
   border-radius: 50%;
   margin: 0 auto 12px;
@@ -446,7 +552,7 @@ body {
 
 .camino-btn.activo {
   border-color: var(--primary);
-  background: #eff6ff;
+  background: var(--surface-soft);
 }
 
 .tabs-resultados {
@@ -499,8 +605,9 @@ body {
 }
 
 .aviso-verificacion {
-  background: #fef3c7;
-  color: #92400e;
+  background: var(--crema);
+  color: var(--text);
+  border: 1px solid var(--accent-hover);
   padding: 10px 12px;
   border-radius: 10px;
   font-size: 0.9rem;
@@ -523,6 +630,26 @@ body {
     grid-template-columns: 1fr;
   }
 
+  .hero-banner-acciones {
+    position: static;
+    display: flex;
+    justify-content: center;
+    padding: 12px 16px 20px;
+  }
+
+  .otra-fila {
+    flex-direction: column;
+  }
+
+  .otra-fila input,
+  .otra-fila button {
+    width: 100%;
+  }
+
+  .bienvenida-demo {
+    margin: 20px 12px 32px;
+  }
+
   .curso-fila {
     flex-direction: column;
     align-items: flex-start;
@@ -534,15 +661,15 @@ body {
    6. ESTADOS DE ERROR, SIMULACIÓN, VERIFICACIÓN Y BADGES (BLOQUE 2)
    ========================================================================== */
 .aviso-verificacion {
-  border: 1px solid #fcd34d;
+  border: 1px solid var(--accent-hover);
   padding: 12px 14px;
   margin: 12px 0;
 }
 
 .aviso-simulacion {
-  background: #e0f2fe;
-  color: #075985;
-  border: 1px solid #7dd3fc;
+  background: var(--surface-soft);
+  color: var(--primary);
+  border: 1px solid var(--primary);
   padding: 12px 14px;
   border-radius: 10px;
   font-size: 0.9rem;
@@ -553,9 +680,9 @@ body {
   margin: 6px 0 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #991b1b;
-  border: 1px solid #fecaca;
+  background: var(--crema);
+  color: var(--alerta);
+  border: 1px solid var(--alerta);
   font-size: 0.88rem;
 }
 
@@ -571,8 +698,8 @@ body {
 
 .etiqueta-pill {
   display: inline-block;
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--surface-soft);
+  color: var(--primary);
   font-size: 0.8rem;
   font-weight: 700;
   padding: 4px 10px;
@@ -582,8 +709,9 @@ body {
 
 .etiqueta-alerta {
   display: inline-block;
-  background: #fee2e2;
-  color: #991b1b;
+  background: var(--crema);
+  color: var(--alerta);
+  border: 1px solid var(--alerta);
   font-size: 0.8rem;
   font-weight: 700;
   padding: 4px 10px;
@@ -621,22 +749,22 @@ body {
 }
 
 .explorar-badge {
-  background: #ede9fe;
-  color: #5b21b6;
+  background: var(--surface-soft);
+  color: var(--primary);
 }
 
 .ranking-badge {
-  background: #dbeafe;
-  color: #1e40af;
+  background: var(--crema);
+  color: var(--text);
 }
 
 .alertas-lista {
   margin-top: 12px;
   padding: 10px 14px;
   border-radius: 10px;
-  background: #fff7ed;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
+  background: var(--crema);
+  border: 1px solid var(--accent-hover);
+  color: var(--text);
   font-size: 0.9rem;
 }
 

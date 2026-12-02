@@ -123,6 +123,13 @@ export default function TarjetaCamino({ camino, ocultarExplicacion = false }) {
         )}
       </div>
 
+      {camino.siguiente_paso && (
+        <div className="bloque-info">
+          <h3>Siguiente paso sugerido</h3>
+          <p>{camino.siguiente_paso}</p>
+        </div>
+      )}
+
       <dl className="datos-grid">
         <div>
           <dt>Requisitos de ingreso</dt>

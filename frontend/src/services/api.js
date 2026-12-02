@@ -4,9 +4,92 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const DEFAULT_TIMEOUT_MS = 20000;
 const MAX_RETRIES = 1;
 const ALERTA_REGEX = /(matarme|suicid|quitarme la vida|hacerme da[ñn]o|autolesi|no quiero vivir|me pegan|me golpean|abus)/i;
+const ATUENDOS_POR_AREA = {
+  Tecnología: "tecnologia",
+  Ingeniería: "ingenieria",
+  Salud: "salud",
+  Negocios: "negocios",
+  "Sociales y comunicación": "sociales",
+  "Arte y diseño": "arte",
+  Industria: "industria",
+  Servicios: "servicios",
+};
 
 export function detectarAlertaLocal(texto) {
   return ALERTA_REGEX.test(texto || "");
+}
+
+export function normalizarRespuestaOrientacion(data) {
+  if (data?.estado === "apoyo") {
+    return data;
+  }
+
+  if (!Array.isArray(data?.caminos)) {
+    return data;
+  }
+
+  const contieneCatalogo = data.caminos.some((camino) => camino?.datos_catalogo);
+  if (!contieneCatalogo) {
+    return data;
+  }
+
+  const explicaciones = Array.isArray(data.textos?.explicaciones)
+    ? data.textos.explicaciones
+    : [];
+  const caminos = data.caminos.map((camino) => {
+    const catalogo = camino.datos_catalogo || {};
+    const evidencias = catalogo.evidencias;
+    const explicacion = explicaciones.find(
+      (item) => item.carrera_id === camino.carrera_id
+    );
+
+    return {
+      ...camino,
+      carrera: catalogo.nombre,
+      tipo: catalogo.tipo,
+      area: catalogo.area,
+      atuendo: ATUENDOS_POR_AREA[catalogo.area] || null,
+      requisitos: catalogo.requisitos,
+      duracion_anios: catalogo.duracion_anios,
+      pension_min: catalogo.pension_mensual_min_soles_ref,
+      pension_max: catalogo.pension_mensual_max_soles_ref,
+      opcion_publica: catalogo.opcion_publica_o_gratuita,
+      costo_total_min: catalogo.costo_total_min_est,
+      costo_total_max: catalogo.costo_total_max_est,
+      salidas: catalogo.salidas_laborales,
+      evidencias,
+      sueldo: catalogo.sueldo ?? null,
+      alertas: Array.isArray(evidencias?.alertas) ? evidencias.alertas : [],
+      asequibilidad: evidencias?.asequibilidad ?? null,
+      por_que_tu: explicacion?.por_que_tu,
+      siguiente_paso: explicacion?.siguiente_paso,
+    };
+  });
+  const familia = data.textos?.familia;
+
+  return {
+    ...data,
+    caminos,
+    perfil: {
+      resumen: data.perfil?.resumen || "",
+      intereses: data.perfil?.intereses || [],
+      region: data.perfil?.region || "",
+    },
+    intro: data.textos?.intro || data.intro || "",
+    respuesta_preocupacion: data.textos?.respuesta_preocupacion || null,
+    familia:
+      typeof familia === "string"
+        ? {
+            titulo: "Para conversar en casa",
+            caminos: [],
+            por_que: familia,
+            cierre: "Esta herramienta orienta, no decide.",
+          }
+        : data.familia,
+    cierre: data.textos?.cierre || data.cierre,
+    verificado: Boolean(data.verificado),
+    respaldo: Boolean(data.respaldo),
+  };
 }
 
 function esperar(ms) {
@@ -92,17 +175,19 @@ export async function enviarReaccion(preguntaId, textoLibre) {
 }
 
 export async function solicitarOrientacion(respuestas) {
-  return fetchJsonConReintento(`${API_URL}/api/orientar`, {
+  const data = await fetchJsonConReintento(`${API_URL}/api/orientar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(respuestas),
   });
+  return normalizarRespuestaOrientacion(data);
 }
 
 export async function cargarDemoPerfil(perfilId) {
-  return fetchJsonConReintento(
+  const data = await fetchJsonConReintento(
     `${API_URL}/api/demo/${encodeURIComponent(perfilId)}`
   );
+  return normalizarRespuestaOrientacion(data);
 }
 
 export function obtenerSimulacionLocal(perfilId = null) {

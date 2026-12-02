@@ -46,6 +46,7 @@ export default function Pregunta({
     typeof primerPres === "string" ? primerPres : primerPres?.id || "";
 
   const realidadSel = {
+    grado: respuestas.grado || "5",
     ciudad: respuestas.ciudad ?? "",
     presupuesto_rango: respuestas.presupuesto_rango || presupuestoDefault,
     preferencia: respuestas.preferencia || (catalogo.preferencias || [])[0] || "",
@@ -346,6 +347,18 @@ export default function Pregunta({
               <p className="instruccion">
                 Esto ayuda a contrastar opciones y costos referenciales sin juicios.
               </p>
+
+              <div className="campo-form">
+                <label htmlFor="campo-grado">Grado de secundaria</label>
+                <select
+                  id="campo-grado"
+                  value={realidadSel.grado}
+                  onChange={(e) => actualizarRealidad("grado", e.target.value)}
+                >
+                  <option value="4">4.° de secundaria</option>
+                  <option value="5">5.° de secundaria</option>
+                </select>
+              </div>
 
               <div className="campo-form">
                 <label htmlFor="campo-ciudad">Ciudad o región referencial</label>

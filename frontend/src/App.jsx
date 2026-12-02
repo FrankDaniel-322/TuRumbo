@@ -203,12 +203,10 @@ export default function App() {
 
   const ejecutarOrientacion = async (payloadRespuestas) => {
     setErrorOrientacion(null);
-    setUltimaPeticion({ tipo: "orientar", payload: payloadRespuestas });
     setPaso("cargando");
     setCargando(true);
     try {
       const payloadLimpio = {
-        ...payloadRespuestas,
         escenarios: (payloadRespuestas.escenarios || []).map(
           ({ id, opciones, texto_libre, etiquetas_extra }) => ({
             id,
@@ -217,8 +215,20 @@ export default function App() {
             etiquetas_extra: etiquetas_extra || [],
           })
         ),
+        fortalezas: payloadRespuestas.fortalezas || [],
+        notas: payloadRespuestas.notas || {},
+        grado: payloadRespuestas.grado,
+        presupuesto_rango: payloadRespuestas.presupuesto_rango,
+        preferencia: payloadRespuestas.preferencia,
+        ciudad: payloadRespuestas.ciudad,
+        preocupacion: payloadRespuestas.preocupacion,
       };
+      setUltimaPeticion({ tipo: "orientar", payload: payloadLimpio });
       const data = await solicitarOrientacion(payloadLimpio);
+      if (data?.estado === "apoyo" || data?.alerta_bienestar === true) {
+        irAPantallaApoyo(data.mensaje || data.frase || "");
+        return;
+      }
       setResultado({ ...data, es_simulacion: Boolean(data?.es_simulacion) });
       setResultadoSeq((n) => n + 1);
       setPaso("resultados");
@@ -242,6 +252,10 @@ export default function App() {
     setCargando(true);
     try {
       const data = await cargarDemoPerfil(perfilId);
+      if (data?.estado === "apoyo" || data?.alerta_bienestar === true) {
+        irAPantallaApoyo(data.mensaje || data.frase || "");
+        return;
+      }
       setResultado({ ...data, es_simulacion: Boolean(data?.es_simulacion) });
       setResultadoSeq((n) => n + 1);
       setPaso("resultados");
@@ -297,8 +311,8 @@ export default function App() {
         if (textoLimpio !== (nuevaRespEscenario.texto_reaccionado || "")) {
           try {
             const res = await enviarReaccion(nuevaRespEscenario.id, textoLimpio);
-            if (res?.alerta_bienestar) {
-              irAPantallaApoyo(res.frase || "");
+            if (res?.estado === "apoyo" || res?.alerta_bienestar === true) {
+              irAPantallaApoyo(res.mensaje || res.frase || "");
               return;
             }
             respFinal = {
@@ -344,8 +358,8 @@ export default function App() {
 
     try {
       const res = await enviarReaccion(preguntaId, textoLibre);
-      if (res?.alerta_bienestar) {
-        irAPantallaApoyo(res.frase || "");
+      if (res?.estado === "apoyo" || res?.alerta_bienestar === true) {
+        irAPantallaApoyo(res.mensaje || res.frase || "");
         return;
       }
 
@@ -433,7 +447,15 @@ export default function App() {
   }
 
   return (
-    <main className="app-shell">
+    <main
+      className={`app-shell ${
+        paso === "bienvenida"
+          ? "app-shell-bienvenida"
+          : tipoPaso
+            ? "app-shell-preguntas"
+            : ""
+      }`}
+    >
       <header className="topbar">
         <button type="button" className="marca-btn" onClick={handleReiniciar}>
           TuRumbo
