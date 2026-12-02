@@ -19,6 +19,17 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 
+CREDENCIALES_PROVEEDOR = {
+    'groq': 'GROQ_API_KEY', 'openrouter': 'OPENROUTER_API_KEY',
+    'openai': 'OPENAI_API_KEY', 'bedrock': 'AWS_BEARER_TOKEN_BEDROCK',
+}
+
+
+def credencial_proveedor(values: Mapping[str, str], proveedor: str, prefijo='LLM_') -> str:
+    """El override es explícito; jamás reutiliza la clave de otro proveedor."""
+    return values.get(prefijo + 'API_KEY') or values.get(CREDENCIALES_PROVEEDOR.get(proveedor, ''), '')
+
+
 class LLMError(Exception):
     """Error controlado del proveedor o de su respuesta."""
 
@@ -70,15 +81,17 @@ class LLMConfig:
             else:
                 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
         values = os.environ if env is None else env
-        model = values.get("LLM_MODEL") or values.get("OPENAI_MODEL", "")
-        key = values.get("LLM_API_KEY") or values.get("OPENAI_API_KEY", "")
-        if not key and values.get("LLM_PROVIDER", "").strip().lower() == "bedrock":
-            key = values.get("AWS_BEARER_TOKEN_BEDROCK", "")
-        base = values.get("LLM_BASE_URL") or values.get("OPENAI_BASE_URL") or None
+        proveedor = values.get('LLM_PROVIDER', 'openai').strip().lower()
+        model = values.get('LLM_MODEL') or values.get(proveedor.upper() + '_MODEL', '')
+        key = credencial_proveedor(values, proveedor)
+        base = values.get('LLM_BASE_URL') or (values.get('OPENAI_BASE_URL') if proveedor == 'openai' else {
+            'groq':'https://api.groq.com/openai/v1',
+            'openrouter':'https://openrouter.ai/api/v1',
+        }.get(proveedor))
         if not model or model == "your_model_name_here":
-            raise ValueError("Configura LLM_MODEL u OPENAI_MODEL")
+            raise ValueError("Configura el modelo del proveedor seleccionado")
         if not key or key == "your_api_key_here":
-            raise ValueError("Configura LLM_API_KEY u OPENAI_API_KEY")
+            raise ValueError("Configura la credencial del proveedor seleccionado")
         timeout = float(values.get("LLM_TIMEOUT_SECONDS", "20"))
         attempts = int(values.get("LLM_MAX_ATTEMPTS", "2"))
         if not 0 < timeout <= 120 or not 1 <= attempts <= 3:

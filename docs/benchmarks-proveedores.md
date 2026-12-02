@@ -20,17 +20,21 @@ La latencia simulada solo comprueba el ejecutable; no mide un proveedor real.
 
 ## Preparar una ejecución real futura
 
+Centraliza todas las credenciales en `backend/.env`, a partir de
+`backend/.env.example`, conservando cualquier configuración privada anterior.
 Las plantillas `backend/benchmarks/groq.env.example` y
-`backend/benchmarks/openrouter.env.example` contienen claves vacías y autorización
-externa desactivada. Copia una a `.local/groq.env` o `.local/openrouter.env` si ese
-archivo todavía no existe; conserva cualquier configuración privada anterior.
-Edita el archivo con tu editor local, sin mostrarlo en terminal ni compartirlo.
+`backend/benchmarks/openrouter.env.example` son referencias de parámetros sin claves:
+no crear copias de credenciales en `.local/` ni en otros archivos.
+Edita únicamente el archivo local con tu editor, sin mostrarlo en terminal.
 
 Configura allí:
 
-- `LLM_API_KEY`: credencial privada del proveedor correspondiente.
-- `LLM_MODEL`: identificador exacto aprobado por el equipo; reemplaza también
-  `MODELO_VALIDADO_POR_EL_EQUIPO` en la lista `LLM_APPROVED_MODELS`.
+- `GROQ_API_KEY` y `OPENROUTER_API_KEY`: cada credencial privada en su variable.
+- `LLM_PROVIDER`: `groq` inicialmente; `openrouter` para evaluar la alternativa
+  por separado. La herramienta de benchmark desactiva fallback para medir cada destino.
+- `GROQ_MODEL` y `OPENROUTER_MODEL`: identificadores exactos aprobados por el
+  equipo. Inclúyelos en `LLM_APPROVED_MODELS`, mapa de proveedor a lista de modelos.
+  Deja `LLM_MODEL` y `LLM_API_KEY` genéricos sin definir para no cruzar destinos.
 - `LLM_SUPPORTS_JSON_MODE`: `true` únicamente si el modelo admite `json_object`;
   usa `false` en caso contrario. La validación JSON y las defensas locales continúan.
 - `LLM_EXTERNAL_APPROVED=true`: solo después de autorizar el consumo de esa API
@@ -46,16 +50,19 @@ Para ejecutar **cuando las credenciales y la autorización estén configuradas**
 
 ```powershell
 $env:PYTHONPATH = 'backend'
-.\.venv\Scripts\python.exe -m app.benchmark_proveedores --config .local/groq.env --real-autorizado --repeticiones 1
-# En otra terminal nueva, para el otro proveedor:
-.\.venv\Scripts\python.exe -m app.benchmark_proveedores --config .local/openrouter.env --real-autorizado --repeticiones 1
+.\.venv\Scripts\python.exe -m app.benchmark_proveedores --config backend/.env --real-autorizado --repeticiones 1
 ```
+
+Para la otra medición, el responsable cambia solo `LLM_PROVIDER` a `openrouter`
+en el mismo archivo y usa una terminal nueva. No dupliques el benchmark que ya
+esté ejecutando otro integrante ni sus consumos de cuota. OpenAI no se ejecuta
+desde esta herramienta; su consumo exige autorización explícita separada.
 
 Usa terminales nuevas sin variables `LLM_*` heredadas al cambiar de proveedor:
 las variables ya definidas tienen prioridad sobre el archivo (`override=False`).
 No imprimas el entorno para comprobarlo. Sin `--real-autorizado`, indicar
 `--config` se rechaza **antes** de abrir el archivo. No se carga automáticamente
-`backend/.env`. La autorización CLI no reemplaza la lista de modelos ni el flag
+`backend/.env` si no lo indicas con `--config`. La autorización CLI no reemplaza la lista de modelos ni el flag
 de aprobación de la configuración.
 
 ## Interpretar la salida

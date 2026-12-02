@@ -8,7 +8,7 @@ import re
 from dataclasses import replace
 from typing import Mapping
 
-from app.llm import LLMClient, LLMConfig, LLMUnavailableError
+from app.llm import LLMClient, LLMConfig, LLMUnavailableError, credencial_proveedor
 
 BASES = {
     "groq": "https://api.groq.com/openai/v1",
@@ -133,10 +133,8 @@ def crear_cliente_aprobado(env=None, *, fabrica=LLMClient):
     def construir(prefijo: str) -> LLMConfig:
         proveedor = values.get(prefijo + "PROVIDER", "").strip().lower()
         _validar_modo_operacion(values, proveedor)
-        modelo = values.get(prefijo + "MODEL") or (config.model if prefijo == "LLM_" else "")
-        clave = values.get(prefijo + "API_KEY") or (config.api_key if prefijo == "LLM_" else "")
-        if not clave and proveedor == "bedrock":
-            clave = values.get("AWS_BEARER_TOKEN_BEDROCK", "")
+        modelo = values.get(prefijo + "MODEL") or values.get(proveedor.upper() + '_MODEL', '')
+        clave = credencial_proveedor(values, proveedor, prefijo)
         aprobados = permitidos.get(proveedor, [])
         if proveedor not in BASES or not isinstance(aprobados, list) or modelo not in aprobados or not clave:
             raise ValueError("Proveedor o modelo no aprobado, o credencial ausente")
