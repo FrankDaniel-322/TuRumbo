@@ -100,24 +100,32 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
-La capa inicial de IA incluye un cliente de chat compatible con OpenAI y un
-Entrevistador para interpretar texto libre de las preguntas fijas. El endpoint
-HTTP y el flujo completo de orientación aún están pendientes de integración.
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración local y las pruebas utilizan datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`). La API HTTP, el `Buscador` real y el frontend siguen pendientes de integración.
 
-Para ejecutar las pruebas simuladas, sin clave ni consumo de API:
+Desde la raíz, con Python 3.11:
 
 ```powershell
-cd backend
-python -m unittest discover -s tests -v
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
+.\.venv\Scripts\python.exe -m pytest backend/tests -v
+$env:PYTHONPATH='backend'
+.\.venv\Scripts\python.exe -m app.demo
 ```
 
-La configuración para un proveedor real se describe en `backend/.env.example`.
-El modelo y proveedor todavía no están confirmados. Los CSV del reto se
-mantienen locales hasta contar con autorización de redistribución; consulta
-`data/README.md` para obtenerlos y `docs/propuesta-contratos-ia.md` para las
-interfaces de integración pendientes de aprobación.
+Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
 
-A medida que avancen los módulos del proyecto, esta sección se actualizará con los pasos reproducibles de instalación y ejecución local.
+```powershell
+.\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
+```
+
+Consulta [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
+[contrato de integración del Buscador](docs/integracion-buscador.md),
+[contratos propuestos](docs/propuesta-contratos-ia.md) y
+[evaluación de proveedores](docs/proveedores-ia.md). Las pruebas públicas actuales usan
+simulaciones, incluido el transporte HTTP del SDK. Aún no se ha validado generación
+satisfactoria con un proveedor externo real ni se ha habilitado ninguno para
+estudiantes reales. Los CSV del reto permanecen locales hasta confirmar autorización
+de redistribución, como explica [data/README.md](data/README.md).
 
 ---
 

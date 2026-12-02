@@ -1,0 +1,15 @@
+{
+  "dependencies": ["./backend"],
+  "graphs": {
+    "orientacion_demo": "./backend/app/studio.py:aprobacion",
+    "correccion_demo": "./backend/app/studio.py:correccion",
+    "respaldo_demo": "./backend/app/studio.py:respaldo"
+  },
+  "env": {
+    "LANGSMITH_TRACING": "false",
+    "LANGCHAIN_TRACING_V2": "false",
+    "LANGGRAPH_API_INMEMORY_STORE_PERSIST": "false",
+    "LANGGRAPH_API_INMEMORY_CHECKPOINT_PERSIST": "false"
+  },
+  "disable_persistence": true
+}

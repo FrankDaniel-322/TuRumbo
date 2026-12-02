@@ -1,0 +1,75 @@
+import csv
+
+import pytest
+
+from app.agentes.analista import Analista, adaptar_perfil_csv
+from app.agentes.buscador import Buscador
+from app.agentes.verificador import verificar_datos
+from app.catalogo_manantial import (MAPA_REGIONES, RUTA_CARRERAS, RUTA_PERFILES,
+                                    cargar_catalogo, vocabulario_manantial)
+from app.modelos import Perfil
+
+pytestmark = pytest.mark.skipif(
+    not (RUTA_CARRERAS.exists() and RUTA_PERFILES.exists()),
+    reason="CSV de Manantial no disponibles localmente (no se versionan)",
+)
+
+
+@pytest.fixture(scope="module")
+def catalogo():
+    return cargar_catalogo()
+
+
+@pytest.fixture(scope="module")
+def analista(catalogo):
+    return Analista(vocabulario_manantial(catalogo), regiones=MAPA_REGIONES)
+
+
+@pytest.fixture(scope="module")
+def filas_perfiles():
+    with open(RUTA_PERFILES, encoding="utf-8-sig", newline="") as archivo:
+        return list(csv.DictReader(archivo))
+
+
+def test_diez_perfiles_tres_caminos_validos(catalogo, analista, filas_perfiles):
+    buscador = Buscador(catalogo)
+    assert len(filas_perfiles) == 10
+    for fila in filas_perfiles:
+        perfil = analista.analizar(adaptar_perfil_csv(fila))
+        carreras = buscador.buscar(perfil)
+        ids = [c.carrera_id for c in carreras]
+        assert len(carreras) == 3, fila["id"]
+        assert len(set(ids)) == 3, fila["id"]
+        assert [c.ranking for c in carreras] == [1, 2, 3], fila["id"]
+        verificar_datos(carreras, catalogo.obtener(ids))  # lanza ValueError si hay discrepancias
+
+
+def test_videojuegos_musica_videos_no_se_infieren(analista, filas_perfiles):
+    p01 = analista.analizar(adaptar_perfil_csv(filas_perfiles[0]))
+    assert "programar" in p01.intereses and "tecnología" in p01.intereses
+    assert "videojuegos" not in p01.intereses
+    assert "videojuegos" in p01.desconocidos
+
+    p10 = analista.analizar(adaptar_perfil_csv(filas_perfiles[9]))
+    assert p10.intereses == []
+    assert {"música", "videos", "varias cosas"} <= set(p10.desconocidos)
+    assert p10.exploratorio
+
+
+def test_presupuesto_no_indicado_no_rompe_el_buscador(catalogo):
+    perfil = Perfil(intereses=["programar"], presupuesto_max_soles=None)
+    carreras = Buscador(catalogo).buscar(perfil)
+    assert len(carreras) == 3
+    assert all(any("No evaluado por falta de datos" in e and "asequibilidad" in e for e in c.evidencias)
+               for c in carreras)
+
+
+def test_notas_faltantes_no_rompen_el_buscador(catalogo):
+    perfil = Perfil(intereses=["programar"], notas={})
+    assert len(Buscador(catalogo).buscar(perfil)) == 3
+
+
+def test_perfil_sin_intereses_marca_exploracion(catalogo):
+    carreras = Buscador(catalogo).buscar(Perfil(intereses=[], fortalezas=[]))
+    assert len(carreras) == 3
+    assert all(any("Opción para explorar" in e for e in c.evidencias) for c in carreras)

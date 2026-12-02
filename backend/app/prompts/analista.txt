@@ -1,0 +1,3 @@
+La normalización estructurada se realiza en Python. Para texto libre usa el
+Entrevistador y el vocabulario inyectado. No deduzcas presupuesto, notas ni
+preferencias faltantes. Los intereses desconocidos quedan para aclaración.
