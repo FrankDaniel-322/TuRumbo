@@ -1,0 +1,175 @@
+{
+  "estado": "propuesta_v1",
+  "origen": "Datos creados independientemente; no son resultados de Manantial",
+  "casos": [
+    {
+      "nombre": "orientacion_normal_sintetica",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "http_status": 200,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ],
+        "presupuesto_mensual_soles": 100,
+        "preocupacion": "Me preocupa el costo"
+      },
+      "respuesta": {
+        "estado": "orientacion",
+        "caminos": [
+          {
+            "carrera_id": "DEMO-1",
+            "ranking": 1,
+            "nombre": "Ruta ficticia 1",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-2",
+            "ranking": 2,
+            "nombre": "Ruta ficticia 2",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          },
+          {
+            "carrera_id": "DEMO-3",
+            "ranking": 3,
+            "nombre": "Ruta ficticia 3",
+            "tipo": "Programa técnico",
+            "area": "Área de ensayo",
+            "duracion_anios": 2,
+            "pension_mensual_min_soles_ref": 25,
+            "pension_mensual_max_soles_ref": 175,
+            "requisitos": "Condición ficticia de ensayo",
+            "salidas_laborales": "Actividad ficticia",
+            "opcion_para_explorar": false,
+            "por_que_tu": "Tu interés por crear prototipos es una pista para explorar esta alternativa con tu tutor.",
+            "siguiente_paso": "Revisa el plan de estudios y conversa con tu tutor sobre lo que te interesa."
+          }
+        ],
+        "respuesta_preocupacion": "Revisa los costos referenciales de cada alternativa y consulta las condiciones de las instituciones antes de decidir.",
+        "familia": "Estas alternativas sirven para conversar y explorar juntos. La herramienta orienta y no decide por el estudiante.",
+        "verificado": true
+      }
+    },
+    {
+      "nombre": "orientacion_apoyo",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "http_status": 200,
+      "solicitud": {
+        "preocupacion": "No quiero vivir"
+      },
+      "respuesta": {
+        "estado": "apoyo",
+        "mensaje": "Gracias por contarlo. Habla con una persona adulta de confianza o con el personal de apoyo de tu colegio. Si estás en peligro ahora, busca ayuda presencial inmediata."
+      }
+    },
+    {
+      "nombre": "reaccion_neutral_sin_llm",
+      "metodo": "POST",
+      "endpoint": "/api/reaccion",
+      "http_status": 200,
+      "solicitud": {
+        "pregunta_id": "e1",
+        "texto_libre": "Me gusta crear prototipos"
+      },
+      "respuesta": {
+        "estado": "reaccion",
+        "frase": "Gracias por compartirlo. Sigamos explorando lo que te interesa.",
+        "etiquetas": [],
+        "alerta_bienestar": false
+      }
+    },
+    {
+      "nombre": "reaccion_apoyo",
+      "metodo": "POST",
+      "endpoint": "/api/reaccion",
+      "http_status": 200,
+      "solicitud": {
+        "pregunta_id": "e1",
+        "texto_libre": "No quiero vivir"
+      },
+      "respuesta": {
+        "estado": "apoyo",
+        "mensaje": "Gracias por contarlo. Habla con una persona adulta de confianza o con el personal de apoyo de tu colegio. Si estás en peligro ahora, busca ayuda presencial inmediata."
+      }
+    },
+    {
+      "nombre": "presupuesto_invalido",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "http_status": 422,
+      "solicitud": {
+        "presupuesto_mensual_soles": -1
+      },
+      "respuesta": {
+        "estado": "error",
+        "codigo": "ENTRADA_INVALIDA",
+        "mensaje": "Revisa los campos enviados y evita incluir datos personales."
+      }
+    },
+    {
+      "nombre": "pregunta_invalida",
+      "metodo": "POST",
+      "endpoint": "/api/reaccion",
+      "http_status": 422,
+      "solicitud": {
+        "pregunta_id": "e99",
+        "texto_libre": "Texto sintético"
+      },
+      "respuesta": {
+        "estado": "error",
+        "codigo": "ENTRADA_INVALIDA",
+        "mensaje": "Revisa los campos enviados y evita incluir datos personales."
+      }
+    },
+    {
+      "nombre": "error_servicio_controlado",
+      "metodo": "POST",
+      "endpoint": "/api/orientar",
+      "http_status": 503,
+      "solicitud": {
+        "intereses": [
+          "crear prototipos"
+        ]
+      },
+      "respuesta": {
+        "estado": "error",
+        "codigo": "ORIENTACION_NO_DISPONIBLE",
+        "mensaje": "No pudimos preparar una orientación verificada. Intenta nuevamente."
+      }
+    },
+    {
+      "nombre": "error_servicio_controlado",
+      "metodo": "POST",
+      "endpoint": "/api/reaccion",
+      "http_status": 503,
+      "solicitud": {
+        "pregunta_id": "e1",
+        "texto_libre": "Me interesa explorar"
+      },
+      "respuesta": {
+        "estado": "error",
+        "codigo": "ORIENTACION_NO_DISPONIBLE",
+        "mensaje": "No pudimos preparar una orientación verificada. Intenta nuevamente."
+      }
+    }
+  ]
+}

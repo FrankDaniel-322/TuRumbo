@@ -100,6 +100,14 @@ TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una e
 
 ## Ejecución local
 
+La rama de integración incorpora el Buscador determinista y el catálogo CSV
+local del Rol A al mismo grafo LangGraph. Con los CSV disponibles, ejecuta
+`python -m app.probar_integracion` desde el entorno del proyecto con
+`PYTHONPATH=backend`: procesa los diez perfiles localmente con explicaciones
+deterministas y solo imprime conteos. Consulta el
+[contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP y
+la conexión con frontend siguen pendientes; Studio conserva sus demos sintéticas.
+
 El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración local y las pruebas utilizan datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`). La API HTTP, el `Buscador` real y el frontend siguen pendientes de integración.
 
 Desde la raíz, con Python 3.11:

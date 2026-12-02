@@ -1,5 +1,10 @@
 # Contrato de integración: Backend & Data (Rol A) ↔ IA (Rol B)
 
+En la rama de integración, la proyección HTTP vigente propuesta y los ajustes
+de compatibilidad están en [contrato-api-integracion.md](contrato-api-integracion.md).
+Ese documento precisa también `opcion_para_explorar`, los casos no evaluados y
+el error 503 ante inconsistencias internas del catálogo.
+
 **Estado:** Contrato de integración propuesto para conectar el `Buscador` real, el catálogo oficial y la API FastAPI del Rol A con el flujo **LangGraph** del Rol B.
 
 > **Importante:** `BuscadorSimulado` y `CATALOGO_DEMO` en `backend/app/demo.py` (y `backend/app/studio.py`) son **exclusivamente simulados** para pruebas locales y visualización. No contienen datos reales ni representan el algoritmo de afinidad del Rol A.

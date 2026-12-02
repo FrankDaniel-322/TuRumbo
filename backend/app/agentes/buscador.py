@@ -30,7 +30,6 @@ class Buscador:
             "notas": perfil.notas,
             "presupuesto": perfil.presupuesto_max_soles,
             "preferencia": perfil.preferencia,
-            "preocupacion": perfil.preocupacion,
         }
         resultado = top3(cruzar(self._catalogo, datos_perfil))
         datos = self.repositorio.obtener(list(resultado.index))
@@ -41,6 +40,7 @@ class Buscador:
                 puntaje=float(fila["puntaje_total"]),
                 datos_catalogo=datos[carrera_id],
                 evidencias=_evidencias(fila, datos[carrera_id]),
+                opcion_para_explorar=bool(fila["opcion_para_explorar"]),
             )
             for carrera_id, fila in resultado.iterrows()
         ]

@@ -49,6 +49,7 @@ class Carrera(Modelo):
     puntaje: float = Field(ge=0, allow_inf_nan=False)
     datos_catalogo: dict
     evidencias: list[str] = Field(default_factory=list)
+    opcion_para_explorar: bool = Field(default=False, strict=True)
 
 
 class Razon(Modelo):
