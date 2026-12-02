@@ -21,6 +21,7 @@ from app.proveedores import (
     crear_cliente_ollama_local,
     crear_cliente_para_agente,
     inspeccionar_ollama_local,
+    validar_autorizacion_hibrido_jurado,
 )
 from app.vocabulario import Vocabulario
 
@@ -159,4 +160,56 @@ def crear_orientacion_externa_sintetica(
         entrevistador=ent_chat,
         segundos=global_timeout_seconds,
         max_llamadas=max_llamadas,
+    )
+
+
+def crear_orientacion_hibrida_jurado(
+    ruta=RUTA_CARRERAS,
+    *,
+    opciones=None,
+    env=None,
+    llm_cliente=None,
+    fabrica=LLMClient,
+    global_timeout_seconds: float | None = None,
+    max_llamadas: int | None = None,
+):
+    """Construye flujo híbrido para jurado: entrevista externa mínima; catálogo, ranking y explicación 100% locales."""
+    efectivos = validar_autorizacion_hibrido_jurado(os.environ if env is None else env)
+    catalogo = cargar_catalogo(ruta)
+    vocabulario = _enriquecer_vocabulario(vocabulario_manantial(catalogo), opciones)
+
+    if llm_cliente is not None:
+        ent_chat = Entrevistador(llm_cliente, vocabulario.intereses, vocabulario=vocabulario)
+        ent_analista = ent_chat
+    else:
+        ent_chat = Entrevistador(
+            crear_cliente_para_agente("entrevistador", efectivos, fabrica=fabrica),
+            vocabulario.intereses,
+            vocabulario=vocabulario,
+        )
+        ent_analista = Entrevistador(
+            crear_cliente_para_agente("analista", efectivos, fabrica=fabrica),
+            vocabulario.intereses,
+            vocabulario=vocabulario,
+        )
+
+    timeout = (
+        float(efectivos.get("LLM_GLOBAL_TIMEOUT_SECONDS", "25"))
+        if global_timeout_seconds is None
+        else global_timeout_seconds
+    )
+    limite = (
+        int(efectivos.get("LLM_GLOBAL_MAX_CALLS", "6"))
+        if max_llamadas is None
+        else max_llamadas
+    )
+    return Orquestador(
+        Analista(vocabulario, ent_analista, opciones=opciones, regiones=MAPA_REGIONES),
+        Buscador(catalogo),
+        Explicador(),
+        Verificador(),
+        repositorio=catalogo,
+        entrevistador=ent_chat,
+        segundos=timeout,
+        max_llamadas=limite,
     )

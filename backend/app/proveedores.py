@@ -328,7 +328,8 @@ def crear_cliente_ollama_local(
     return fabrica(config)
 
 
-MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico")
+MODOS_IA_HTTP = ("determinista", "ollama_local", "externo_sintetico", "hibrido_jurado")
+HIBRIDO_CAMPOS_PERMITIDOS = "solo_entrevista_ficticia"
 PROVEEDORES_EXTERNOS_CONFIGURABLES = ("groq", "openrouter", "openai")
 MODELOS_GROQ_DEMO = (
     "openai/gpt-oss-120b",
@@ -512,6 +513,41 @@ def configurar_groq_openrouter_sintetico(
     if not (res.get("LLM_GLOBAL_MAX_CALLS") or "").strip() or int(res.get("LLM_GLOBAL_MAX_CALLS", "6")) < 8:
         res["LLM_GLOBAL_MAX_CALLS"] = "8"
     return res
+
+
+def validar_autorizacion_hibrido_jurado(values: Mapping[str, str]) -> dict[str, str]:
+    """Valida en cerrado la autorización para entrevista externa mínima del jurado."""
+    res = dict(values)
+    if (res.get("LLM_EXTERNAL_APPROVED") or "").strip().lower() != "true":
+        raise ValueError("El modo hibrido_jurado requiere LLM_EXTERNAL_APPROVED=true")
+    if (res.get("TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS") or "").strip().lower() != HIBRIDO_CAMPOS_PERMITIDOS:
+        raise ValueError("El modo hibrido_jurado requiere TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS=solo_entrevista_ficticia")
+    if (res.get("LLM_STUDENT_PRODUCTION_APPROVED") or "").strip().lower() != "false":
+        raise ValueError("El modo hibrido_jurado requiere LLM_STUDENT_PRODUCTION_APPROVED=false")
+    if (res.get("LANGSMITH_TRACING") or "").strip().lower() != "false":
+        raise ValueError("El modo hibrido_jurado requiere LANGSMITH_TRACING=false")
+    if (res.get("LANGCHAIN_TRACING_V2") or "false").strip().lower() != "false":
+        raise ValueError("Tracing externo no autorizado en modo hibrido_jurado")
+
+    modo_op = (res.get("LLM_OPERATION_MODE") or "demo_controlada").strip().lower()
+    if modo_op not in ("pruebas_sinteticas", "demo_controlada"):
+        raise ValueError("LLM_OPERATION_MODE no permitido para hibrido_jurado")
+
+    token = (res.get("TURUMBO_JURADO_ACCESS_TOKEN") or "").strip()
+    if len(token) < 16:
+        raise ValueError("TURUMBO_JURADO_ACCESS_TOKEN ausente o demasiado corto (mínimo 16 caracteres)")
+
+    destino = (res.get("LLM_PROVIDER") or "groq").strip().lower()
+    if destino not in PROVEEDORES_EXTERNOS_CONFIGURABLES:
+        raise ValueError("Proveedor externo no permitido en modo hibrido_jurado")
+    if not (res.get(f"{destino.upper()}_API_KEY") or res.get("LLM_API_KEY") or "").strip():
+        raise ValueError("Credencial externa ausente para el modo hibrido_jurado")
+
+    configurado = configurar_groq_openrouter_sintetico(res, autorizar=True)
+    configurado["LLM_OPERATION_MODE"] = modo_op
+    configurado["TURUMBO_HIBRIDO_CAMPOS_AUTORIZADOS"] = HIBRIDO_CAMPOS_PERMITIDOS
+    configurado["TURUMBO_JURADO_ACCESS_TOKEN"] = token
+    return configurado
 
 
 def diagnosticar_configuracion_externa(
