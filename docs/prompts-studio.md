@@ -60,8 +60,8 @@ no añadas una clave ni actives tracing para eliminarlo.
    assistant settings** permite revisar los cuatro campos juntos.
 7. Para volver a las instrucciones de Git, selecciona otra vez el asistente base
    `orientacion_demo` y abre **New Thread**, o restaura los textos predeterminados
-   en tu asistente experimental. Reiniciar el servidor también descarta las
-   configuraciones volátiles de esta demo con persistencia deshabilitada.
+   en tu asistente experimental. Comprueba el asistente seleccionado: no dependas
+   del reinicio del servidor para restaurar sus instrucciones.
 
 No uses **Deploy**, **Run experiment**, **Add to Dataset** ni el Playground de
 trazas para esta prueba. La edición directa del nodo y los runs locales bastan.
@@ -126,10 +126,17 @@ Git, revisar el cambio y ejecutar la suite. Guardar en Studio no hace esa promoc
 .\.venv\Scripts\python.exe -m pytest backend/tests -v
 ```
 
-La suite incorpora 23 pruebas nuevas y conserva las 99 anteriores (122 en total).
+Las 23 pruebas específicas de prompts conservan las 99 originales y forman parte
+de la suite ampliada de integración. El prompt predeterminado del Explicador
+incluye ahora categorías locales de preocupación y la bandera de exploración;
+sus ediciones experimentales siguen sujetas a las mismas defensas.
 Se verificaron además los esquemas y asistentes mediante la API local y la
 interfaz web: apertura de los cuatro editores, guardado de una edición sintética
 del Analista y orientación completa desde Studio con tres llamadas simuladas.
+
+Para preparar benchmarks independientes de Groq/OpenRouter, consulta
+[benchmarks-proveedores.md](benchmarks-proveedores.md). Studio permanece simulado
+aunque configures credenciales para ese ejecutable separado.
 
 Referencias oficiales: [edición directa de prompts](https://docs.langchain.com/langsmith/observability-studio)
 y [configuración de asistentes mediante contexto](https://docs.langchain.com/langsmith/configuration-cloud).
