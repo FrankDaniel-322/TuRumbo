@@ -17,17 +17,27 @@ const PERFILES_DEMO = [
 export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
   const heroRef = useRef(null);
   const bloquesLandingRef = useRef([]);
-  const [bloquesVisibles, setBloquesVisibles] = useState(() =>
-    typeof IntersectionObserver === "undefined"
-      ? IMAGENES_LANDING.map((_, index) => index)
-      : [],
+  const bloqueDemoRef = useRef(null);
+  const direccionScrollRef = useRef("abajo");
+  const [bloquesAnimacion, setBloquesAnimacion] = useState(() =>
+    Array.from({ length: IMAGENES_LANDING.length + 1 }, () => ({
+      visible: typeof IntersectionObserver === "undefined",
+      direccion: "abajo",
+    })),
   );
+  const clasesAnimacion = (indice) => {
+    const estado = bloquesAnimacion[indice];
+    return `${estado?.visible ? " visible" : ""}${
+      estado?.direccion === "arriba" ? " desde-arriba" : " desde-abajo"
+    }`;
+  };
 
   useEffect(() => {
     const contenedor = heroRef.current?.closest(".app-shell-bienvenida");
     if (!contenedor) return undefined;
 
     let framePendiente = 0;
+    let ultimaPosicionScroll = window.scrollY;
     const actualizarParallax = () => {
       const recorrido = Math.max(
         document.documentElement.scrollHeight - window.innerHeight,
@@ -42,6 +52,12 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
       );
     };
     const solicitarActualizacion = () => {
+      const posicionScroll = window.scrollY;
+      if (posicionScroll !== ultimaPosicionScroll) {
+        direccionScrollRef.current =
+          posicionScroll > ultimaPosicionScroll ? "abajo" : "arriba";
+        ultimaPosicionScroll = posicionScroll;
+      }
       if (framePendiente) cancelAnimationFrame(framePendiente);
       framePendiente = requestAnimationFrame(() => {
         framePendiente = 0;
@@ -73,13 +89,28 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
               Number(entradaB.target.dataset.indice),
           )
           .forEach((entrada) => {
-            if (entrada.isIntersecting) {
-              const indice = Number(entrada.target.dataset.indice);
-              setBloquesVisibles((visibles) =>
-                visibles.includes(indice) ? visibles : [...visibles, indice],
-              );
-              observer.unobserve(entrada.target);
-            }
+            const indice = Number(entrada.target.dataset.indice);
+            setBloquesAnimacion((estados) => {
+              const estadoAnterior = estados[indice];
+              const visible = entrada.isIntersecting;
+              const direccion =
+                visible && estadoAnterior?.visible
+                  ? estadoAnterior.direccion
+                  : direccionScrollRef.current;
+              if (
+                estadoAnterior?.visible === visible &&
+                estadoAnterior.direccion === direccion
+              ) {
+                return estados;
+              }
+
+              const nuevosEstados = [...estados];
+              nuevosEstados[indice] = {
+                visible,
+                direccion,
+              };
+              return nuevosEstados;
+            });
           });
       },
       { threshold: 0.15, rootMargin: "0px 0px -8% 0px" },
@@ -88,6 +119,7 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
     bloquesLandingRef.current.forEach((bloque) => {
       if (bloque) observer.observe(bloque);
     });
+    if (bloqueDemoRef.current) observer.observe(bloqueDemoRef.current);
 
     return () => observer.disconnect();
   }, []);
@@ -95,35 +127,60 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
   return (
     <>
       <section className="bienvenida-hero" ref={heroRef}>
-          <div className="bienvenida-marca" aria-label="TuRumbo">
-            <span className="bienvenida-marca-nombre">
-              <span>Tu</span>
-              <span className="bienvenida-marca-rumbo">Rumbo</span>
-            </span>
-            <span className="bienvenida-marca-lema">Encuentra tu camino</span>
-          </div>
+        <div className="bienvenida-marca" aria-label="TuRumbo">
+          <span className="bienvenida-marca-nombre">
+            <span>Tu</span>
+            <span className="bienvenida-marca-rumbo">Rumbo</span>
+          </span>
+          <span className="bienvenida-marca-lema">Encuentra tu camino</span>
+        </div>
 
-          <div className="bienvenida-hero-contenido">
-            <h1>Orientador vocacional con IA para alumnos de 4.° y 5.° de secundaria</h1>
-            <p>
-              Responde unas preguntas sobre tus intereses, fortalezas y preferencias
-              para descubrir opciones que encajen contigo.
-            </p>
-            <button
-              type="button"
-              className="btn-hero-naranja"
-              onClick={onIniciar}
-              disabled={cargandoDemo}
-            >
-              Iniciar TuRumbo
-            </button>
-          </div>
+        <div className="bienvenida-hero-contenido">
+          <h1>Orientador vocacional con IA para alumnos de 4.° y 5.° de secundaria</h1>
+          <p>
+            Responde unas preguntas sobre tus intereses, fortalezas y preferencias
+            para descubrir opciones que encajen contigo.
+          </p>
+          <button
+            type="button"
+            className="btn-hero-naranja"
+            onClick={onIniciar}
+            disabled={cargandoDemo}
+          >
+            Iniciar TuRumbo
+          </button>
+        </div>
 
-          <div className="bienvenida-personaje" aria-hidden="true">
-            <span className="bienvenida-personaje-sombra" />
-            <img src={rumboSaluda} alt="" />
-          </div>
+        <div className="bienvenida-personaje" aria-hidden="true">
+          <span className="bienvenida-personaje-sombra" />
+          <img src={rumboSaluda} alt="" />
+        </div>
+      </section>
 
+      <section
+        ref={bloqueDemoRef}
+        data-indice={IMAGENES_LANDING.length}
+        className={`pantalla bienvenida bienvenida-demo${clasesAnimacion(
+          IMAGENES_LANDING.length,
+        )}`}
+      >
+        <div className="bloque-demo">
+          <p className="demo-titulo">Probar vista rápida con perfiles demo:</p>
+          <div className="demo-grid">
+            {PERFILES_DEMO.map((perfil) => (
+              <button
+                key={perfil.id}
+                type="button"
+                className="btn btn-demo"
+                onClick={() => onDemo(perfil.id)}
+                disabled={cargandoDemo}
+              >
+                <span className="demo-tag">{perfil.etiqueta}</span>
+                <strong>{perfil.titulo}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section className="bienvenida-informacion" aria-label="Conoce TuRumbo">
@@ -134,9 +191,9 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
               ref={(elemento) => {
                 bloquesLandingRef.current[indice] = elemento;
               }}
-              className={`bienvenida-informacion-bloque${
-                bloquesVisibles.includes(indice) ? " visible" : ""
-              }${
+              className={`bienvenida-informacion-bloque${clasesAnimacion(
+                indice,
+              )}${
                 indice === IMAGENES_LANDING.length - 1
                   ? " bienvenida-informacion-bloque-cierre"
                   : ""
@@ -160,36 +217,6 @@ export default function Bienvenida({ onIniciar, onDemo, cargandoDemo }) {
               )}
             </div>
           ))}
-        </div>
-        <div className="bienvenida-informacion-accion">
-          <button
-            type="button"
-            className="btn btn-secundario"
-            onClick={onIniciar}
-            disabled={cargandoDemo}
-          >
-            Comenzar ahora
-          </button>
-        </div>
-      </section>
-
-      <section className="pantalla bienvenida bienvenida-demo">
-        <div className="bloque-demo">
-          <p className="demo-titulo">Probar vista rápida con perfiles demo:</p>
-          <div className="demo-grid">
-            {PERFILES_DEMO.map((perfil) => (
-              <button
-                key={perfil.id}
-                type="button"
-                className="btn btn-demo"
-                onClick={() => onDemo(perfil.id)}
-                disabled={cargandoDemo}
-              >
-                <span className="demo-tag">{perfil.etiqueta}</span>
-                <strong>{perfil.titulo}</strong>
-              </button>
-            ))}
-          </div>
         </div>
       </section>
     </>

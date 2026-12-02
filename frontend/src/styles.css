@@ -216,6 +216,8 @@ body {
   z-index: 2;
   color: #fff;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  transform: scale(1.08);
+  transform-origin: top left;
 }
 
 .bienvenida-marca-nombre {
@@ -362,9 +364,55 @@ body {
     transform 700ms ease;
 }
 
-.bienvenida-informacion-bloque.visible {
+.bienvenida-demo {
+  opacity: 0;
+  transform: translateY(36px);
+  transition:
+    opacity 700ms ease,
+    transform 700ms ease;
+}
+
+.bienvenida-informacion-bloque.desde-arriba:not(.visible),
+.bienvenida-demo.desde-arriba:not(.visible) {
+  transform: translateY(-36px);
+}
+
+.bienvenida-informacion-bloque.visible,
+.bienvenida-demo.visible {
   opacity: 1;
   transform: translateY(0);
+}
+
+.bienvenida-informacion-bloque.visible.desde-abajo,
+.bienvenida-demo.visible.desde-abajo {
+  animation: bienvenida-aparecer-desde-abajo 700ms ease both;
+}
+
+.bienvenida-informacion-bloque.visible.desde-arriba,
+.bienvenida-demo.visible.desde-arriba {
+  animation: bienvenida-aparecer-desde-arriba 700ms ease both;
+}
+
+@keyframes bienvenida-aparecer-desde-abajo {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bienvenida-aparecer-desde-arriba {
+  from {
+    opacity: 0;
+    transform: translateY(-36px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .bienvenida-informacion-bloque img {
@@ -378,7 +426,7 @@ body {
 .bienvenida-informacion-bloque-cierre {
   position: relative;
   min-height: auto;
-  padding-bottom: 0;
+  padding: clamp(1.5rem, 4vh, 3rem) 0;
 }
 
 .bienvenida-informacion-bloque-cierre img {
@@ -432,18 +480,20 @@ body {
     will-change: auto;
   }
 
-  .bienvenida-informacion-bloque {
+  .bienvenida-informacion-bloque,
+  .bienvenida-demo {
     opacity: 1;
     transform: none;
     transition: none;
+    animation: none;
   }
 }
 
 .bienvenida-demo {
   max-width: 1000px;
   margin: 24px auto 40px;
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(4px);
+  background: rgba(255, 255, 255, 0.32);
+  backdrop-filter: blur(8px);
 }
 
 .acciones-principales {
@@ -890,7 +940,8 @@ body {
     top: 5.25rem;
     left: 1.25rem;
     text-align: left;
-    transform: none;
+    transform: scale(1.08);
+    transform-origin: top left;
   }
 
   .bienvenida-marca-nombre {
@@ -934,7 +985,6 @@ body {
 
   .bienvenida-informacion-bloque-cierre {
     min-height: auto;
-    padding-bottom: 0;
   }
 
   .bienvenida-cierre-marca {
@@ -972,7 +1022,6 @@ body {
     align-items: flex-start;
   }
 }
-
 
 /* ==========================================================================
    6. ESTADOS DE ERROR, SIMULACIÓN, VERIFICACIÓN Y BADGES (BLOQUE 2)
