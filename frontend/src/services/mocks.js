@@ -186,7 +186,11 @@ function estadoConversacion(id, sesion) {
   const pregunta = MOCK_BANCO_DEMO.preguntas[sesion.indice] || null;
   return {
     conversacion_id: id,
-    estado_conversacion: pregunta ? "entrevistando" : "lista_para_orientar",
+    estado_conversacion: sesion.orientada
+      ? "finalizada"
+      : pregunta
+        ? "entrevistando"
+        : "lista_para_orientar",
     siguiente_pregunta: pregunta,
     turno_id: pregunta ? sesion.turno_id : null,
     progreso: { respondidas: sesion.indice, total: MOCK_BANCO_DEMO.preguntas.length },
@@ -194,6 +198,8 @@ function estadoConversacion(id, sesion) {
       version: MOCK_BANCO_DEMO.version,
       demostracion: MOCK_BANCO_DEMO.demostracion,
     },
+    aclaracion: sesion.aclaracion || null,
+    resultado: sesion.resultado || null,
     origen_mock: true,
   };
 }
@@ -205,13 +211,14 @@ function orientarConversacion(id) {
     throw errorMock(409);
   }
   sesion.orientada = true;
+  sesion.resultado = { ...MOCK_ORIENTACION_CONTRATO };
   return {
     conversacion_id: id,
     conversacion: {
       ...estadoConversacion(id, sesion),
       estado_conversacion: "finalizada",
     },
-    resultado: { ...MOCK_ORIENTACION_CONTRATO },
+    resultado: sesion.resultado,
     origen_mock: true,
   };
 }

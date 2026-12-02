@@ -27,6 +27,13 @@ espera una respuesta nueva. Al recibir `lista_para_orientar`, llama a
 `POST /api/conversaciones/{id}/orientar`. Las respuestas de aclaración se envían
 a `POST /api/conversaciones/{id}/aclaraciones`.
 
+El identificador de conversación se conserva en `localStorage` como
+`turumbo_conversacion_id`. Desde la bienvenida, **Continuar progreso** consulta
+`GET /api/conversaciones/{id}`: retoma `siguiente_pregunta` y `turno_id`, orienta
+automáticamente si el estado es `lista_para_orientar`, o recupera `resultado` y
+la `aclaracion` pendiente si ya se generaron recomendaciones. Un `410` elimina
+el identificador guardado e informa que la sesión expiró.
+
 Las recomendaciones, explicaciones y aclaraciones se muestran solo si vienen
 en la respuesta real. La interfaz no calcula porcentajes de compatibilidad ni
 añade instituciones, salarios o costos que el servicio no haya devuelto.

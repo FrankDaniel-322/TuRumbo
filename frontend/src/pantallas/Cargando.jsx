@@ -7,6 +7,11 @@ const MENSAJES_CARGA = {
     "Estamos iniciando tu conversación segura…",
     "Esto puede tardar un momento; enseguida comenzamos.",
   ],
+  continuando: [
+    "Rumbo está recuperando tu conversación…",
+    "Estamos buscando el turno donde te quedaste…",
+    "Esto puede tardar un momento.",
+  ],
   orientando: [
     "Rumbo está conectando tus respuestas con opciones para explorar…",
     "Estamos preparando y verificando tus recomendaciones…",
