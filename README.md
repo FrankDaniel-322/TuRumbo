@@ -1,209 +1,237 @@
 # TuRumbo
 
-**Descubre lo que te mueve. Explora lo que podrías llegar a ser.**
+**Orientación vocacional conversacional, explicable y conectada con el contexto del estudiante.**
 
-Elegir qué estudiar a los 16 años no es sencillo. Los intereses personales, las expectativas familiares, el presupuesto y las oportunidades laborales pueden convertir esa decisión en una fuente de incertidumbre.
+Elegir qué estudiar al terminar la secundaria implica comparar intereses, notas,
+presupuesto y expectativas familiares con información que suele estar dispersa.
+TuRumbo acompaña esa exploración mediante un chat con Rumbo, una mascota
+interactiva, y presenta alternativas técnicas y universitarias con razones,
+requisitos, duración, pensiones referenciales y una vista para conversar en familia.
 
-TuRumbo nace para acompañar ese momento. Es una plataforma de orientación vocacional que combina inteligencia artificial, análisis de datos y exploración interactiva para ayudar a los estudiantes a descubrir caminos profesionales que tengan sentido para ellos.
+## Producto implementado
 
-No busca decidir por el estudiante. Busca darle mejores herramientas para decidir.
+El MVP integra **React/Vite + FastAPI + LangGraph** y un motor determinista de
+recomendaciones. El frontend consume la API real, sigue preguntas e IDs dinámicos,
+recoge alternativas o texto libre y permite omitir respuestas.
 
----
+- Banco definitivo de **11 preguntas**: cinco base, dos adaptativas y cuatro de
+  contexto académico, presupuesto, preferencia y preocupación.
+- Hasta tres caminos verificados contra el catálogo; las alternativas sin
+  evidencia suficiente se identifican como opciones para explorar.
+- Entre cero y tres aclaraciones opcionales; cada respuesta válida actualiza el
+  perfil y repite la búsqueda. El estudiante puede omitirlas.
+- Manejo de dudas, cambios de opinión, estados de carga, errores y flujo de apoyo.
+- Mascota, tarjetas comparables y vista para familia conectadas a respuestas reales.
+- API de tutor implementada; su pantalla y el pulido visual están pendientes de cierre.
 
-## El problema
+La base funcional aprobada es `94bda77` en `feature/integracion-final`. El PR hacia
+`main` se mantiene como borrador durante la revisión final del equipo.
 
-Al terminar la secundaria, muchos estudiantes toman una de las decisiones más importantes de su vida con información incompleta o difícil de comparar:
+## Arquitectura realmente implementada
 
-- Información vocacional dispersa entre distintas instituciones y fuentes.
-- Incertidumbre sobre cómo se conectan sus intereses y habilidades cotidianas con carreras reales.
-- Restricciones económicas que condicionan qué opciones son viables para su familia.
-- Poca visibilidad sobre alternativas técnicas frente a carreras universitarias tradicionales.
-- Expectativas familiares que muchas veces generan presión en lugar de diálogo informado.
-- Pruebas vocacionales genéricas que entregan una lista de carreras sin explicar por qué fueron sugeridas.
-
----
-
-## Nuestra propuesta
-
-TuRumbo busca convertir una evaluación vocacional convencional en una experiencia guiada de descubrimiento. En lugar de un formulario rígido, el estudiante participa en una entrevista interactiva acompañada por una mascota que evoluciona según sus intereses.
-
-A partir de sus respuestas, su contexto académico y sus preferencias, la plataforma presenta tres caminos profesionales personalizados —incluyendo tanto opciones técnicas como universitarias— junto con explicaciones claras de por qué cada alternativa encaja con su perfil y un resumen pensado para conversar en familia.
-
----
-
-## Cómo funciona
-
-1. **Explora situaciones cotidianas:** el estudiante responde a escenarios cercanos a su vida diaria en lugar de preguntas abstractas.
-2. **Identifica intereses y fortalezas:** la experiencia interactiva recoge señales sobre lo que disfruta hacer y cómo resuelve problemas.
-3. **Comparte contexto y preferencias:** incorpora información académica básica y prioridades prácticas, como presupuesto o duración esperada.
-4. **Descubre tres caminos profesionales:** recibe tres rutas personalizadas adaptadas a su perfil.
-5. **Comprende cada recomendación:** visualiza de forma transparente qué aspectos de su perfil respaldan cada opción sugerida.
-6. **Compara alternativas concretas:** revisa requisitos de ingreso, duración, costos referenciales y salidas laborales.
-7. **Conversa con su familia:** obtiene una síntesis clara para compartir y analizar la decisión en casa.
-
----
-
-## Qué hace diferente a TuRumbo
-
-- **Exploración situada:** parte de situaciones cotidianas comprensibles para un estudiante de secundaria.
-- **Gamificación con propósito:** una mascota interactiva acompaña el recorrido y refleja la evolución de sus intereses.
-- **Recomendaciones explicables:** cada sugerencia muestra su relación directa con las respuestas y preferencias del usuario.
-- **Contexto real:** considera factores académicos y económicos al presentar opciones.
-- **Rutas técnicas y universitarias:** valora ambos caminos formativos en igualdad de condiciones.
-- **Participación familiar:** facilita el diálogo informado entre estudiantes y familias sin imponer una decisión.
-
----
-
-## Arquitectura y tecnología
-
-La arquitectura prevista para TuRumbo adopta un enfoque híbrido para equilibrar precisión, explicabilidad y control:
-
-- **Motor determinista en código:** procesa los datos estructurados y calcula las afinidades mediante reglas y ponderaciones trazables.
-- **Capa de inteligencia artificial:** un modelo de lenguaje (vía API compatible con OpenAI) interpreta respuestas abiertas y redacta explicaciones comprensibles para el estudiante.
-- **Verificación de consistencia:** mecanismos de validación en el backend buscan reducir errores e inconsistencias entre los cálculos del motor y las explicaciones generadas.
+`SesionConversacion` conserva temporalmente el contexto entre peticiones y utiliza
+el Entrevistador en cada turno. Al completar la entrevista llama al `Orquestador`
+existente, cuyo único flujo de orientación es un **StateGraph de LangGraph**.
+La reacción independiente de `/api/reaccion` también dispone de una ruta en ese grafo.
 
 ```mermaid
-flowchart LR
-    U[Estudiante / Familia] --> FE[Frontend: React + Vite]
-    FE --> API[Backend: Python 3.11 + FastAPI]
-    API --> DATA[Datos CSV + Pandas]
-    API --> REC[Motor de afinidad por reglas]
-    REC --> LLM[LLM API compatible con OpenAI]
-    LLM --> VER[Verificación de consistencia]
-    VER --> API
+flowchart TD
+    inicio([Inicio]) --> validacion
+    validacion --> guardrails
+    guardrails -->|Riesgo| apoyo
+    guardrails -->|Continuar| enrutamiento
+    enrutamiento -->|Reacción| entrevistador
+    enrutamiento -->|Orientación| analista
+    entrevistador -->|Riesgo| apoyo
+    entrevistador -->|Respuesta| resultado
+    analista -->|Riesgo| apoyo
+    analista -->|Perfil validado| buscador
+    buscador --> explicador
+    explicador --> verificador
+    verificador -->|Aprobado dentro del plazo| resultado
+    verificador -->|Presupuesto disponible y menos de dos correcciones| correccion
+    correccion --> explicador
+    verificador -->|Límite alcanzado o presupuesto agotado| respaldo
+    respaldo --> resultado
+    resultado --> fin([Fin])
+    apoyo --> fin
 ```
 
-*Nota: Esta arquitectura corresponde al diseño técnico previsto para el proyecto; la implementación funcional se encuentra en desarrollo.*
+| Agente | Responsabilidad |
+| --- | --- |
+| Entrevistador | Reacciona, interpreta texto libre con vocabulario autorizado y mantiene la continuidad del diálogo. Conserva las preguntas e IDs canónicos. |
+| Analista | Consolida respuestas, cambios de opinión y contexto en un perfil estructurado; valida y normaliza sin inventar información faltante. |
+| Buscador | Consulta el catálogo y calcula el ranking mediante el motor determinista. El LLM no elige las carreras. |
+| Explicador | Redacta razones por carrera usando hechos y evidencias trazables; dispone de una plantilla determinista. |
+| Verificador | Contrasta IDs, cifras, evidencias, contradicciones y lenguaje. Las reglas locales siguen activas aunque se utilice revisión semántica LLM. |
 
-### Stack tecnológico previsto
+El grounding separa hechos del catálogo, preferencias declaradas e inferencias.
+Se permiten como máximo dos correcciones antes del respaldo, sujeto al presupuesto
+de tiempo y llamadas. El respaldo se vuelve a verificar. La preocupación se usa
+para explicaciones y apoyo, sin alterar el ranking.
 
-- **Frontend:** React + Vite
-- **Backend:** Python 3.11 + FastAPI
-- **Procesamiento de datos:** Pandas
-- **Inteligencia artificial:** LLM mediante API compatible con OpenAI (integrado en el backend)
-- **Almacenamiento inicial:** Archivos CSV
+Las sesiones HTTP son efímeras, acotadas por capacidad y caducidad. El grafo no
+utiliza checkpoints persistentes. Las respuestas públicas excluyen el perfil
+interno y las métricas de depuración.
 
----
+## Stack tecnológico
 
-## Datos y responsabilidad
+| Área | Implementación |
+| --- | --- |
+| Interfaz | React, Vite, CSS y assets de Rumbo |
+| API | Python 3.11, FastAPI, Pydantic, Uvicorn |
+| Orquestación | LangGraph; prompts versionados en archivos `.txt` |
+| Datos y ranking | Pandas, catálogo CSV autorizado y motor determinista |
+| Inferencia | Cliente compatible con la API de OpenAI; Groq verificado sobre fixtures independientes; Ollama local disponible |
+| Pruebas | pytest, pruebas HTTP, build/lint del frontend y recorridos reales de navegador |
 
-Para el desarrollo y validación del prototipo en el marco del reto se contemplan:
+LangGraph Studio permite visualizar los nodos y editar prompts experimentales con
+`langgraph_nodes` y `langgraph_type: prompt`. Sus demos son sintéticas y simuladas;
+guardar un prompt allí no cambia automáticamente los `.txt` de producción.
+El trazado permanece deshabilitado con `LANGSMITH_TRACING=false`.
 
-- **40 carreras y programas técnicos** estructurados como catálogo de exploración.
-- **10 perfiles ficticios de estudiantes** para pruebas y demostración.
+## Instalar desde un clon limpio
 
-Los costos educativos mostrados en la plataforma son estrictamente referenciales. **No se utilizan datos reales de menores de edad.**
-
-TuRumbo es una herramienta de orientación y acompañamiento; no sustituye una evaluación vocacional profesional ni determina el futuro del estudiante. Cualquier incorporación de datos externos deberá provenir de fuentes verificables y contar con la autorización correspondiente.
-
----
-
-## Ejecución local
-
-La rama de integración incorpora el Buscador determinista y el catálogo CSV
-local del Rol A al mismo grafo LangGraph. Con los CSV disponibles, ejecuta
-`python -m app.probar_integracion` desde el entorno del proyecto con
-`PYTHONPATH=backend`: procesa los diez perfiles localmente con explicaciones
-deterministas y solo imprime conteos. Consulta el
-[contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP en FastAPI
-(`uvicorn app.main:app --app-dir backend --reload`, guía en [docs/api-rol-a.md](docs/api-rol-a.md))
-ya está integrada con Swagger y CORS para Vite; la conexión en `frontend/` sigue pendiente de Rol C. Studio conserva sus demos sintéticas.
-
-Las credenciales se centralizan en `backend/.env`, excluido de Git. Hay comandos
-para comprobar su presencia y auditar archivos, índice e historial sin mostrar
-valores ni llamar proveedores. Groq y OpenRouter disponen de selección separada
-de claves; las llamadas externas siguen bloqueadas por defecto. Consulta
-[configuración local y comprobaciones de entrega](docs/credenciales-locales.md).
-El [ciclo opcional de aclaraciones](docs/propuesta-aclaracion-opcional.md) permite
-de cero a tres preguntas deterministas, configurables con
-`MAX_PREGUNTAS_ACLARACION=3`, con actualización del perfil y nueva búsqueda tras
-cada respuesta válida. El núcleo local y su demo están implementados; el contexto
-del Buscador y los handlers de continuación requieren coordinación A/C. El contrato
-actual y el flujo sin aclaraciones se conservan.
-
-El [chat vocacional](docs/chat-vocacional.md) integra ya el banco definitivo de **11 preguntas adaptativas** (`backend/fixtures/banco-turumbo.json`: Bloque A `a1`–`a5`, Bloque B adaptativo `b1_<area>`–`b2_<area>` según el área predominante del catálogo autorizado, y Bloque C `c1`–`c4` de notas, presupuesto, preferencia y preocupación), manteniendo además compatibilidad con el banco demo de ocho turnos (`backend/fixtures/banco-demo.json`).
-La [evaluación por agente](docs/calidad-por-agente.md) separa calidad, seguridad,
-latencia y consumo, con matriz observada y tres configuraciones candidatas.
-El [laboratorio interactivo y grounding verificable](docs/grounding-y-chat-interactivo.md)
-permite probar Rumbo por consola en modo simulado por defecto (`python -m app.chat_interactivo`),
-con Ollama local o API autorizada, y auditar alucinaciones antes/después (`python -m app.evaluar_alucinaciones`).
-
-El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. El servidor FastAPI (`backend/app/main.py`) usa por defecto inferencia determinista (`TURUMBO_MODO_IA=determinista`) y soporta de forma explícita inferencia local con Ollama en *loopback* (`qwen3:4b-instruct-2507-q4_K_M` con `TURUMBO_MODO_IA=ollama_local`, `LANGSMITH_TRACING=false`), manteniendo bloqueado el envío de datos de Manantial hacia proveedores externos (`groq`, `openrouter`, `openai`).
-
-### Comandos reproducibles desde la raíz (PowerShell, Python 3.11)
+Entorno verificado: Python 3.11, Node 20.20.0 y npm 10.8.2. Desde PowerShell:
 
 ```powershell
-# 1. Instalar dependencias y ejecutar la suite completa de regresión
+# Mientras el PR siga en borrador, probar la rama integrada:
+git clone --branch feature/integracion-final https://github.com/FrankDaniel-322/TuRumbo.git
+Set-Location TuRumbo
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-lock.txt
-.\.venv\Scripts\python.exe -m pytest backend/tests -v
-
-# 2. Verificar credenciales locales y auditar secretos (sin imprimir valores)
-$env:PYTHONPATH='backend'
-.\.venv\Scripts\python.exe -m app.verificar_configuracion
-.\.venv\Scripts\python.exe backend/scripts/auditar_secretos.py
-
-# 3. Levantar API HTTP en modo determinista (Swagger en http://127.0.0.1:8000/docs)
-$env:LANGSMITH_TRACING='false'
-$env:LANGCHAIN_TRACING_V2='false'
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
-
-# 4. Levantar API HTTP con banco definitivo de 11 preguntas en modo local Ollama (qwen3:4b-instruct-2507-q4_K_M en http://127.0.0.1:11434/v1)
-$env:TURUMBO_MODO_IA='ollama_local'
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
-
-# 5. Levantar API HTTP con Groq sobre fixtures sintéticas autorizadas (banco-demo.json, sin Manantial CSV ni estudiantes)
-$env:TURUMBO_MODO_IA='externo_sintetico'
-$env:LLM_EXTERNAL_APPROVED='true'
-$env:LLM_OPERATION_MODE='pruebas_sinteticas'
-$env:LLM_STUDENT_PRODUCTION_APPROVED='false'
-$env:LLM_PROVIDER='groq'
-$env:GROQ_MODEL='openai/gpt-oss-120b'
-$env:LLM_ENTREVISTADOR_MODEL='openai/gpt-oss-120b'
-$env:LLM_ANALISTA_MODEL='openai/gpt-oss-120b'
-$env:LLM_EXPLICADOR_MODEL='qwen/qwen3.8-27b'
-$env:LLM_VERIFICADOR_MODEL='qwen/qwen3.8-27b'
-$env:LLM_APPROVED_MODELS='{"groq":["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"]}'
-$env:LLM_MAX_OUTPUT_TOKENS='900'
-$env:LLM_GLOBAL_MAX_CALLS='6'
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --port 8000
-
-# 6. Ejecutar el laboratorio interactivo por consola (identifica perfil, banco, modelo, origen y latencia por turno)
-$env:PYTHONPATH='backend'
-# Modo simulado sin consumo externo:
-.\.venv\Scripts\python.exe -m app.chat_interactivo --inspeccionar
-# Modo local con banco definitivo (11 preguntas) y Ollama local:
-# .\.venv\Scripts\python.exe -m app.chat_interactivo --modo modelo_local --banco backend/fixtures/banco-turumbo.json --inspeccionar
-# Modo Groq externo autorizado (con las variables de #5 activas en la sesión, sobre banco-demo.json):
-# .\.venv\Scripts\python.exe -m app.chat_interactivo --modo api_real --autorizar-api-real --inspeccionar
-
-# 7. Consultar Swagger / OpenAPI (con Uvicorn corriendo en puerto 8000)
-Start-Process "http://127.0.0.1:8000/docs"
-
-# 8. Frontend (Vite/React): aún pendiente de publicación en `frontend/` (actualmente solo contiene `.gitkeep`).
-# Cuando esté disponible en `frontend/`:
-# Set-Location frontend; npm install; npm run dev
+Push-Location frontend
+npm ci
+Pop-Location
 ```
 
-Para inspección visual del grafo simulado en LangGraph Studio local (con trazado deshabilitado y datos sintéticos):
+No se necesitan CSV privados ni claves para ejecutar la demo independiente.
+
+## Ejecutar sin credenciales ni CSV
+
+Abrir dos terminales en la raíz del repositorio:
 
 ```powershell
-.\.venv\Scripts\langgraph.exe dev --no-browser --port 2024
+# Terminal 1: API con catálogo sintético y agentes deterministas
+.\scripts\iniciar-producto.ps1 -Servicio backend -Modo sintetico
 ```
 
-Consulta [guía API para frontend](docs/api-rol-a.md), [contrato público](docs/contrato-api-integracion.md), [ejecución e infraestructura de IA](docs/ejecucion-ia.md),
-[edición individual de prompts en Studio](docs/prompts-studio.md),
-[contrato de integración del Buscador](docs/integracion-buscador.md) y
-[evaluación de proveedores](docs/proveedores-ia.md). Las credenciales para proveedores externos en `backend/.env` permanecen excluidas de Git y reservadas exclusivamente para pruebas sintéticas autorizadas (`LLM_EXTERNAL_APPROVED=false` por defecto; prohibido para estudiantes reales y para los CSV de Manantial en `data/`, detallados en [data/README.md](data/README.md)).
+```powershell
+# Terminal 2: React/Vite conectado a la API, sin mocks ni fallback híbrido
+.\scripts\iniciar-producto.ps1 -Servicio frontend
+```
 
----
+Abrir [la aplicación](http://127.0.0.1:5173) y
+[Swagger](http://127.0.0.1:8000/docs). La demo tiene ocho preguntas y carreras
+ficticias `LAB-*`, identificadas como **catálogo sintético independiente**.
+Utiliza el mismo grafo y Buscador; no representa recomendaciones de Manantial.
 
-## Equipo y hackathon
+## Modos de ejecución y cambio de modo
 
-Proyecto desarrollado en el marco de **HACK[CIS] UNI 2026**, en el track **IA & Educación** patrocinado por **Manantial**.
+| Valor de `-Modo` | Preguntas y catálogo | Inferencia |
+| --- | --- | --- |
+| `determinista` | 11 preguntas definitivas; Manantial local | Sin llamadas LLM |
+| `sintetico` | Ocho preguntas y catálogo independientes | Sin llamadas LLM ni claves |
+| `groq` | Ocho preguntas y catálogo independientes | Groq real, exclusivamente con respuestas inventadas |
 
-**Equipo:** Debí tirar más tokens
+Para Manantial, obtener los CSV autorizados según [data/README.md](data/README.md)
+y colocarlos localmente en `data/`, sin añadirlos a Git:
 
-## Ejecución integrada
+```powershell
+.\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista
+```
 
-Consulta [la guía de arranque y verificación del producto](docs/ejecucion-producto-integrado.md) para iniciar FastAPI y Vite desde PowerShell, usar puertos aislados y ejecutar una demo independiente sin CSV ni credenciales.
+Para Groq, crear `backend/.env` a partir de `backend/.env.example` y configurar la
+credencial **solo con un editor local**. Con la autorización correspondiente:
+
+```powershell
+.\scripts\iniciar-producto.ps1 -Servicio backend -Modo groq
+```
+
+Ese comando configura Groq por agente, mantiene bloqueado el modo de estudiantes
+reales y deshabilita las trazas. No habilita llamadas a OpenAI ni OpenRouter.
+Los modelos usados son `openai/gpt-oss-120b` para Entrevistador/Analista y
+`qwen/qwen3.8-27b` para Explicador/Verificador, servidos por Groq. El Analista
+solo necesita interpretación LLM cuando el flujo requiere procesar texto libre;
+la consolidación estructurada sigue en Python.
+
+Para cambiar de modo, terminar la API con `Ctrl+C` en su terminal y ejecutar el
+comando del nuevo modo **en el mismo puerto**. Vite puede permanecer abierto.
+Iniciar una entrevista nueva: reiniciar la API elimina sus sesiones efímeras.
+No detener procesos ajenos ni cambiar de modo durante una entrevista en curso.
+
+La [guía de pruebas manuales y cambio de modo](docs/pruebas-manuales.md) incluye
+los comandos del entorno aislado, la comprobación de cabeceras y el procedimiento
+seguro si la API se inició en segundo plano. Los puertos son configurables mediante
+`-PuertoApi` y `-PuertoWeb`; el script ajusta URL, CORS y las variables de Vite.
+
+## Pruebas y evidencia
+
+Resultados de la base funcional aprobada `94bda77`:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Suite con CSV autorizados disponibles localmente | 593 aprobadas, 10 omitidas |
+| Suite sin archivos privados ni credenciales | 417 aprobadas, 186 omitidas por ausencia de datos locales |
+| Frontend | Instalación, build y lint correctos |
+| Dependencias Python | `pip check` correcto |
+| HTTP | 26 comprobaciones; diez perfiles locales con datos exactos del catálogo |
+| Aclaraciones | Tres respuestas consecutivas, sin repeticiones y con límite respetado |
+| Navegador | Manantial local y Groq sintético completos, sin mocks; apoyo, recuperación de error, aclaraciones y vista familiar |
+
+Son resultados funcionales del prototipo, no una medida de precisión vocacional
+ni una garantía de latencia. Para repetir las comprobaciones sin proveedores:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest backend/tests -q
+.\.venv\Scripts\python.exe -m pip check
+Push-Location frontend
+npm run build
+npm run lint
+Pop-Location
+.\.venv\Scripts\python.exe backend/scripts/auditar_secretos.py
+```
+
+El [guion de demostración](docs/guion-demostracion.md) utiliza únicamente personas
+e intereses inventados. La [validación integrada](docs/ejecucion-producto-integrado.md)
+detalla el alcance de las comprobaciones.
+
+## Datos, privacidad y límites
+
+- Los dos CSV originales de Manantial y sus derivados restringidos no se
+  redistribuyen. El catálogo local contiene 40 opciones y diez perfiles ficticios.
+- Nunca enviar esos archivos, sus derivados restringidos, el banco definitivo ni
+  datos de estudiantes a proveedores externos. Groq se reserva a fixtures
+  independientes y respuestas inventadas; no anonimiza automáticamente texto libre.
+- Las claves permanecen en un `.env` local ignorado. No se guardan en el frontend
+  ni en variables `VITE_*`. Instalar dependencias no activa inferencia externa.
+- Presupuesto cero es un dato conocido; información desconocida no equivale a
+  afinidad cero. Los costos mostrados son referenciales, sin prometer asequibilidad.
+- Las validaciones y el grounding reducen errores, pero no garantizan comprensión
+  perfecta del lenguaje ni pertinencia vocacional. La herramienta orienta; la
+  decisión se conversa con el estudiante, su familia y profesionales de apoyo.
+
+## Limitaciones y cierre pendiente
+
+La pantalla de tutor y el acabado visual están a cargo de Mario; su API ya
+funciona. David está validando la pertinencia de las recomendaciones y Juan,
+la experiencia de usuario. Queda una sincronización final y regresión antes
+de considerar la fusión a `main`.
+
+Las cuotas y fallos del proveedor pueden activar respaldo determinista. Las
+sesiones no sobreviven al reinicio del backend y el catálogo cubre únicamente
+las fuentes autorizadas del reto. El uso externo con estudiantes reales no
+está habilitado. El trabajo futuro contempla completar la interfaz de tutor,
+evaluar pertinencia con acompañamiento educativo y ampliar fuentes solo con
+verificación y permisos.
+
+## Documentación técnica
+
+- [Contrato HTTP y frontend](docs/api-rol-a.md)
+- [Arquitectura de integración y ejecución](docs/ejecucion-producto-integrado.md)
+- [Prompts configurables y Studio](docs/prompts-studio.md)
+- [Grounding y laboratorio conversacional](docs/grounding-y-chat-interactivo.md)
+- [Configuración y restricciones de proveedores](docs/proveedores-ia.md)
+
+Proyecto de **HACK[CIS] UNI 2026**, track IA y Educación patrocinado por Manantial.
+**Equipo: Debí tirar más tokens.**

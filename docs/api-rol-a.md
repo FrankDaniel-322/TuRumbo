@@ -5,7 +5,7 @@ Sigue `docs/contrato-api-integracion.md`, `docs/chat-vocacional.md` y `docs/prop
 
 ## Cómo levantarla
 
-Desde la raíz del repo (`D:\PROJECTS\TuRumbo`), con los CSV autorizados en `data/`:
+Desde la raíz del repo, con los CSV autorizados en `data/`:
 
 ```powershell
 $env:LANGSMITH_TRACING='false'

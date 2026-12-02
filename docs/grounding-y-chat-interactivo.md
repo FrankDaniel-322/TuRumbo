@@ -6,7 +6,7 @@ Este documento resume la arquitectura verificable implementada sobre la rama int
 
 ## 1. Comandos exactos de ejecución en PowerShell
 
-Desde la raíz del repositorio (`D:\PROJECTS\TuRumbo`), usando el entorno virtual `.venv`:
+Desde la raíz del repositorio, usando el entorno virtual `.venv`:
 
 ```powershell
 $env:PYTHONPATH='backend'

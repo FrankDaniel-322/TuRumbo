@@ -36,7 +36,7 @@ checkout. Nunca copiarlos al historial de Git.
 # Terminal 1 (8000 por defecto)
 .\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista
 # Worktree sin duplicar los CSV:
-# .\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista -DirectorioDatos D:\PROJECTS\TuRumbo\data
+# .\scripts\iniciar-producto.ps1 -Servicio backend -Modo determinista -DirectorioDatos ..\TuRumbo\data
 
 # Terminal 2 (5173 por defecto)
 .\scripts\iniciar-producto.ps1 -Servicio frontend
@@ -66,7 +66,7 @@ Utilizar exclusivamente respuestas inventadas e independientes en este recorrido
 # Terminal 1
 .\scripts\iniciar-producto.ps1 -Servicio backend -Modo groq
 # O conservar el almacén local original:
-# .\scripts\iniciar-producto.ps1 -Servicio backend -Modo groq -ArchivoEnv D:\PROJECTS\TuRumbo\backend\.env
+# .\scripts\iniciar-producto.ps1 -Servicio backend -Modo groq -ArchivoEnv ..\TuRumbo\backend\.env
 # Terminal 2
 .\scripts\iniciar-producto.ps1 -Servicio frontend
 ```
@@ -83,7 +83,7 @@ estudiantes a Groq. El servidor rechaza combinar un banco definitivo con este mo
 
 ```powershell
 # Ejemplo aislado; usar los mismos parámetros en ambas terminales
-.\scripts\iniciar-producto.ps1 -Servicio backend -PuertoApi 8010 -PuertoWeb 5175 -DirectorioDatos D:\PROJECTS\TuRumbo\data
+.\scripts\iniciar-producto.ps1 -Servicio backend -PuertoApi 8010 -PuertoWeb 5175 -DirectorioDatos ..\TuRumbo\data
 .\scripts\iniciar-producto.ps1 -Servicio frontend -PuertoApi 8010 -PuertoWeb 5175
 Invoke-RestMethod http://127.0.0.1:8010/api/salud
 ```
@@ -164,3 +164,7 @@ resultados `LAB-*`. No se publican salidas de los perfiles de Manantial ni CSV.
 - La comprobación del navegador sobre Ollama no forma parte de estos dos recorridos.
 - La integración corresponde a los SHA indicados. Si los integrantes siguen
   publicando cambios, volver a sincronizar y verificar antes de fusionar a `main`.
+
+## Entrega y prueba personal
+
+La base funcional `94bda77` fue aprobada. Consultar la [guía de cambio de modo](pruebas-manuales.md) para probar la aplicación sin interrumpir una sesión activa y el [guion técnico](guion-demostracion.md) para una demostración breve con personas inventadas. Las siguientes incorporaciones de frontend se sincronizarán y verificarán antes del merge definitivo.
