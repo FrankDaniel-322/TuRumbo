@@ -1,77 +1,72 @@
 {
-  "tipo": "demostracion_independiente",
-  "http": "propuesta_pendiente_A_C",
-  "inicio": {
-    "estado_conversacion": "entrevistando",
-    "reaccion_rumbo": "Hola, soy Rumbo. Vamos a explorar lo que te interesa, a tu ritmo. Esta es una demo con preguntas provisionales.",
-    "transicion": "",
-    "siguiente_pregunta": {
-      "id": "e1",
-      "texto": "En tu tiempo libre, ¿qué actividad de ensayo te gustaría explorar?",
-      "alternativas": [
-        {
-          "id": "crear",
-          "texto": "Crear prototipos de ensayo"
-        },
-        {
-          "id": "explorar",
-          "texto": "Explorar materiales de ensayo"
-        },
-        {
-          "id": "no_se",
-          "texto": "Todavía no lo sé"
+  "banco_definitivo_11_preguntas": {
+    "inicio": {
+      "estado_conversacion": "entrevistando",
+      "reaccion_rumbo": "Hola, soy Rumbo. Vamos a explorar lo que te interesa, a tu ritmo.",
+      "duda_resuelta": null,
+      "transicion": "No hay respuestas malas, solo las tuyas.",
+      "ultima_intencion": null,
+      "esperando_respuesta_misma_pregunta": false,
+      "siguiente_pregunta": {
+        "id": "a1",
+        "bloque": "A",
+        "tipo_respuesta": "situacion",
+        "texto": "Se fue el wifi en tu casa toda la tarde. ¿Qué haces?",
+        "alternativas": [
+          {"id": "A", "texto": "Me pongo a dibujar o a crear algo."},
+          {"id": "B", "texto": "Desarmo algo para ver cómo funciona o lo arreglo."},
+          {"id": "C", "texto": "Busco a alguien de mi familia o amigos para conversar o ayudar en algo."},
+          {"id": "D", "texto": "Me pongo a ordenar mis cosas o a planear la semana."}
+        ],
+        "permite_texto_libre": true
+      },
+      "turno_id": "ejemplo-0",
+      "progreso": {"respondidas": 0, "total": 11},
+      "area_adaptativa": null,
+      "banco": {"version": "turumbo_definitivo_v1", "demostracion": false},
+      "aclaracion": null
+    },
+    "transicion_bloque_b_tras_a5": {
+      "progreso": {"respondidas": 5, "total": 11},
+      "area_adaptativa": "Arte y diseño",
+      "siguiente_pregunta": {
+        "id": "b1_arte_diseno",
+        "bloque": "B",
+        "area": "Arte y diseño",
+        "tipo_respuesta": "situacion",
+        "texto": "Cuando creas algo, ¿qué te gusta más?",
+        "alternativas": [
+          {"id": "A", "texto": "Que se vea bonito y original."},
+          {"id": "B", "texto": "Que mucha gente lo vea y lo comparta."},
+          {"id": "C", "texto": "Que sirva para algo real, como una casa o un espacio."}
+        ],
+        "permite_texto_libre": true
+      }
+    },
+    "bloque_c_notas_y_presupuesto": {
+      "c1_envio": {
+        "turno_id": "ejemplo-7",
+        "pregunta_id": "c1",
+        "notas": {
+          "Arte y Cultura": "AD",
+          "Matemática": "A",
+          "Inglés": "No sé"
         }
-      ],
-      "permite_texto_libre": true
-    },
-    "turno_id": "demo-0",
-    "progreso": {
-      "respondidas": 0,
-      "total": 8
-    },
-    "banco": {
-      "version": "demostracion_independiente_v1",
-      "demostracion": true
-    },
-    "aclaracion": null
+      },
+      "c2_envio": {
+        "turno_id": "ejemplo-8",
+        "pregunta_id": "c2",
+        "opciones": ["B"]
+      }
+    }
   },
-  "respuesta_estudiante": {
-    "turno_id": "demo-0",
-    "pregunta_id": "e1",
-    "texto_libre": "Me vacila crear prototipos, pero todavía estoy explorando"
-  },
-  "siguiente_turno": {
-    "estado_conversacion": "entrevistando",
-    "reaccion_rumbo": "Gracias por compartirlo, podemos explorar con calma.",
-    "transicion": "Con lo que vas contando, sigamos explorando.",
-    "siguiente_pregunta": {
-      "id": "e2",
-      "texto": "Si prepararan algo en equipo, ¿con qué tarea te gustaría empezar?",
-      "alternativas": [
-        {
-          "id": "crear",
-          "texto": "Crear prototipos de ensayo"
-        },
-        {
-          "id": "explorar",
-          "texto": "Explorar materiales de ensayo"
-        },
-        {
-          "id": "no_se",
-          "texto": "Todavía no lo sé"
-        }
-      ],
-      "permite_texto_libre": true
-    },
-    "turno_id": "demo-1",
-    "progreso": {
-      "respondidas": 1,
-      "total": 8
-    },
-    "banco": {
-      "version": "demostracion_independiente_v1",
-      "demostracion": true
-    },
-    "aclaracion": null
+  "compatibilidad_banco_demo_e1": {
+    "tipo": "demostracion_independiente",
+    "inicio": {
+      "estado_conversacion": "entrevistando",
+      "siguiente_pregunta": {"id": "e1", "permite_texto_libre": true},
+      "progreso": {"respondidas": 0, "total": 8},
+      "banco": {"version": "demostracion_independiente_v1", "demostracion": true}
+    }
   }
 }

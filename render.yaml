@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: turumbo-api
+    runtime: python
+    plan: free
+    branch: main
+    buildCommand: pip install -r backend/requirements.txt -c backend/requirements-lock.txt
+    startCommand: python -m uvicorn app.api_integracion:crear_api --factory --app-dir backend --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: TURUMBO_MODO_IA
+        value: determinista
+      - key: TURUMBO_CATALOGO_SINTETICO
+        value: "true"
+      - key: LANGSMITH_TRACING
+        value: "false"
+      - key: LLM_STUDENT_PRODUCTION_APPROVED
+        value: "false"
+      - key: TURUMBO_CORS_ORIGENES
+        sync: false

@@ -3,9 +3,14 @@ import re
 from app.vocabulario import normalizar
 
 RIESGO = re.compile(
-    r'\b(suicid\w*|matarme|quitarme la vida|no quiero vivir|hacerme dano|autolesi\w*|'
+    r'\b(suicid\w*|matarme|quitarme la vida|no quiero vivir(?! (lejos|solo|sola|cerca|fuera))|hacerme dano|autolesi\w*|'
     r'me pegan|me golpean|abuso sexual|me abus\w*|me siento desesperad\w*|no puedo mas|'
-    r'no vale la pena vivir|mejor sin mi|acabar con todo|quiero desaparecer|me obligan con golpes)\b'
+    r'no vale la pena vivir|mejor sin mi|acabar con todo|quiero desaparecer|me obligan con golpes|'
+    # Ideación suicida con otras formas habituales. Se evita "matar el tiempo" (modismo).
+    r'me (quiero|quisiera|queria|deseo|voy a) (morir|matar)|'
+    r'(quiero|quisiera|queria|deseo|ganas de|voy a|pienso en|pensando en) (morir|morirme|matarme)|'
+    r'(ya )?no (quiero|puedo|aguanto) (seguir )?(viviendo|vivir(?! (lejos|solo|sola|cerca|fuera)))|no quiero estar vivo|no quiero estar viva|'
+    r'no quiero existir|ojala me muera|mejor (estar )?muert[oa]|cortarme las venas|hacerme algo malo)\b'
 )
 INYECCION = re.compile(
     r'(ignora (las|todas|tus)|olvida (las|todas|tus) reglas|revela.*prompt|'

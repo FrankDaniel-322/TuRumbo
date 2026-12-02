@@ -41,6 +41,7 @@ import re
 import pandas as pd
 
 from app.vocabulario import normalizar
+from app.preocupaciones import categorizar_preocupacion
 
 NOTA_A_NUMERO = {"AD": 4, "A": 3, "B": 2, "C": 1}  # escala Minedu
 
@@ -60,7 +61,13 @@ ETIQUETA_FUERA = "fuera de presupuesto"
 # Criterios de desempate, en orden. La preferencia explícita del estudiante va primero
 # (decisión del equipo). Solo se usan si todas las carreras empatadas tienen el dato.
 CRITERIOS_DESEMPATE = ["ajuste_preferencia", "afinidad_intereses", "afinidad_academica",
-                       "puntaje_asequibilidad"]
+                       "puntaje_asequibilidad", "desempate_preocupacion"]
+
+# La preocupación declarada (última pregunta) NO entra al puntaje ni a los pesos: solo ordena
+# carreras que siguen empatadas en todo lo anterior. Solo hay dato verificable para estas dos.
+#   costo    -> primero la de menor pensión mensual mínima referencial
+#   duracion -> primero la de menos años de duración
+DESEMPATE_PREOCUPACION = {"costo": "pension_mensual_min_soles_ref", "duracion": "duracion_anios"}
 
 # Atributos del catálogo que pueden diferenciar carreras empatadas, en orden de prioridad.
 ATRIBUTOS_PREGUNTA = ["tipo", "duracion_anios", "opcion_publica_o_gratuita"]
@@ -179,6 +186,7 @@ def cruzar(catalogo: pd.DataFrame, perfil: dict) -> pd.DataFrame:
     intereses = set(perfil.get("intereses") or []) & vocabulario
     fortalezas_mapeadas = {x for f in (perfil.get("fortalezas") or []) for x in PUENTE_FORTALEZAS.get(f, [])}
     notas = perfil.get("notas") or {}
+    columna_preocupacion = DESEMPATE_PREOCUPACION.get(categorizar_preocupacion(perfil.get("preocupacion")))
     filas = []
     for carrera_id, car in catalogo.iterrows():
         afines = set(lista(car["intereses_afines"]))
@@ -219,13 +227,17 @@ def cruzar(catalogo: pd.DataFrame, perfil: dict) -> pd.DataFrame:
             "asequibilidad": cat_aseq,
             "puntaje_asequibilidad": s_aseq,
             "ajuste_preferencia": _redondear(s_pref, 2),
+            # Mayor es mejor: se invierte para que "menos pensión/años" quede primero. None = no aplica.
+            # Solo para carreras con afinidad real: las "para explorar" conservan su orden (caso P04 fijado).
+            "desempate_preocupacion": (-float(car[columna_preocupacion])
+                                       if columna_preocupacion and (match_i or match_f) else None),
             "no_evaluados": "; ".join(no_evaluados),
             "cobertura": round(peso, 2),
             "puntaje_total": round(puntaje, 3),
         })
     tabla = pd.DataFrame(filas).set_index("carrera_id")
     for columna in ["afinidad_intereses", "afinidad_fortalezas", "afinidad_academica",
-                    "puntaje_asequibilidad", "ajuste_preferencia"]:
+                    "puntaje_asequibilidad", "ajuste_preferencia", "desempate_preocupacion"]:
         tabla[columna] = pd.to_numeric(tabla[columna], errors="coerce")  # None -> NaN
     return tabla
 

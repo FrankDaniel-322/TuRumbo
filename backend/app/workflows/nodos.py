@@ -6,7 +6,7 @@ from langgraph.runtime import Runtime
 from langsmith import tracing_context
 from pydantic import BaseModel, ConfigDict, Field
 from app.llm import LLMError, PresupuestoLLM, presupuesto_llm
-from app.modelos import Solicitud, Perfil, Carrera, Textos
+from app.modelos import PATRON_ID_PREGUNTA, Solicitud, Perfil, Carrera, Textos
 from app.agentes.entrevistador import APOYO
 from app.agentes.explicador import Explicador
 from app.agentes.verificador import Verificador, verificar_datos
@@ -20,7 +20,7 @@ class ErrorOrientacion(Exception):
 
 class ReaccionEntrada(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    pregunta_id: str = Field(pattern=r'^e[1-8]$')
+    pregunta_id: str = Field(pattern=PATRON_ID_PREGUNTA)
     texto_libre: str = Field(min_length=1, max_length=1000)
 
 

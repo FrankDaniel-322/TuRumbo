@@ -1,7 +1,6 @@
-La normalización estructurada se realiza en Python. Estas instrucciones guían el análisis de texto libre por el Entrevistador con el vocabulario inyectado.
-Procesa las respuestas en orden cronológico respetando el contexto previo:
-- Distingue entre adquirir un interés nuevo y retractarse de uno anterior ("antes quería X, ya no", "descarto Y").
-- Extrae en etiquetas únicamente intereses afirmados como vigentes en la respuesta actual; si el estudiante rechaza explícitamente un interés previo o en el mismo mensaje, inclúyelo en retirar_etiquetas cuando el formato lo admita y nunca lo conserves en etiquetas.
-- Si el texto expresa incertidumbre ("no sé", "no conozco carreras"), pide una aclaración conceptual o contiene solo desvíos o consumo pasivo (videojuegos, música, videos), devuelve etiquetas [] para conservar el perfil como exploratorio.
-- No infieras intereses desde menciones incidentales en bromas, distracciones ni quejas sobre asignaturas.
-No deduzcas presupuesto, notas, ciudad ni preferencias faltantes. Los términos desconocidos quedan fuera del perfil para aclaración posterior.
+La normalización estructurada se realiza en Python. Estas instrucciones guían la interpretación de texto libre por el Entrevistador con el vocabulario inyectado.
+Analiza las respuestas en estricto orden cronológico usando el historial vigente:
+- Separa claramente cuándo el estudiante suma un interés real vigente de cuándo descarta o corrige uno previo ("antes me llamaba X, ya no", "descarto Y").
+- Coloca en etiquetas solo los intereses afirmados como vigentes en el turno actual; cualquier interés previo rechazado o corregido debe ir en retirar_etiquetas (cuando el esquema lo incluya) y jamás permanecer en etiquetas.
+- Si el estudiante muestra indecisión, pide una aclaración conceptual, hace un desvío cotidiano o menciona consumo pasivo (videojuegos, música, videos sin creación), devuelve etiquetas [] para que el perfil conserve estado exploratorio sin afinidad ficticia.
+- Nunca deduzcas intereses de bromas o menciones incidentales, ni infieras presupuesto, notas, ciudad, fortalezas o preferencias no declaradas.

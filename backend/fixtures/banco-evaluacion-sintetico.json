@@ -1,0 +1,342 @@
+{
+  "version": "evaluacion_conversacional_v1",
+  "demostracion": true,
+  "preguntas": [
+    {
+      "id": "e1",
+      "texto": "Es sábado por la tarde y no tienes deberes ni encargos en casa. ¿Qué te provoca hacer primero?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si tuvieras toda la tarde libre para ti, ¿con qué actividad te sentirías más a gusto?"
+        },
+        {
+          "id": "practica",
+          "texto": "Pensando en un rato libre normal en casa o el barrio, ¿qué sueles elegir hacer?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "art",
+          "texto": "Dibujar, pintar, hacer manualidades o escuchar música mientras imaginas ideas.",
+          "etiquetas": ["dibujo y diseño", "música y sonido"]
+        },
+        {
+          "id": "dep",
+          "texto": "Salir a jugar algún deporte, moverte o entrenar al aire libre.",
+          "etiquetas": ["deporte y movimiento", "salud y bienestar"]
+        },
+        {
+          "id": "soc",
+          "texto": "Juntarte o conversar con amigos, escucharlos o ayudar a alguien cercano.",
+          "etiquetas": ["ayudar a personas", "enseñar y explicar"]
+        },
+        {
+          "id": "tec",
+          "texto": "Jugar videojuegos, curiosear apps del celular o probar cosas nuevas en internet.",
+          "etiquetas": ["videojuegos", "tecnología digital"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas opciones se parece a mí.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e2",
+      "texto": "Cuando escuchas música, lees algo o miras películas y videos en tu tiempo libre, ¿qué es lo que más te engancha?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "¿Qué tipo de historias, música o videos disfrutas más cuando quieres desconectarte?"
+        },
+        {
+          "id": "practica",
+          "texto": "De las cosas que ves o escuchas por gusto, ¿cuáles te llaman más la atención?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "hist",
+          "texto": "Buenas historias, novelas, cómics o cómo transmiten emociones los personajes.",
+          "etiquetas": ["lectura e historias", "música y sonido"]
+        },
+        {
+          "id": "nat",
+          "texto": "Documentales de animales, plantas, océanos o lugares sorprendentes de la naturaleza.",
+          "etiquetas": ["naturaleza y seres vivos"]
+        },
+        {
+          "id": "cur",
+          "texto": "Videos de cómo funcionan las cosas, inventos, autos o robots curiosos.",
+          "etiquetas": ["tecnología digital", "robótica"]
+        },
+        {
+          "id": "cui",
+          "texto": "Temas de cocina, deporte, alimentación o bienestar del cuerpo.",
+          "etiquetas": ["cocina y alimentos", "salud y bienestar"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas opciones me llama la atención.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e3",
+      "texto": "En una actividad deportiva, paseo familiar o salida con amigos, ¿qué papel te sale más natural?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Cuando compartes una salida o juego con varias personas, ¿qué sueles hacer tú?"
+        },
+        {
+          "id": "practica",
+          "texto": "En un grupo de amigos o familia, ¿cómo sueles aportar sin que te lo pidan?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "org",
+          "texto": "Organizar horarios, juntar a todos y ver qué necesita cada quien para que salga bien.",
+          "etiquetas": ["organizar grupos y eventos", "ayudar a personas"]
+        },
+        {
+          "id": "mov",
+          "texto": "Participar activo en la cancha o el juego, animar al equipo y darlo todo físicamente.",
+          "etiquetas": ["deporte y movimiento"]
+        },
+        {
+          "id": "prep",
+          "texto": "Preparar la comida, cuidar los detalles del lugar o que todo se vea bonito.",
+          "etiquetas": ["cocina y alimentos", "dibujo y diseño"]
+        },
+        {
+          "id": "obs",
+          "texto": "Sacar cuentas para que alcance el dinero, comparar precios o cuidar el presupuesto.",
+          "etiquetas": ["organizar dinero y ventas"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas opciones refleja lo que hago.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e4",
+      "texto": "Un familiar o amigo tiene un problema cotidiano esta semana y te pide una mano. ¿En qué sentirías más gusto de ayudarle?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si alguien cercano necesitara ayuda hoy con algo del día a día, ¿en qué te gustaría apoyarle?"
+        },
+        {
+          "id": "practica",
+          "texto": "¿Qué tipo de ayuda cotidiana disfrutas más dar a tu familia o amigos?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "exp",
+          "texto": "Explicarle con paciencia un tema difícil del colegio hasta que lo entienda claro.",
+          "etiquetas": ["enseñar y explicar", "lectura e historias"]
+        },
+        {
+          "id": "pre",
+          "texto": "Ayudarle a ordenar sus cuentas, ahorrar o pensar cómo vender algo pequeño.",
+          "etiquetas": ["organizar dinero y ventas", "emprender"]
+        },
+        {
+          "id": "arr",
+          "texto": "Revisar qué falló en una bicicleta, mueble o aparato sencillo de la casa.",
+          "etiquetas": ["armar y reparar objetos"]
+        },
+        {
+          "id": "apo",
+          "texto": "Acompañar a alguien que no se siente bien, cuidar a un niño o atender una mascota.",
+          "etiquetas": ["salud y bienestar", "ayudar a personas"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas formas me convence.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e5",
+      "texto": "Si pudieras aprender algo nuevo este año solo por gusto personal, sin notas ni exámenes, ¿qué elegirías explorar primero?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "¿Qué te daría curiosidad aprender por tu cuenta si nadie te pusiera notas?"
+        },
+        {
+          "id": "practica",
+          "texto": "De estas opciones para aprender algo desde cero, ¿cuál te genera más curiosidad?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "crea",
+          "texto": "Ilustración, diseño de ropa o espacios, o aprender a tocar y producir música.",
+          "etiquetas": ["dibujo y diseño", "música y sonido"]
+        },
+        {
+          "id": "dig",
+          "texto": "Cómo se crean aplicaciones o juegos sencillos desde cero.",
+          "etiquetas": ["programación", "videojuegos"]
+        },
+        {
+          "id": "bio",
+          "texto": "Cómo cuidar plantas, animales, cultivos o el medio ambiente.",
+          "etiquetas": ["naturaleza y seres vivos"]
+        },
+        {
+          "id": "coc",
+          "texto": "Recetas nuevas, pastelería o preparar comidas saludables y ricas.",
+          "etiquetas": ["cocina y alimentos"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas opciones me llama ahora.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e6",
+      "texto": "Cuando ayudas en casa o manejas tus propios ahorros o propinas, ¿qué te sale mejor o te interesa más?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Pensando en cómo ordenas tu plata, tus cosas o ayudas en casa, ¿qué te sale más natural?"
+        },
+        {
+          "id": "practica",
+          "texto": "En tareas reales de casa o manejo de dinero, ¿con qué te sientes más cómodo?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "ven",
+          "texto": "Buscar ideas para ahorrar, comparar opciones o emprender algo pequeño.",
+          "etiquetas": ["organizar dinero y ventas", "emprender"]
+        },
+        {
+          "id": "man",
+          "texto": "Reordenar espacios, arreglar cosas sueltas o armar muebles con calma.",
+          "etiquetas": ["armar y reparar objetos"]
+        },
+        {
+          "id": "pla",
+          "texto": "Planificar qué se va a hacer cada día y repartir tareas en casa.",
+          "etiquetas": ["organizar grupos y eventos"]
+        },
+        {
+          "id": "pla_nat",
+          "texto": "Cuidar mascotas, regar el jardín o cocinar para la familia.",
+          "etiquetas": ["naturaleza y seres vivos", "cocina y alimentos"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguna de estas opciones va conmigo.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e7",
+      "texto": "Imagina poder pasar una mañana viendo cómo trabaja alguien en la vida real. ¿A quién te gustaría acompañar por curiosidad?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Si pudieras observar de cerca un día de trabajo de alguien, ¿qué ambiente te daría más curiosidad?"
+        },
+        {
+          "id": "practica",
+          "texto": "¿Qué lugar o actividad de adultos te gustaría conocer por dentro aunque nunca hayas ido?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "sal",
+          "texto": "Un centro de salud, fisioterapia o entrenamiento deportivo.",
+          "etiquetas": ["salud y bienestar", "deporte y movimiento"]
+        },
+        {
+          "id": "edu",
+          "texto": "Un aula dinámica, librería o estudio donde se crean cuentos, música o videos.",
+          "etiquetas": ["enseñar y explicar", "lectura e historias"]
+        },
+        {
+          "id": "com",
+          "texto": "Un emprendimiento joven, tienda o equipo que organiza eventos y ventas.",
+          "etiquetas": ["emprender", "organizar grupos y eventos"]
+        },
+        {
+          "id": "lab_tec",
+          "texto": "Un estudio de tecnología, robótica o diseño de herramientas digitales.",
+          "etiquetas": ["tecnología digital", "robótica"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Ninguno de estos lugares me despierta curiosidad.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    },
+    {
+      "id": "e8",
+      "texto": "Mirando todo lo que disfrutas hoy, ¿qué ambiente o forma de aprender sientes más cercana a ti?",
+      "redacciones": [
+        {
+          "id": "cercana",
+          "texto": "Para ir cerrando, ¿cuál de estas formas de aprender o participar sientes más tuya?"
+        },
+        {
+          "id": "practica",
+          "texto": "De cara a lo que te gustaría explorar al terminar el colegio, ¿qué pesa más para ti?"
+        }
+      ],
+      "alternativas": [
+        {
+          "id": "est_cre",
+          "texto": "Crear arte, música, historias o cosas visuales con sello propio.",
+          "etiquetas": ["dibujo y diseño", "música y sonido"]
+        },
+        {
+          "id": "est_soc",
+          "texto": "Estar cerca de las personas, enseñar, escuchar o cuidar su bienestar.",
+          "etiquetas": ["ayudar a personas", "salud y bienestar"]
+        },
+        {
+          "id": "est_pra",
+          "texto": "Hacer cosas prácticas con las manos, cocinar, entrenar o reparar objetos.",
+          "etiquetas": ["armar y reparar objetos", "cocina y alimentos"]
+        },
+        {
+          "id": "est_log",
+          "texto": "Resolver problemas con tecnología, datos o impulsar un negocio propio.",
+          "etiquetas": ["programación", "emprender"]
+        },
+        {
+          "id": "no_encaja",
+          "texto": "Todavía estoy explorando y ninguna me define del todo.",
+          "etiquetas": []
+        }
+      ],
+      "permite_texto_libre": true
+    }
+  ]
+}

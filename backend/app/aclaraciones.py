@@ -11,9 +11,11 @@ from app.modelos import Modelo, Perfil, Carrera
 from app.contrato_publico import orientacion_publica
 from app.agentes.explicador import Explicador
 from app.agentes.verificador import Verificador, verificar_datos
+from app.motor_afinidad import tipo_preferencia
 from app.seguridad import validar_texto
 
 MAX_PREGUNTAS_ACLARACION = 3
+TIPOS_DE_PREFERENCIA = {'tecnica', 'universidad', 'universidad_publica'}  # ya distinguen técnica/universitaria
 
 
 def limite_configurado(valor=None):
@@ -235,3 +237,38 @@ class SesionAclaracion:
             self._pregunta = None
             self._siguiente()
             return self._estado()
+
+
+def diagnostico_desde_buscador(buscador):
+    """Adaptador determinista sobre Buscador.buscar_con_pregunta() y las carreras verificadas."""
+    def _diagnosticar(perfil: Perfil, carreras: list[Carrera]) -> dict:
+        motivo_preferencia = 'informacion_insuficiente'
+        if hasattr(buscador, 'buscar_con_pregunta'):
+            diag = buscador.buscar_con_pregunta(perfil)
+            niveles = diag.get('niveles') or {}
+            if sum(1 for v in niveles.values() if v == 1) >= 2:
+                motivo_preferencia = 'empate'
+        datos = [c.datos_catalogo for c in carreras]
+        # La preferencia solo desempata si ya es un tipo de carrera; "pública o con beca",
+        # ubicación o vacía no distinguen entre técnica y universitaria: se pregunta.
+        preferencia_de_tipo = tipo_preferencia(perfil.preferencia) in TIPOS_DE_PREFERENCIA
+        candidatos = [
+            ('preferencia', motivo_preferencia, not preferencia_de_tipo,
+             sorted({TIPOS[d['tipo']] for d in datos if d.get('tipo') in TIPOS})),
+            ('intereses', 'informacion_insuficiente', not perfil.intereses,
+             sorted({t.strip() for d in datos for t in str(d.get('intereses_afines', '')).split(';') if t.strip()})),
+            ('presupuesto_max_soles', 'informacion_insuficiente', perfil.presupuesto_max_soles is None,
+             sorted({
+                 d[k] for d in datos for k in ('pension_mensual_min_soles_ref', 'pension_mensual_max_soles_ref')
+                 if type(d.get(k)) in (int, float) and math.isfinite(d[k]) and d[k] >= 0
+             })),
+        ]
+        return {
+            'ambiguedades': [
+                {'campo': campo, 'motivo': motivo, 'valores_autorizados': valores[:8]}
+                for campo, motivo, pendiente, valores in candidatos
+                if pendiente and len(valores) >= 2
+            ][:3]
+        }
+
+    return _diagnosticar

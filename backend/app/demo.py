@@ -30,8 +30,15 @@ class TransporteSimulado:
     def create(self, **kwargs):
         # Simula formatos, no capacidad lingüística ni rendimiento de una API.
         if 'explicaciones' in kwargs['messages'][0]['content']:
+            user = json.loads(kwargs['messages'][1]['content'])
+            intereses = user.get('intereses') or []
+            por_que = (
+                'Tu interés por crear prototipos puede ayudarte a explorar esta alternativa.'
+                if intereses
+                else 'Esta alternativa requiere más exploración; faltan evidencias de afinidad.'
+            )
             value = {'explicaciones': [{'carrera_id': 'DEMO-A',
-                     'por_que_tu': 'Tu interés por crear prototipos puede ayudarte a explorar esta alternativa.',
+                     'por_que_tu': por_que,
                      'siguiente_paso': 'Consulta un plan de estudios y conversa con tu tutor.'}],
                      'respuesta_preocupacion': 'Puedes explorar con calma y pedir apoyo para comparar alternativas.',
                      'familia': 'Conversen sobre sus intereses. Esta herramienta orienta y no decide.'}

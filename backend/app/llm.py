@@ -37,9 +37,18 @@ class LLMError(Exception):
 class LLMUnavailableError(LLMError):
     """La API no respondió tras los intentos permitidos."""
 
-    def __init__(self, mensaje, *, permanente=False):
+    def __init__(
+        self,
+        mensaje,
+        *,
+        permanente=False,
+        categoria: str = "indisponible",
+        status_code: int | None = None,
+    ):
         super().__init__(mensaje)
         self.permanente = permanente
+        self.categoria = categoria
+        self.status_code = status_code
 
 
 class LLMResponseError(LLMError):
@@ -66,6 +75,7 @@ class LLMConfig:
     attempts: int = 2
     max_tokens: int = 600
     supports_json_mode: bool = True
+    reasoning_effort: str | None = None
 
     def __post_init__(self):
         if not 0 < self.timeout_seconds <= 120 or not 1 <= self.attempts <= 3 or not 1 <= self.max_tokens <= 4096:
@@ -174,7 +184,14 @@ class LLMClient:
                 if inspect.isawaitable(res):
                     await res
 
-    def _construir_kwargs(self, system: str, user: str, temperature: float, timeout: float) -> dict[str, Any]:
+    def _construir_kwargs(
+        self,
+        system: str,
+        user: str,
+        temperature: float,
+        timeout: float,
+        response_schema: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         if not system.strip() or not user.strip():
             raise ValueError("Los mensajes del modelo no pueden estar vacíos")
         kwargs: dict[str, Any] = {
@@ -185,14 +202,32 @@ class LLMClient:
             "max_tokens": self.config.max_tokens,
         }
         if self.config.supports_json_mode:
-            kwargs["response_format"] = {"type": "json_object"}
+            if response_schema is not None:
+                kwargs["response_format"] = {"type": "json_schema", "json_schema": response_schema}
+            else:
+                kwargs["response_format"] = {"type": "json_object"}
+        if self.config.reasoning_effort is not None:
+            kwargs["reasoning_effort"] = self.config.reasoning_effort
         return kwargs
 
     def _clasificar_excepcion(self, exc: Exception, attempt: int, budget: PresupuestoLLM | None) -> float:
         self._sumar("errors")
         status = getattr(exc, "status_code", None)
+        if status in (401, 403):
+            raise LLMUnavailableError(
+                "Credencial o permiso rechazado por el proveedor",
+                permanente=True,
+                categoria="autenticacion",
+                status_code=status,
+            ) from exc
         if status is not None and 400 <= status < 500 and status not in (408, 429):
-            raise LLMUnavailableError("El proveedor rechazó la solicitud", permanente=True) from exc
+            raise LLMUnavailableError(
+                "El proveedor rechazó la solicitud",
+                permanente=True,
+                categoria="validacion_proveedor",
+                status_code=status,
+            ) from exc
+        es_cuota = status == 429 or type(exc).__name__ == "RateLimitError"
         transitorio = (
             status in (408, 429)
             or (status is not None and status >= 500)
@@ -200,7 +235,13 @@ class LLMClient:
             or type(exc).__name__ in ("APIConnectionError", "APITimeoutError", "RateLimitError")
         )
         if not transitorio or attempt + 1 == self.config.attempts:
-            raise LLMUnavailableError("El proveedor no respondió") from exc
+            categoria = "cuota_429" if es_cuota else "indisponible"
+            mensaje = (
+                "Cuota o límite de solicitudes (429) alcanzado en el proveedor"
+                if es_cuota
+                else "El proveedor no respondió"
+            )
+            raise LLMUnavailableError(mensaje, categoria=categoria, status_code=status) from exc
         pausa = min(0.05 * (2**attempt), 0.5)
         if status == 429:
             headers = getattr(getattr(exc, "response", None), "headers", None) or {}
@@ -245,9 +286,10 @@ class LLMClient:
         *,
         validator: Callable[[dict[str, Any]], Any] | None = None,
         temperature: float = 0.2,
+        response_schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Solicita un objeto JSON estricto de forma síncrona y valida su esquema."""
-        self._construir_kwargs(system, user, temperature, self.config.timeout_seconds)
+        self._construir_kwargs(system, user, temperature, self.config.timeout_seconds, response_schema)
         for attempt in range(self.config.attempts):
             budget = ACTIVE_BUDGET.get()
             timeout = budget.reserve(self.config.timeout_seconds) if budget else self.config.timeout_seconds
@@ -259,7 +301,7 @@ class LLMClient:
             try:
                 espera = time.perf_counter() - started
                 llamada_timeout = max(0.001, timeout - espera) if espera > 0.001 else timeout
-                kwargs = self._construir_kwargs(system, user, temperature, llamada_timeout)
+                kwargs = self._construir_kwargs(system, user, temperature, llamada_timeout, response_schema)
                 response = self._transport.chat.completions.create(**kwargs)
             except Exception as exc:
                 pausa = self._clasificar_excepcion(exc, attempt, budget)
@@ -281,9 +323,10 @@ class LLMClient:
         *,
         validator: Callable[[dict[str, Any]], Any] | None = None,
         temperature: float = 0.2,
+        response_schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Solicita un objeto JSON estricto de forma asíncrona sin bloquear el event loop."""
-        self._construir_kwargs(system, user, temperature, self.config.timeout_seconds)
+        self._construir_kwargs(system, user, temperature, self.config.timeout_seconds, response_schema)
         transporte = self._obtener_transporte_async()
         semaforo = self._semaforo_async()
         for attempt in range(self.config.attempts):
@@ -299,7 +342,7 @@ class LLMClient:
             try:
                 espera = time.perf_counter() - started
                 llamada_timeout = max(0.001, timeout - espera) if espera > 0.001 else timeout
-                kwargs = self._construir_kwargs(system, user, temperature, llamada_timeout)
+                kwargs = self._construir_kwargs(system, user, temperature, llamada_timeout, response_schema)
                 create_fn = transporte.chat.completions.create
                 if inspect.iscoroutinefunction(create_fn):
                     response = await asyncio.wait_for(create_fn(**kwargs), timeout=llamada_timeout + 0.05)

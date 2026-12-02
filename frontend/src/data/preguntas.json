@@ -1,0 +1,93 @@
+{
+  "escenarios": [
+    {
+      "id": "e1",
+      "texto": "Se cae el wifi en tu casa. ¿Qué haces?",
+      "max": 2,
+      "opciones": [
+        { "id": "A", "texto": "Reinicio el router y busco en internet por qué falló", "tags": ["tecnología", "redes", "resolver problemas"] },
+        { "id": "B", "texto": "Abro el equipo para ver qué tiene por dentro", "tags": ["reparar equipos", "armar cosas"] },
+        { "id": "C", "texto": "Reviso si alguien se está colgando y le cambio la clave", "tags": ["seguridad digital", "redes"] },
+        { "id": "D", "texto": "Le explico a mi familia paso a paso cómo arreglarlo", "tags": ["ayudar a personas", "enseñar"] },
+        { "id": "E", "texto": "Aprovecho para dibujar, leer o salir", "tags": ["dibujar", "leer"] }
+      ]
+    },
+    {
+      "id": "e2",
+      "texto": "En tu colegio organizan una feria para recaudar fondos. ¿Qué puesto eliges?",
+      "max": 2,
+      "opciones": [
+        { "id": "A", "texto": "Llevo las cuentas, el presupuesto y cuánto se gana", "tags": ["números", "datos", "analizar"] },
+        { "id": "B", "texto": "Armo el plan de ventas y coordino al equipo", "tags": ["negocios", "emprender", "liderar", "organizar"] },
+        { "id": "C", "texto": "Diseño los afiches, el logo y los videos para redes", "tags": ["diseño", "creatividad", "redes sociales", "medios"] },
+        { "id": "D", "texto": "Preparo comida o bebidas con buen sabor y presentación", "tags": ["cocinar", "alimentación"] },
+        { "id": "E", "texto": "Atiendo al público y recibo a quienes llegan", "tags": ["atender personas", "comunidad"] }
+      ]
+    },
+    {
+      "id": "e3",
+      "texto": "Tienes una tarde libre con materiales y herramientas a mano. ¿Qué te provoca hacer?",
+      "max": 2,
+      "opciones": [
+        { "id": "A", "texto": "Programar un juego sencillo o una app en la compu", "tags": ["programar", "crear aplicaciones", "tecnología"] },
+        { "id": "B", "texto": "Armar un circuito, robot o arreglar algo mecánico", "tags": ["robótica", "circuitos", "máquinas", "trabajo manual de precisión"] },
+        { "id": "C", "texto": "Construir una maqueta o dibujar planos de espacios", "tags": ["construcción", "dibujar", "diseño"] },
+        { "id": "D", "texto": "Explorar un parque, plantas o temas del ambiente", "tags": ["naturaleza", "medio ambiente", "trabajo de campo"] },
+        { "id": "E", "texto": "Escribir una historia, grabar un podcast o editar video", "tags": ["contar historias", "medios", "creatividad"] }
+      ]
+    },
+    {
+      "id": "e4",
+      "texto": "Un amigo pasa por un problema fuerte o se lastima jugando. ¿Cómo reaccionas?",
+      "max": 2,
+      "opciones": [
+        { "id": "A", "texto": "Lo escucho con calma y lo ayudo a pensar qué hacer", "tags": ["escuchar", "ayudar a personas"] },
+        { "id": "B", "texto": "Busco cómo curarlo o qué primeros auxilios aplicar", "tags": ["salud", "ayudar a personas"] },
+        { "id": "C", "texto": "Defiendo lo que es justo si alguien lo trató mal", "tags": ["justicia", "debatir", "sociedad"] },
+        { "id": "D", "texto": "Organizo quién lo acompaña y aviso a quien corresponda", "tags": ["organizar", "liderar"] },
+        { "id": "E", "texto": "Lo animo a despejarse haciendo deporte o saliendo", "tags": ["deporte", "viajar"] }
+      ]
+    }
+  ],
+  "fortalezas": [
+    "lógica", "paciencia", "empatía", "constancia", "creatividad",
+    "comunicación visual", "sociabilidad", "inglés", "organización",
+    "iniciativa", "trabajo manual", "resolver problemas", "curiosidad",
+    "observación", "argumentación", "redacción", "cálculo", "responsabilidad"
+  ],
+  "cursos": [
+    "Matemática", "Comunicación", "Ciencia y Tecnología",
+    "Ciencias Sociales", "Inglés", "Arte y Cultura", "Educación para el Trabajo"
+  ],
+  "ciudades": [
+    "Lima", "Arequipa", "Trujillo", "Cusco", "Piura",
+    "Huancayo", "Iquitos", "Chiclayo", "Puno", "Otra ciudad"
+  ],
+  "presupuesto": [
+    { "id": "0-300", "texto": "Hasta S/ 300 al mes" },
+    { "id": "300-600", "texto": "S/ 300 - S/ 600 al mes" },
+    { "id": "600-1000", "texto": "S/ 600 - S/ 1,000 al mes" },
+    { "id": "1000-1500", "texto": "S/ 1,000 - S/ 1,500 al mes" },
+    { "id": "1500+", "texto": "Más de S/ 1,500 al mes" },
+    { "id": "no-se", "texto": "Aún no lo sé" }
+  ],
+  "preferencias": [
+    "carrera corta para trabajar pronto",
+    "universidad",
+    "universidad pública",
+    "programa técnico",
+    "trabajar y estudiar a la vez",
+    "estudiar cerca de casa",
+    "opción pública o con beca",
+    "todavía no sabe"
+  ],
+  "preocupaciones": [
+    "que sea muy caro",
+    "que dure mucho",
+    "que no dé trabajo",
+    "que no la haya en mi ciudad",
+    "que no me alcancen las notas",
+    "lo que espera mi familia",
+    "siento que todos ya decidieron menos yo"
+  ]
+}
