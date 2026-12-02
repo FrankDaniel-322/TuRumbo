@@ -88,25 +88,27 @@ y sus opciones por ID. Cada respuesta válida vuelve a buscar. Omitir, resolver 
 llegar al límite termina; un fallo opcional conserva los últimos resultados verificados.
 [Detalle de aclaraciones](propuesta-aclaracion-opcional.md).
 
-## Contrato de continuación para coordinar A/C
+## Contrato HTTP integrado en `backend/app/main.py`
 
-Nombres/rutas propuestos, sin reemplazar los endpoints v1 ni duplicar handlers de A:
+Rutas ya implementadas sobre `SesionConversacion`, `SesionAclaracion` y `BancoPreguntas`
+(sin duplicar agentes ni crear otro servidor):
 
-- Iniciar conversación: A crea una sesión con el banco validado, ID opaco ligado al
-  solicitante, caducidad y limpieza en su proceso; devuelve `sesion.vista()`.
-- Responder: `POST /api/conversaciones/{id}/respuestas`, cuerpo
-  `{turno_id, pregunta_id, opciones: [id], texto_libre: ...}`. Admite alternativas,
+- Iniciar conversación: `POST /api/conversaciones` crea una sesión sobre el banco activo
+  (`backend/fixtures/banco-demo.json` por defecto, intercambiable con `TURUMBO_BANCO_PREGUNTAS`),
+  con ID opaco, caducidad y límite concurrente en memoria; devuelve `conversacion_id` y `sesion.vista()`.
+- Consultar / responder: `GET /api/conversaciones/{id}` y `POST /api/conversaciones/{id}/respuestas`
+  con cuerpo `{turno_id, pregunta_id, opciones: [id], texto_libre: ..., omitir: false}`. Admite alternativas,
   texto o ambos si el banco lo permite; el backend es dueño del historial/progreso.
-- La respuesta contiene `reaccion_rumbo`, `transicion`, `siguiente_pregunta` con
-  `id/texto/alternativas/permite_texto_libre`, `turno_id`, `progreso`, versión/demo
-  del banco, `estado_conversacion` y estado de aclaración cuando corresponda.
+- La respuesta contiene `reaccion_rumbo`, `duda_resuelta`, `transicion`, `ultima_intencion`,
+  `esperando_respuesta_misma_pregunta`, `siguiente_pregunta` (`id/texto/alternativas/permite_texto_libre`),
+  `turno_id`, `progreso`, versión/demo del banco, `estado_conversacion` y estado de aclaración cuando corresponda.
 - Estados: `entrevistando`, `lista_para_orientar`, `aclarando`, `finalizada`, `apoyo`.
-- Al completar e8, A llama una sola vez a `sesion.orientar(...)`; para las preguntas
-  adicionales llama a `sesion.aclarar(...)`. C no reinicia el endpoint inicial.
+- Al completar e8, `POST /api/conversaciones/{id}/orientar` llama a `sesion.orientar(...)`; para preguntas
+  adicionales, `POST /api/conversaciones/{id}/aclaraciones` llama a `sesion.aclarar(...)`.
 - Doble envío, turno anterior y opciones inválidas se rechazan sin consumir otra
-  llamada. A traduce a errores genéricos 409/422 y sesión caducada a 410; nunca
+  llamada con `409 CONFLICTO_ESTADO`, `422 ENTRADA_INVALIDA` y `410 SESION_CADUCADA`; nunca
   serializa excepciones, historial, perfil o claves. El handler async delega estas
-  operaciones síncronas a un hilo y conserva límites de tiempo/cancelación.
+  operaciones síncronas a un hilo (`asyncio.to_thread`) y conserva límites de tiempo/cancelación.
 
 C debe mostrar a Rumbo y una pregunta cada vez, con alternativas y entrada de texto,
 sin convertir el recorrido en un formulario de ocho campos. Alerta de apoyo detiene

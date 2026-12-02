@@ -105,8 +105,9 @@ local del Rol A al mismo grafo LangGraph. Con los CSV disponibles, ejecuta
 `python -m app.probar_integracion` desde el entorno del proyecto con
 `PYTHONPATH=backend`: procesa los diez perfiles localmente con explicaciones
 deterministas y solo imprime conteos. Consulta el
-[contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP y
-la conexión con frontend siguen pendientes; Studio conserva sus demos sintéticas.
+[contrato público propuesto](docs/contrato-api-integracion.md). La capa HTTP en FastAPI
+(`uvicorn app.main:app --app-dir backend --reload`, guía en [docs/api-rol-a.md](docs/api-rol-a.md))
+ya está integrada con Swagger y CORS para Vite; la conexión en `frontend/` sigue pendiente de Rol C. Studio conserva sus demos sintéticas.
 
 Las credenciales se centralizan en `backend/.env`, excluido de Git. Hay comandos
 para comprobar su presencia y auditar archivos, índice e historial sin mostrar
@@ -130,7 +131,7 @@ El [laboratorio interactivo y grounding verificable](docs/grounding-y-chat-inter
 permite probar Rumbo por consola en modo simulado por defecto (`python -m app.chat_interactivo`),
 con Ollama local o API autorizada, y auditar alucinaciones antes/después (`python -m app.evaluar_alucinaciones`).
 
-El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el flujo local de integración utiliza el Buscador real. La API HTTP y el frontend siguen pendientes de integración.
+El componente de IA está implementado sobre **LangGraph** (`StateGraph` sin persistencia de conversaciones) con Entrevistador, Analista, Explicador, Verificador, guardrails locales, límites de presupuesto y respuestas de respaldo deterministas. La demostración de Studio utiliza datos sintéticos independientes y un `Buscador` simulado (`BuscadorSimulado`); el servidor FastAPI integrado (`backend/app/main.py`) utiliza el Buscador real y expone endpoints REST y conversacionales listos para `frontend/`.
 
 Desde la raíz, con Python 3.11:
 

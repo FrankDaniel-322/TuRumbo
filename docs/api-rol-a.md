@@ -1,71 +1,89 @@
 # API HTTP de TuRumbo: guía para Frontend
 
-Implementación: `backend/app/main.py`. Pruebas: `backend/tests/test_api.py`.
-Sigue `docs/contrato-api-integracion.md` (propuesta v1 de B), que está en la rama de integración.
+Implementación: `backend/app/main.py`. Pruebas: `backend/tests/test_api.py` y `backend/tests/test_api_integracion_completa.py`.
+Sigue `docs/contrato-api-integracion.md`, `docs/chat-vocacional.md` y `docs/propuesta-aclaracion-opcional.md`.
 
 ## Cómo levantarla
 
-Desde la raíz del repo, con los CSV autorizados copiados en `data/`:
+Desde la raíz del repo (`D:\PROJECTS\TuRumbo`), con los CSV autorizados en `data/`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload
+$env:LANGSMITH_TRACING='false'
+$env:LANGCHAIN_TRACING_V2='false'
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --reload --port 8000
 ```
 
-- API: `http://localhost:8000`
-- Swagger, con ejemplos para probar: `http://localhost:8000/docs`
-- Necesita `app.contrato_publico` y `app.integracion`, que están en `feature/integracion-ia-backend`. Funciona una vez que esa rama se integre con `feature/backend-data`.
-- Sin los CSV, la API arranca igual pero responde 503.
+- API: `http://127.0.0.1:8000` (o `http://localhost:8000`)
+- Swagger UI con ejemplos ejecutables: `http://127.0.0.1:8000/docs`
+- Esquema OpenAPI JSON: `http://127.0.0.1:8000/openapi.json`
+- Banco de preguntas activo por defecto: `backend/fixtures/banco-demo.json` (alternativas `"crear"`, `"explorar"`, `"no_se"` en `e1`–`e8`). Para usar el banco definitivo sin tocar código, configura `TURUMBO_BANCO_PREGUNTAS` apuntando al nuevo JSON validado por `banco.schema.json`.
+- Sin los CSV en `data/`, la API arranca igual pero los endpoints de orientación responden HTTP `503`.
 
-## CORS
+## CORS (consumo desde Vite)
 
-Por defecto acepta `http://localhost:5173` y `http://127.0.0.1:5173` (Vite).
+Por defecto acepta `http://localhost:5173` y `http://127.0.0.1:5173` (métodos `GET`, `POST`, `OPTIONS`; cabeceras `Content-Type`, `Accept`).
 
-Para otro origen se usa la variable `TURUMBO_CORS_ORIGENES`, con orígenes separados por coma:
+Para habilitar otro origen adicional se usa la variable `TURUMBO_CORS_ORIGENES`, separada por comas:
 
 ```powershell
-$env:TURUMBO_CORS_ORIGENES = "https://turumbo.example,http://localhost:5173"
+$env:TURUMBO_CORS_ORIGENES = "http://localhost:5173,http://127.0.0.1:5173"
 ```
 
-## Endpoints
+## Endpoints efectivamente implementados
+
+### 1. Endpoints v1 y diagnóstico
 
 | Método y ruta | Entrada | Respuesta 200 |
 |---|---|---|
-| `POST /api/orientar` | `Solicitud`: escenarios, intereses, fortalezas, notas, grado, ciudad, preferencia, presupuesto, preocupación. Todos opcionales. | `estado: "orientacion"` o `estado: "apoyo"` |
-| `POST /api/reaccion` | `{"pregunta_id": "e1".."e8", "texto_libre": "..."}` | `estado: "reaccion"` o `estado: "apoyo"` |
-| `GET /api/demo/{id}` | `id` de `P01` a `P10` (perfiles ficticios) | Igual que `/api/orientar` |
 | `GET /api/salud` | — | `{"estado": "ok", "orientacion_disponible": bool, "demo_disponible": bool}` |
+| `POST /api/orientar` | `Solicitud`: escenarios, intereses, fortalezas, notas, grado, ciudad, preferencia, presupuesto, preocupación. Todos opcionales. | `estado: "orientacion"` o `estado: "apoyo"` (v1 sin cambios). |
+| `POST /api/orientar?ofrecer_aclaracion=true` | Igual que `POST /api/orientar`. | `{"resultado": <OrientacionPublica>, "aclaracion": <estado>, "continuacion_id": str | null}` (si es riesgo, devuelve `ApoyoPublico`). |
+| `POST /api/orientaciones/{continuacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | `{"continuacion_id": str, "resultado": <OrientacionPublica>, "aclaracion": <estado>}`. |
+| `POST /api/reaccion` | `{"pregunta_id": "e1".."e8", "texto_libre": "..."}` | `estado: "reaccion"` o `estado: "apoyo"`. |
+| `GET /api/demo/{perfil_id}` | `perfil_id` de `P01` a `P10` (perfiles ficticios Manantial). | Igual que `POST /api/orientar`. |
 
-Los campos exactos de cada respuesta están en el contrato y en Swagger.
+### 2. Endpoints de conversación adaptativa (`SesionConversacion` + `SesionAclaracion`)
 
-### Cómo tratar cada respuesta en el frontend
+| Método y ruta | Entrada | Respuesta 200 |
+|---|---|---|
+| `POST /api/conversaciones` | — | Inicia sesión con el banco activo (`banco-demo.json` por defecto); devuelve `{"conversacion_id": str, "estado_conversacion": "entrevistando", "siguiente_pregunta": ..., "turno_id": str, "progreso": {"respondidas": 0, "total": 8}, "banco": ...}`. |
+| `GET /api/conversaciones/{conversacion_id}` | — | Estado público actual y pregunta activa de la sesión. |
+| `POST /api/conversaciones/{conversacion_id}/respuestas` | `{"turno_id": str, "pregunta_id": "e1".."e8", "opciones": ["crear"], "texto_libre": "...", "omitir": false}`. | Vista actualizada (`reaccion_rumbo`, `duda_resuelta`, `transicion`, `ultima_intencion`, `esperando_respuesta_misma_pregunta`, `siguiente_pregunta`, `turno_id`, `progreso`, `estado_conversacion`). |
+| `POST /api/conversaciones/{conversacion_id}/orientar` | Query opcional `?habilitar_aclaraciones=true` (default `true`). | Tras completar `e8`, devuelve `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica | ApoyoPublico>}`. |
+| `POST /api/conversaciones/{conversacion_id}/aclaraciones` | `{"pregunta_id": "...", "opcion_id": "o1"}` u `{"pregunta_id": "...", "omitir": true}`. | Actualiza resultados con la aclaración o cierra si se omite: `{"conversacion_id": str, "conversacion": <vista>, "resultado": <OrientacionPublica>}`. |
 
-- **`estado: "orientacion"`:**
-  - Mostrar los `caminos` (de 1 a 3) en el orden de `ranking`.
-  - Si `opcion_para_explorar` es `true`, mostrar el camino como alternativa para explorar, no como afín.
-- **`estado: "apoyo"`:** cortar la entrevista o los resultados y mostrar la pantalla de apoyo con `mensaje`. Llega con HTTP 200 y no trae carreras.
-- **HTTP 422 `ENTRADA_INVALIDA`:** pedir que el estudiante revise lo que escribió. Pasa cuando:
-  - los campos o valores no son válidos;
-  - el texto incluye datos personales (correo, teléfono, documento, redes);
-  - hay opciones que no existen.
-- **HTTP 503 `ORIENTACION_NO_DISPONIBLE`:** decir "intenta nuevamente". Es un problema del servicio, no del estudiante.
+### Ejemplo rápido desde Vite (`fetch`)
 
-Los errores siempre tienen la forma `{"estado": "error", "codigo": "...", "mensaje": "..."}`. Nunca repiten lo que envió el estudiante.
+```javascript
+const inicio = await fetch("http://localhost:8000/api/conversaciones", { method: "POST" }).then(r => r.json());
+const siguiente = await fetch(`http://localhost:8000/api/conversaciones/${inicio.conversacion_id}/respuestas`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    turno_id: inicio.turno_id,
+    pregunta_id: inicio.siguiente_pregunta.id,
+    opciones: [inicio.siguiente_pregunta.alternativas[0].id]
+  })
+}).then(r => r.json());
+```
+
+### Cómo tratar cada estado y error en el frontend
+
+- **`estado: "orientacion"`:** mostrar `caminos` (1 a 3) en orden de `ranking`; si `opcion_para_explorar` es `true`, presentarlo como exploración y no como afinidad directa.
+- **`estado: "apoyo"` / `estado_conversacion: "apoyo"`:** interrumpir la entrevista o resultados y mostrar pantalla de apoyo con `mensaje` / `reaccion_rumbo` (llega con HTTP 200 sin carreras).
+- **HTTP 409 `CONFLICTO_ESTADO`:** reenviar turno antiguo o ejecutar acción en estado incorrecto (por ejemplo orientar antes de `e8`). Resincronizar llamando a `GET /api/conversaciones/{id}`.
+- **HTTP 410 `SESION_CADUCADA`:** la sesión expiró en memoria o fue purgada; iniciar un nuevo recorrido con `POST /api/conversaciones`.
+- **HTTP 422 `ENTRADA_INVALIDA`:** esquema inválido, datos personales o opciones inexistentes; pedir revisión al estudiante sin asumir detalles internos.
+- **HTTP 503 `ORIENTACION_NO_DISPONIBLE`:** servicio/catálogo no disponible; permitir reintento.
+
+Los errores tienen la forma `{"estado": "error", "codigo": "...", "mensaje": "..."}` y nunca repiten la entrada enviada.
 
 ### Presupuesto
 
-- Enviar **uno** de estos dos campos:
-  - `presupuesto_rango`: `0-300`, `300-600`, `600-1000`, `1000-1500`, `1500+` o `no-se`;
-  - `presupuesto_mensual_soles`: un número.
-- Si llegan los dos, gana el número.
-- `0` es un dato válido, no significa "no sé".
+- Enviar `presupuesto_rango` (`0-300`, `300-600`, `600-1000`, `1000-1500`, `1500+`, `no-se`) o `presupuesto_mensual_soles` numérico; si llegan ambos, prevalece el número. `0` es un valor conocido válido.
 
-## Qué no incluye todavía (decisiones del equipo)
+## Alcance pendiente con Frontend / C / D
 
-- **Empleabilidad e ingresos:** no se incluyen. No hay confirmación del mentor para usar fuentes externas, así que se tratan como no disponibles y no hay campo en la respuesta.
-- **Costos totales estimados, niveles de empate, cobertura y avisos del Buscador:** existen en el backend (`buscar_con_pregunta`, ver `docs/cambios-buscador-rol-a.md`), pero no se exponen hasta acordar con Frontend cómo mostrarlos.
-- **Aclaración opcional después de los resultados** (`docs/propuesta-aclaracion-opcional.md`): no está implementada. Falta acordar con Frontend:
-  - las rutas y nombres;
-  - la activación explícita (`?ofrecer_aclaracion=true`);
-  - el manejo de sesiones (caducidad, límite de sesiones concurrentes);
-  - los códigos 409 y 410.
-- **Campo `atuendo` para la mascota:** pendiente de que se suban los PNG, para usar los nombres exactos de los archivos.
+- **Empleabilidad e ingresos:** no se incluyen (no disponibles en fuentes autorizadas).
+- **Costos totales estimados, niveles de empate, cobertura y avisos del Buscador:** se mantienen internos hasta acordar su presentación en UI.
+- **Banco definitivo de preguntas C/D y campo `atuendo`:** la API ya permite intercambiar el archivo JSON mediante `TURUMBO_BANCO_PREGUNTAS`; `atuendo` permanece pendiente hasta subir los assets finales de Rumbo.

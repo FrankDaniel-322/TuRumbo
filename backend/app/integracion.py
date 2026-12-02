@@ -6,6 +6,7 @@ from app.agentes.verificador import Verificador
 from app.agentes.entrevistador import Entrevistador, NEUTRAL
 from app.catalogo_manantial import cargar_catalogo, vocabulario_manantial, MAPA_REGIONES, RUTA_CARRERAS
 from app.orquestador import Orquestador
+from app.vocabulario import Vocabulario
 
 
 class InterpreteLocal:
@@ -23,6 +24,14 @@ class InterpreteLocal:
 def crear_orientacion_local(ruta=RUTA_CARRERAS, *, opciones=None):
     catalogo = cargar_catalogo(ruta)
     vocabulario = vocabulario_manantial(catalogo)
+    if opciones:
+        etiquetas_banco = {etiqueta for lista in opciones.values() for etiqueta in lista if etiqueta}
+        if etiquetas_banco - vocabulario.intereses:
+            vocabulario = Vocabulario(
+                vocabulario.intereses | etiquetas_banco,
+                vocabulario.fortalezas,
+                vocabulario.alias_aprobados,
+            )
     entrevistador = Entrevistador(InterpreteLocal(), vocabulario.intereses)
     return Orquestador(
         Analista(vocabulario, entrevistador, opciones=opciones, regiones=MAPA_REGIONES),

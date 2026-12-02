@@ -235,3 +235,35 @@ class SesionAclaracion:
             self._pregunta = None
             self._siguiente()
             return self._estado()
+
+
+def diagnostico_desde_buscador(buscador):
+    """Adaptador determinista sobre Buscador.buscar_con_pregunta() y las carreras verificadas."""
+    def _diagnosticar(perfil: Perfil, carreras: list[Carrera]) -> dict:
+        motivo_preferencia = 'informacion_insuficiente'
+        if hasattr(buscador, 'buscar_con_pregunta'):
+            diag = buscador.buscar_con_pregunta(perfil)
+            niveles = diag.get('niveles') or {}
+            if sum(1 for v in niveles.values() if v == 1) >= 2:
+                motivo_preferencia = 'empate'
+        datos = [c.datos_catalogo for c in carreras]
+        candidatos = [
+            ('preferencia', motivo_preferencia, not perfil.preferencia,
+             sorted({TIPOS[d['tipo']] for d in datos if d.get('tipo') in TIPOS})),
+            ('intereses', 'informacion_insuficiente', not perfil.intereses,
+             sorted({t.strip() for d in datos for t in str(d.get('intereses_afines', '')).split(';') if t.strip()})),
+            ('presupuesto_max_soles', 'informacion_insuficiente', perfil.presupuesto_max_soles is None,
+             sorted({
+                 d[k] for d in datos for k in ('pension_mensual_min_soles_ref', 'pension_mensual_max_soles_ref')
+                 if type(d.get(k)) in (int, float) and math.isfinite(d[k]) and d[k] >= 0
+             })),
+        ]
+        return {
+            'ambiguedades': [
+                {'campo': campo, 'motivo': motivo, 'valores_autorizados': valores[:8]}
+                for campo, motivo, pendiente, valores in candidatos
+                if pendiente and len(valores) >= 2
+            ][:3]
+        }
+
+    return _diagnosticar
